@@ -32,6 +32,11 @@ The application is split into an Ionic/Angular single-page frontend and a TypeSc
 - [Docker Compose](#docker-compose)
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [Contact](#contact)
+- [License](#license)
+- [Quick Start](#quick-start)
+- [Maintainers](#maintainers)
 - [Support](#support)
 
 ---
@@ -308,18 +313,166 @@ Set deployment-specific database credentials and `ARC_AUTH_BASE_URL` before usin
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| Frontend cannot reach the API locally | Confirm the backend is listening on port `3011` and `environment.ts` points to `http://localhost:3011/api`. |
-| IIS frontend returns API errors | Confirm the IIS `/api` rewrite rule targets `http://localhost:3011` and the backend process is running. |
-| ARC Auth health check fails | From the backend host, verify DNS/network access to `ARC_AUTH_BASE_URL` and its `/health` endpoint. |
-| Database-backed routes fail | Verify SQL Server reachability, database name, credentials, and TLS settings in `backend/.env`. |
-| Backend will not start | Check that required environment values are present and valid; configuration errors are reported at startup. |
+### Common Issues
 
-## Support
+**Port 3011 is already in use**
 
-For project-specific implementation details, consult:
+```powershell
+# Find the process listening on port 3011
+netstat -ano | findstr :3011
 
-- [Backend setup, API contract, and workflow details](./backend/README.md)
-- [Frontend development and IIS hosting notes](./frontend/README.md)
-- [GitHub repository](https://github.com/AgriculturalResearchCouncil/arc-ip-portal-reworked)
+# Identify the process by PID
+Get-Process -Id <PID>
+```
+
+Stop or reconfigure the identified process using the appropriate service/process manager; do not terminate an unknown process.
+
+**Database connection failed**
+
+- Confirm SQL Server is running and reachable from the backend host.
+- Check `DB_SERVER`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in `backend/.env`.
+- Verify that the configured database schema has been deployed with `npm run db:deploy`.
+- If `sqlcmd` is installed, test a connection using the configured server and credentials:
+
+```powershell
+sqlcmd -S <DB_SERVER>,<DB_PORT> -U <DB_USER> -Q "SELECT 1"
+```
+
+**ARC Auth connection failed**
+
+- Confirm `ARC_AUTH_BASE_URL` is reachable from the backend server, not just from the user's browser.
+- Check DNS, firewall access, and the ARC Auth health endpoint:
+
+```powershell
+Invoke-WebRequest http://ARCGeoServer01.arc.local:3010/health
+```
+
+Replace the URL with the configured `ARC_AUTH_BASE_URL` when it differs.
+
+**Frontend cannot reach the API**
+
+- For local development, confirm the backend listens on port `3011` and `environment.ts` targets `http://localhost:3011/api`.
+- For IIS, confirm the `/api` URL Rewrite/ARR rule targets `http://localhost:3011` and that the backend service is running.
+- Inspect the browser's network panel and backend logs for the failing request.
+
+**Backend will not start**
+
+- Check that required values exist in `backend/.env`; invalid configuration is reported at startup.
+- Confirm Node.js 20 or later is installed and backend dependencies are installed with `npm ci`.
+- If the process specifically fails due to Node.js heap limits, run the compiled server with a larger heap:
+
+```powershell
+node --max-old-space-size=4096 dist/server.js
+```
+
+### Health Checks
+
+Run these checks from a machine that can reach the relevant service:
+
+```powershell
+# Backend process readiness
+Invoke-WebRequest http://localhost:3011/health
+
+# ARC Auth and database checks, through the backend
+Invoke-WebRequest http://localhost:3011/api/auth/health
+
+# SQL Server connectivity (sqlcmd prompts for the password)
+sqlcmd -S <DB_SERVER>,<DB_PORT> -U <DB_USER> -Q "SELECT 1"
+```
+
+## Contributing
+
+### Getting Started
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Write and run tests
+5. Update documentation
+6. Submit a Pull Request
+
+### Code Review Checklist
+
+- [ ] Code follows project style guidelines
+- [ ] Tests are passing
+- [ ] Documentation is updated
+- [ ] Security considerations reviewed
+- [ ] Performance impact considered
+
+---
+
+## Contact
+
+### Primary Contacts
+
+| Role | Name | Email |
+|------|------|-------|
+| Project Manager | Dr Keoagile William Modisakeng | [modisakengkw@arc.agric.za](mailto:modisakengkw@arc.agric.za) |
+| Lead Developer | Zibusiso Ncube | [ncubez@arc.agric.za](mailto:ncubez@arc.agric.za) |
+| ICT Manager | Matodzi Phaswana | [phaswanam@arc.agric.za](mailto:phaswanam@arc.agric.za) |
+
+### Support
+
+- **Email:** [enquiry@arc.agric.za](mailto:enquiry@arc.agric.za)
+- **Phone:** +27 (0)12 427 9700
+- **Address:** 1134 Park Street, Hatfield, Pretoria
+- **PO Box:** PO Box 8783, Pretoria, 0001
+
+---
+
+## License
+
+**ARC Internal Proprietary Software**
+
+This project is proprietary software owned by the Agricultural Research Council (ARC).
+
+All rights reserved.
+
+For internal ARC use only. Unauthorized distribution, modification, or use outside the ARC organization is strictly prohibited.
+
+---
+
+## Quick Start
+
+```bash
+# Clone the reworked repository
+git clone https://github.com/AgriculturalResearchCouncil/arc-ip-portal-reworked.git
+cd arc-ip-portal-reworked
+
+# Install backend dependencies and configure its environment
+cd backend
+npm ci
+cp .env.example .env
+# Edit .env with reachable SQL Server and ARC Auth settings
+
+# Deploy the database schema and start the API
+npm run db:deploy
+npm run dev
+```
+
+In a new terminal, from the repository root:
+
+```bash
+cd frontend
+npm ci
+npm start
+```
+
+Open `http://localhost:8100`. The development frontend expects the backend at `http://localhost:3011/api`. Configure the backend `.env` with the database and ARC Auth settings before starting the API.
+
+## Maintainers
+
+| Role | Name |
+|------|------|
+| Project Owner | Dr Keoagile William Modisakeng |
+| Solution Architect & Lead Developer | Zibusiso Ncube |
+| Technology Transfer Office | ARC TTO |
+| ICT Support | ARC ICT Division |
+
+---
+
+**ARC Intellectual Property Management Portal**
+
+*Protecting, managing, commercialising, and preserving ARC innovations through a secure enterprise platform.*
+
+© Agricultural Research Council (ARC). All Rights Reserved.
