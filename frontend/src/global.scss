@@ -11,13 +11,17 @@
 @import "@ionic/angular/css/flex-utils.css";
 
 :root {
-  --ion-background-color: #f5f7fb;
+  --ion-background-color: var(--app-background);
 }
 
 body {
   background: var(--ion-background-color);
   font-family: var(--app-font-family);
   color: var(--app-text);
+}
+
+* {
+  font-family: var(--app-font-family);
 }
 
 .page-content {
@@ -42,13 +46,15 @@ ion-content {
 ion-card {
   margin: 0 0 var(--app-spacing-md);
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
+  --border-radius: 0;
+  border-radius: 0;
   background: var(--app-surface);
   box-shadow: var(--app-shadow-sm);
+  transition: box-shadow 180ms ease, border-color 180ms ease;
 }
 
 ion-card-header {
-  padding: 20px 24px 14px;
+  padding: 22px 24px 16px;
   border-bottom: 1px solid var(--app-border-light);
 }
 
@@ -69,4 +75,91 @@ ion-card-content {
 
 ion-item {
   --border-color: var(--app-border);
+}
+
+ion-item:has(ion-input, ion-textarea, ion-select) {
+  --background: #ffffff;
+  --border-color: transparent;
+  --inner-border-width: 0;
+  --padding-start: 14px;
+  --inner-padding-end: 14px;
+  --min-height: 60px;
+  margin: 0 0 12px;
+  border: 1px solid var(--app-border);
+  background: #ffffff;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+ion-item:has(ion-textarea) {
+  --min-height: 92px;
+  align-items: flex-start;
+}
+
+ion-item:has(ion-input, ion-textarea, ion-select):focus-within {
+  border-color: var(--ion-color-primary);
+  box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.12);
+}
+
+ion-input,
+ion-textarea,
+ion-select {
+  --color: var(--app-text);
+  --placeholder-color: var(--app-text-muted);
+  --placeholder-opacity: 0.85;
+  --highlight-color-focused: var(--ion-color-primary);
+  font-size: 14px;
+}
+
+ion-input::part(label),
+ion-textarea::part(label),
+ion-select::part(label) {
+  color: var(--app-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+ion-button {
+  --border-radius: 0;
+  text-transform: none;
+  font-weight: 600;
+  transition: transform 160ms ease, filter 160ms ease;
+}
+
+ion-button:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+ion-button.button-solid {
+  --background: var(--ion-color-primary-shade);
+  --background-hover: var(--ion-color-primary);
+  --color-hover: #ffffff;
+}
+
+ion-button.button-outline {
+  --border-color: var(--app-border);
+  --color: var(--ion-color-primary-shade);
+  --background-hover: rgba(var(--ion-color-primary-rgb), 0.08);
+  --border-color-hover: var(--ion-color-primary);
+}
+
+ion-list {
+  background: transparent;
+}
+
+::selection {
+  color: #ffffff;
+  background: var(--ion-color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

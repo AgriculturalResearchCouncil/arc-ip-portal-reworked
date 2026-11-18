@@ -9,10 +9,17 @@ import { IonicModule } from '@ionic/angular';
     <canvas #canvas width="640" height="180" aria-label="Signature pad"
       (pointerdown)="start($event)" (pointermove)="draw($event)"
       (pointerup)="stop()" (pointerleave)="stop()"></canvas>
-    <ion-button size="small" fill="outline" (click)="clear()">Clear signature</ion-button>
-    <ion-button size="small" (click)="emitSignature()">Use signature</ion-button>
+    <div class="signature-actions">
+      <ion-button size="small" fill="clear" color="medium" (click)="clear()">Clear</ion-button>
+      <ion-button size="small" (click)="emitSignature()">Use signature</ion-button>
+    </div>
   `,
-  styles: [`canvas { width: 100%; max-width: 640px; height: auto; border: 1px solid var(--ion-color-medium); touch-action: none; background: white; }`]
+  styles: [`
+    :host { display:block; }
+    canvas { display:block; width:100%; max-width:640px; height:auto; border:1px solid var(--app-border); touch-action:none; background:#fff; }
+    .signature-actions { display:flex; justify-content:flex-end; gap:8px; max-width:640px; padding-top:8px; }
+    .signature-actions ion-button { margin:0; }
+  `]
 })
 export class SignaturePadComponent {
   @ViewChild('canvas', { static: true }) private canvasRef!: ElementRef<HTMLCanvasElement>;

@@ -18,27 +18,55 @@ interface NotificationItem {
     <ion-content>
       <main class="page-content">
         <ion-card>
-          <ion-card-header><ion-card-title>Notifications</ion-card-title></ion-card-header>
+          <ion-card-header>
+            <ion-card-title>Notifications</ion-card-title>
+            <ion-card-subtitle>Updates and actions related to your IP records</ion-card-subtitle>
+          </ion-card-header>
           <ion-card-content>
             <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-            <ion-list>
-              <ion-item *ngFor="let notification of notifications">
-                <ion-label class="ion-text-wrap">
+            <section class="notification-list" *ngIf="notifications.length; else emptyNotifications">
+              <article class="notification-card" *ngFor="let notification of notifications"
+                [class.unread]="!notification.isRead">
+                <span class="notification-indicator" aria-hidden="true"></span>
+                <div class="notification-copy">
                   <h2>{{ notification.title }}</h2>
                   <p>{{ notification.body }}</p>
-                  <p>{{ notification.createdAt | date:'medium' }}</p>
-                </ion-label>
-                <ion-button *ngIf="!notification.isRead" slot="end" fill="outline"
+                  <time>{{ notification.createdAt | date:'medium' }}</time>
+                </div>
+                <ion-button *ngIf="!notification.isRead" fill="outline" size="small"
                   (click)="markRead(notification)">Mark read</ion-button>
-                <ion-badge *ngIf="notification.isRead" slot="end" color="medium">Read</ion-badge>
-              </ion-item>
-            </ion-list>
-            <ion-note *ngIf="loaded && !notifications.length">No notifications.</ion-note>
+                <ion-badge *ngIf="notification.isRead" color="light">Read</ion-badge>
+              </article>
+            </section>
+            <ng-template #emptyNotifications>
+              <div class="empty-state" *ngIf="loaded">
+                <ion-icon name="notifications-outline"></ion-icon>
+                <h2>You're all caught up</h2>
+                <p>New updates will appear here.</p>
+              </div>
+            </ng-template>
           </ion-card-content>
         </ion-card>
       </main>
     </ion-content>
-  `
+  `,
+  styles: [`
+    .notification-list { display:grid; gap:12px; }
+    .notification-card { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--app-border-light); background:var(--app-surface); box-shadow:var(--app-shadow-sm); }
+    .notification-card.unread { border-left:3px solid var(--ion-color-primary); background:#fbfdfb; }
+    .notification-indicator { width:8px; height:8px; flex:none; background:var(--ion-color-primary); }
+    .notification-card:not(.unread) .notification-indicator { background:#c5cec7; }
+    .notification-copy { flex:1; min-width:0; }
+    .notification-copy h2 { margin:0; color:var(--app-text); font-size:14px; font-weight:650; }
+    .notification-copy p { margin:5px 0; color:var(--app-text-secondary); font-size:13px; line-height:1.5; }
+    .notification-copy time { color:var(--app-text-muted); font-size:11px; }
+    .notification-card ion-button,.notification-card ion-badge { flex:none; margin:0; }
+    .empty-state { display:flex; align-items:center; flex-direction:column; padding:36px 16px; color:var(--app-text-muted); text-align:center; }
+    .empty-state ion-icon { color:var(--ion-color-primary-tint); font-size:34px; }
+    .empty-state h2 { margin:12px 0 4px; color:var(--app-text); font-size:16px; }
+    .empty-state p { margin:0; font-size:13px; }
+    @media (max-width:640px) { .notification-card { align-items:flex-start; flex-wrap:wrap; } .notification-copy { flex-basis:calc(100% - 24px); } .notification-card ion-button,.notification-card ion-badge { margin-left:22px; } }
+  `]
 })
 export class NotificationListComponent implements OnInit {
   private readonly api = inject(ApiService);

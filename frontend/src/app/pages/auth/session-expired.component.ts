@@ -9,6 +9,7 @@ import { IonicModule } from '@ionic/angular';
     <ion-content class="ion-padding">
       <ion-card class="form-card">
         <ion-card-header>
+          <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
           <ion-card-title>Session expired</ion-card-title>
           <ion-card-subtitle>Please sign in again to continue.</ion-card-subtitle>
         </ion-card-header>
@@ -17,6 +18,12 @@ import { IonicModule } from '@ionic/angular';
         </ion-card-content>
       </ion-card>
     </ion-content>
-  `
+  `,
+  styles: [`
+    ion-card { box-shadow:var(--app-shadow-md); }
+    ion-card-header { text-align:center; }
+    ion-card-header ion-icon { display:block; margin:0 auto 12px; color:var(--ion-color-primary); font-size:32px; }
+    ion-card-title { margin-bottom:6px; }
+  `]
 })
 export class SessionExpiredComponent {}

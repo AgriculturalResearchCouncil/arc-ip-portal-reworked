@@ -9,18 +9,28 @@ import { DocumentService } from '../../core/services/document.service';
   standalone: true,
   imports: [CommonModule, IonicModule],
   template: `
-    <ion-content class="ion-padding">
-      <ion-card>
-        <ion-card-header><ion-card-title>Document viewer</ion-card-title></ion-card-header>
+    <ion-content>
+      <main class="page-content viewer-page">
+      <ion-card class="viewer-card">
+        <ion-card-header>
+          <ion-card-title>Document preview</ion-card-title>
+          <ion-card-subtitle>Review the selected PDF document</ion-card-subtitle>
+        </ion-card-header>
         <ion-card-content>
-          <ion-text color="danger" *ngIf="error">{{ error }}</ion-text>
+          <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
           <iframe *ngIf="documentUrl" [src]="documentUrl" title="PDF document"
             sandbox="allow-same-origin" class="document-frame"></iframe>
         </ion-card-content>
       </ion-card>
+      </main>
     </ion-content>
   `,
-  styles: [`.document-frame { width: 100%; height: 75vh; border: 0; }`]
+  styles: [`
+    .viewer-page { max-width:1400px; margin:0 auto; padding:24px; }
+    .viewer-card { box-shadow:var(--app-shadow-sm); }
+    .document-frame { display:block; width:100%; height:min(76vh,1000px); border:1px solid var(--app-border); background:#f7f9f7; }
+    @media (max-width:640px) { .viewer-page { padding:16px; } .document-frame { height:70vh; } }
+  `]
 })
 export class DocumentViewerComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
