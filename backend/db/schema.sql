@@ -111,6 +111,12 @@ CREATE TABLE dbo.disclosures (
   projectCode NVARCHAR(100) NULL,
   broadDescription NVARCHAR(MAX) NULL,
   summaryNewIP NVARCHAR(MAX) NULL,
+  campusName NVARCHAR(250) NULL,
+  seniorResearchManagerName NVARCHAR(250) NULL,
+  declarationDate DATE NULL,
+  declarationPlace NVARCHAR(250) NULL,
+  declarationConfirmed BIT NOT NULL CONSTRAINT DF_disclosures_declaration_confirmed DEFAULT 0,
+  technicalDetailsJson NVARCHAR(MAX) NULL,
   status NVARCHAR(30) NOT NULL CONSTRAINT DF_disclosures_status DEFAULT 'DRAFT',
   createdBy INT NOT NULL,
   submittedAt DATETIME2(3) NULL,
@@ -121,6 +127,25 @@ CREATE TABLE dbo.disclosures (
   CONSTRAINT FK_disclosures_campus FOREIGN KEY(campusId) REFERENCES dbo.Campuses(id),
   CONSTRAINT CK_disclosures_status CHECK(status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','APPROVED','REJECTED','CLOSED'))
 );
+GO
+
+IF COL_LENGTH('dbo.disclosures','campusName') IS NULL
+  ALTER TABLE dbo.disclosures ADD campusName NVARCHAR(250) NULL;
+GO
+IF COL_LENGTH('dbo.disclosures','seniorResearchManagerName') IS NULL
+  ALTER TABLE dbo.disclosures ADD seniorResearchManagerName NVARCHAR(250) NULL;
+GO
+IF COL_LENGTH('dbo.disclosures','declarationDate') IS NULL
+  ALTER TABLE dbo.disclosures ADD declarationDate DATE NULL;
+GO
+IF COL_LENGTH('dbo.disclosures','declarationPlace') IS NULL
+  ALTER TABLE dbo.disclosures ADD declarationPlace NVARCHAR(250) NULL;
+GO
+IF COL_LENGTH('dbo.disclosures','declarationConfirmed') IS NULL
+  ALTER TABLE dbo.disclosures ADD declarationConfirmed BIT NOT NULL CONSTRAINT DF_disclosures_declaration_confirmed_migration DEFAULT 0;
+GO
+IF COL_LENGTH('dbo.disclosures','technicalDetailsJson') IS NULL
+  ALTER TABLE dbo.disclosures ADD technicalDetailsJson NVARCHAR(MAX) NULL;
 GO
 
 IF OBJECT_ID('dbo.disclosure_inventors','U') IS NULL
@@ -439,9 +464,9 @@ CREATE TABLE dbo.documents (
   fileData VARBINARY(MAX) NULL,
   storagePath NVARCHAR(1000) NULL,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_documents_created DEFAULT SYSUTCDATETIME(),
-  CONSTRAINT FK_documents_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id) ON DELETE CASCADE,
-  CONSTRAINT FK_documents_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id) ON DELETE CASCADE,
-  CONSTRAINT FK_documents_patent_case FOREIGN KEY(patentCaseId) REFERENCES dbo.patent_cases(id) ON DELETE CASCADE,
+  CONSTRAINT FK_documents_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id),
+  CONSTRAINT FK_documents_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id),
+  CONSTRAINT FK_documents_patent_case FOREIGN KEY(patentCaseId) REFERENCES dbo.patent_cases(id),
   CONSTRAINT FK_documents_user FOREIGN KEY(uploadedBy) REFERENCES dbo.users(id),
   CONSTRAINT CK_documents_parent CHECK((CASE WHEN disclosureId IS NULL THEN 0 ELSE 1 END + CASE WHEN assessmentId IS NULL THEN 0 ELSE 1 END + CASE WHEN patentCaseId IS NULL THEN 0 ELSE 1 END)=1),
   CONSTRAINT CK_documents_storage CHECK((fileData IS NOT NULL AND storagePath IS NULL) OR (fileData IS NULL AND storagePath IS NOT NULL)),

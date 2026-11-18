@@ -15,6 +15,23 @@ import { notifyRoles } from "../notifications";
 
 const router = Router();
 
+const technicalDetailsSchema = z.object({
+  priorArtDescription: z.string().max(10000).optional(),
+  purposeOfInvention: z.string().max(10000).optional(),
+  inventionDescription: z.string().max(20000).optional(),
+  examples: z.string().max(10000).optional(),
+  drawingsDiagrams: z.string().max(10000).optional(),
+  marketSize: z.string().max(4000).optional(),
+  potentialUsers: z.string().max(6000).optional(),
+  furtherWork: z.string().max(10000).optional(),
+  priorDisclosure: z.string().max(6000).optional(),
+  plannedDisclosure: z.string().max(6000).optional(),
+  publicUseOrSale: z.string().max(6000).optional(),
+  relatedDevelopments: z.string().max(6000).optional(),
+  otherResearchSupport: z.string().max(6000).optional(),
+  relevantAgreements: z.string().max(6000).optional()
+});
+
 router.get("/", asyncHandler(async (req, res) => {
   const canReadAll = !hasRole(req.user!, "USER") || req.user!.roles.length > 1;
   const result = await query(
@@ -34,22 +51,35 @@ router.post("/", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_AT
     date: z.preprocess((value) => value === "" ? undefined : value, z.coerce.date().optional()),
     campusId: z.preprocess((value) => value === "" ? undefined : value, z.coerce.number().int().positive().optional()),
     seniorResearchManagerId: z.preprocess((value) => value === "" ? undefined : value, z.coerce.number().int().positive().optional()),
+    campusName: z.string().max(250).optional(),
+    seniorResearchManagerName: z.string().max(250).optional(),
+    declarationDate: z.preprocess((value) => value === "" ? undefined : value, z.coerce.date().optional()),
+    declarationPlace: z.string().max(250).optional(),
+    declarationConfirmed: z.boolean().optional(),
     projectName: nonEmptyString.max(250).optional(),
     projectCode: z.string().max(100).optional(),
     broadDescription: z.string().max(10000).optional(),
-    summaryNewIP: z.string().max(4000).optional()
+    summaryNewIP: z.string().max(4000).optional(),
+    technicalDetails: technicalDetailsSchema.optional()
   }).refine((value) => Boolean(value.title || value.projectName), "Project name is required"), req.body);
-  const title = body.projectName ?? body.title!;
+  const title = body.title ?? body.projectName!;
   const abstract = body.summaryNewIP ?? body.abstract ?? "";
   const description = body.broadDescription ?? body.description ?? null;
   const result = await query(
-    "INSERT dbo.disclosures(title,abstract,description,disclosureDate,campusId,seniorResearchManagerId,projectName,projectCode,broadDescription,summaryNewIP,createdBy,status) OUTPUT inserted.* VALUES(@title,@abstract,@description,@date,@campusId,@managerId,@projectName,@projectCode,@broadDescription,@summaryNewIP,@userId,'DRAFT')",
+    "INSERT dbo.disclosures(title,abstract,description,disclosureDate,campusId,seniorResearchManagerId,projectName,projectCode,broadDescription,summaryNewIP,campusName,seniorResearchManagerName,declarationDate,declarationPlace,declarationConfirmed,technicalDetailsJson,createdBy,status) OUTPUT inserted.* VALUES(@title,@abstract,@description,@date,@campusId,@managerId,@projectName,@projectCode,@broadDescription,@summaryNewIP,@campusName,@managerName,@declarationDate,@declarationPlace,@declarationConfirmed,@technicalDetailsJson,@userId,'DRAFT')",
     (request) => request.input("title", sql.NVarChar(250), title).input("abstract", sql.NVarChar(sql.MAX), abstract)
       .input("description", sql.NVarChar(sql.MAX), description).input("date", sql.Date, body.date ?? null)
       .input("campusId", sql.Int, body.campusId ?? null).input("managerId", sql.Int, body.seniorResearchManagerId ?? null)
       .input("projectName", sql.NVarChar(250), body.projectName ?? title).input("projectCode", sql.NVarChar(100), body.projectCode ?? null)
       .input("broadDescription", sql.NVarChar(sql.MAX), body.broadDescription ?? description)
-      .input("summaryNewIP", sql.NVarChar(sql.MAX), body.summaryNewIP ?? abstract).input("userId", sql.Int, req.user!.id)
+      .input("summaryNewIP", sql.NVarChar(sql.MAX), body.summaryNewIP ?? abstract)
+      .input("campusName", sql.NVarChar(250), body.campusName ?? null)
+      .input("managerName", sql.NVarChar(250), body.seniorResearchManagerName ?? null)
+      .input("declarationDate", sql.Date, body.declarationDate ?? null)
+      .input("declarationPlace", sql.NVarChar(250), body.declarationPlace ?? null)
+      .input("declarationConfirmed", sql.Bit, body.declarationConfirmed ?? false)
+      .input("technicalDetailsJson", sql.NVarChar(sql.MAX), JSON.stringify(body.technicalDetails ?? {}))
+      .input("userId", sql.Int, req.user!.id)
   );
   const disclosure = result.recordset[0] as { id: number };
   await auditMutation(req.user!, "disclosure.create", "disclosure", disclosure.id);
