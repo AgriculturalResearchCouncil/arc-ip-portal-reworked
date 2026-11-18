@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.angular/
+dist/
+coverage/
+*.log
+backend/storage/

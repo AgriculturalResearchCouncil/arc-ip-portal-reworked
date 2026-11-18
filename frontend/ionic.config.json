@@ -1,0 +1,8 @@
+{
+  "name": "arc-lnr-ip-management",
+  "type": "angular",
+  "defaultProject": "arc-lnr",
+  "integrations": {
+    "capacitor": {}
+  }
+}

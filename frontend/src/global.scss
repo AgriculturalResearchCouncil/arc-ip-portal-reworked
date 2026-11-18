@@ -1,0 +1,72 @@
+@use "theme/variables.scss";
+
+@import "@ionic/angular/css/core.css";
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/padding.css";
+@import "@ionic/angular/css/float-elements.css";
+@import "@ionic/angular/css/text-alignment.css";
+@import "@ionic/angular/css/text-transformation.css";
+@import "@ionic/angular/css/flex-utils.css";
+
+:root {
+  --ion-background-color: #f5f7fb;
+}
+
+body {
+  background: var(--ion-background-color);
+  font-family: var(--app-font-family);
+  color: var(--app-text);
+}
+
+.page-content {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.form-card {
+  max-width: 520px;
+  margin: 8vh auto;
+}
+
+.error-text {
+  color: var(--ion-color-danger);
+}
+
+ion-content {
+  --background: var(--app-background);
+}
+
+ion-card {
+  margin: 0 0 var(--app-spacing-md);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  box-shadow: var(--app-shadow-sm);
+}
+
+ion-card-header {
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--app-border-light);
+}
+
+ion-card-title {
+  color: var(--app-text);
+  font-size: var(--app-font-size-lg);
+  font-weight: 650;
+}
+
+ion-card-subtitle {
+  color: var(--app-text-muted);
+  font-size: var(--app-font-size-sm);
+}
+
+ion-card-content {
+  padding: 24px;
+}
+
+ion-item {
+  --border-color: var(--app-border);
+}

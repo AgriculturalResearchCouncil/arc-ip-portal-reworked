@@ -1,0 +1,52 @@
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      SA_PASSWORD: ${DB_PASSWORD:-YourStrong!Passw0rd}
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$SA_PASSWORD\" -C -Q \"SELECT 1\""]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    volumes:
+      - mssql-data:/var/opt/mssql
+
+  backend:
+    build: ./backend
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      DB_SERVER: ${DB_SERVER:-mssql}
+      DB_PORT: ${DB_PORT:-1433}
+      DB_NAME: ${DB_NAME:-arc_ip_portal_reworked}
+      DB_USER: ${DB_USER:-sa}
+      DB_PASSWORD: ${DB_PASSWORD:-YourStrong!Passw0rd}
+      DB_ENCRYPT: ${DB_ENCRYPT:-false}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8100,http://localhost:8201,http://arcgeoserver01.arc.local:8201,http://arcgeoserver01.arc.local:3011}
+      ARC_AUTH_BASE_URL: ${ARC_AUTH_BASE_URL:-http://155.240.161.22:3010}
+      ARC_AUTH_TIMEOUT_MS: 8000
+      ARC_AUTH_VALIDATE_CACHE_TTL_MS: 60000
+      DOCUMENT_STORAGE: database
+      DOCUMENT_STORAGE_PATH: /app/storage
+      UPLOAD_MAX_BYTES: 26214400
+    ports:
+      - "3000:3000"
+    depends_on:
+      mssql:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8100:80"
+    depends_on:
+      - backend
+
+volumes:
+  mssql-data:

@@ -1,0 +1,64 @@
+:root {
+  --arc-green: #005d28;
+  --arc-gold: #efb218;
+
+  --ion-color-primary: #1a5276;
+  --ion-color-primary-rgb: 26, 82, 118;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #17496a;
+  --ion-color-primary-tint: #31638a;
+
+  --ion-color-secondary: #2e86c1;
+  --ion-color-secondary-rgb: 46, 134, 193;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-shade: #2874a7;
+  --ion-color-secondary-tint: #4396c7;
+
+  --ion-color-success: #27ae60;
+  --ion-color-success-rgb: 39, 174, 96;
+  --ion-color-success-contrast: #ffffff;
+
+  --ion-color-warning: #f39c12;
+  --ion-color-warning-rgb: 243, 156, 18;
+  --ion-color-warning-contrast: #2c3e50;
+
+  --ion-color-danger: #e74c3c;
+  --ion-color-danger-rgb: 231, 76, 60;
+  --ion-color-danger-contrast: #ffffff;
+
+  --ion-color-dark: #2c3e50;
+  --ion-color-dark-rgb: 44, 62, 80;
+  --ion-color-dark-contrast: #ffffff;
+
+  --ion-color-light: #ecf0f1;
+  --ion-color-light-rgb: 236, 240, 241;
+  --ion-color-light-contrast: #2c3e50;
+
+  --app-background: #f5f7fb;
+  --app-background-secondary: #f8f9fa;
+  --app-surface: #ffffff;
+  --app-surface-hover: #f8f9fa;
+  --app-text: #2c3e50;
+  --app-text-secondary: #5f6b7a;
+  --app-text-muted: #92949c;
+  --app-border: #e6e9ee;
+  --app-border-light: #f0f2f5;
+  --app-shadow-sm: 0 2px 6px rgba(44, 62, 80, 0.05);
+  --app-shadow-md: 0 4px 16px rgba(44, 62, 80, 0.09);
+  --app-radius-sm: 6px;
+  --app-radius-md: 10px;
+  --app-radius-lg: 14px;
+  --app-font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --app-font-size-xs: 11px;
+  --app-font-size-sm: 12px;
+  --app-font-size-md: 14px;
+  --app-font-size-lg: 16px;
+  --app-font-size-xl: 20px;
+  --app-font-size-2xl: 24px;
+  --app-spacing-xs: 4px;
+  --app-spacing-sm: 8px;
+  --app-spacing-md: 16px;
+  --app-spacing-lg: 24px;
+  --app-spacing-xl: 32px;
+}
