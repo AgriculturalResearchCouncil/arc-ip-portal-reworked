@@ -50,7 +50,7 @@ interface ApiError {
     </ion-content>
   `,
   styles: [`
-    .login-content { --background: linear-gradient(135deg, #edf3f7 0%, #f8fafb 55%, #eef5f8 100%); }
+    .login-content { --background: linear-gradient(135deg, #eaf1eb 0%, #f8faf8 55%, #edf4ee 100%); }
     .login-shell { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
     .login-brand { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
     .login-brand img { width:52px; height:52px; object-fit:contain; }
@@ -76,7 +76,7 @@ export class LoginComponent {
     this.message = '';
     const { username, password } = this.form.getRawValue();
     this.auth.login(username, password).pipe(finalize(() => this.loading = false)).subscribe({
-      next: (response) => void this.router.navigate([this.homeRoute(response.roles)]),
+      next: () => void this.router.navigate(['/']),
       error: (error: unknown) => this.message = this.loginError(error)
     });
   }
@@ -92,10 +92,4 @@ export class LoginComponent {
     return payload?.error?.message ?? 'Unable to sign in. Please try again.';
   }
 
-  private homeRoute(roles: string[]): string {
-    if (roles.includes('ADMIN')) return '/admin/users';
-    if (roles.includes('MANAGER_IP') || roles.includes('SENIOR_MANAGER')) return '/assessments';
-    if (roles.includes('PATENT_ATTORNEY')) return '/patents';
-    return '/disclosures';
-  }
 }
