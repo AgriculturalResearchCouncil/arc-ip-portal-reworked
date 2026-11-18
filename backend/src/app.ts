@@ -73,7 +73,16 @@ const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _next) => {
       : isMulterError ? "invalid_upload"
         : isInvalidJson ? "invalid_json"
           : error instanceof HttpError ? error.code : "internal_error";
-  if (status >= 500) console.error({ requestId: req.requestId, code, message: "Request failed" });
+  if (status >= 500) {
+    console.error({
+      requestId: req.requestId,
+      code,
+      message: "Request failed",
+      error: error instanceof Error
+        ? { name: error.name, message: error.message }
+        : { name: typeof error, message: "Non-Error throwable" }
+    });
+  }
   res.status(status).json({ error: { code, message } });
 };
 app.use(errorHandler);
