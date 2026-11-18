@@ -1,6 +1,7 @@
 import { Component, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonicModule } from '@ionic/angular';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer, switchMap, catchError, of } from 'rxjs';
 import { ApiService } from '../core/api/api.service';
@@ -17,7 +18,7 @@ type NotificationResponse = NotificationPage | Array<{ isRead?: boolean }>;
   standalone: true,
   imports: [CommonModule, IonicModule],
   template: `
-    <ion-button fill="clear" routerLink="/notifications" aria-label="Notifications">
+    <ion-button fill="clear" (click)="openNotifications()" aria-label="Notifications">
       <ion-icon name="notifications-outline" slot="icon-only"></ion-icon>
       <ion-badge *ngIf="unreadCount > 0" color="danger">{{ unreadCount }}</ion-badge>
     </ion-button>
@@ -25,8 +26,13 @@ type NotificationResponse = NotificationPage | Array<{ isRead?: boolean }>;
 })
 export class NotificationBellComponent {
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   unreadCount = 0;
+
+  openNotifications(): void {
+    void this.router.navigate(['/notifications']);
+  }
 
   constructor() {
     timer(0, 60_000).pipe(
