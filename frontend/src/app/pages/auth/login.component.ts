@@ -50,6 +50,7 @@ interface ApiError {
     </ion-content>
   `,
   styles: [`
+    :host { position:absolute; inset:0; display:flex; }
     .login-content { --background: linear-gradient(135deg, #eaf1eb 0%, #f8faf8 55%, #edf4ee 100%); }
     .login-shell { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
     .login-brand { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
