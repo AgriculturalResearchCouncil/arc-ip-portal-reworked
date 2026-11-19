@@ -13,6 +13,21 @@ export interface SearchResponse {
   results: SearchHit[];
 }
 
+export interface RelationshipNode {
+  key: string;
+  kind: SearchHitKind | 'asset' | 'externalParty';
+  id: number;
+  label: string;
+  parentId: number | null;
+  matched: boolean;
+}
+
+export interface RelationshipGraph {
+  nodes: RelationshipNode[];
+  edges: Array<{ source: string; target: string; label: string }>;
+  truncated: boolean;
+}
+
 export function isSearchableQuery(query: string): boolean {
   const value = query.trim();
   return value.length >= 2 || /^\d$/.test(value);
