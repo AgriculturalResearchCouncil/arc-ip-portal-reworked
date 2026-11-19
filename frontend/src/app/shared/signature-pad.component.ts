@@ -6,19 +6,24 @@ import { IonicModule } from '@ionic/angular';
   standalone: true,
   imports: [IonicModule],
   template: `
-    <canvas #canvas width="640" height="180" aria-label="Signature pad"
-      (pointerdown)="start($event)" (pointermove)="draw($event)"
-      (pointerup)="stop()" (pointerleave)="stop()"></canvas>
+    <div class="signature-field">
+      <span class="signature-label">Signature</span>
+      <canvas #canvas width="640" height="180" aria-label="Signature pad"
+        (pointerdown)="start($event)" (pointermove)="draw($event)"
+        (pointerup)="stop()" (pointerleave)="stop()" (pointercancel)="stop()"></canvas>
+    </div>
     <div class="signature-actions">
       <ion-button size="small" fill="clear" color="medium" (click)="clear()">Clear</ion-button>
       <ion-button size="small" (click)="emitSignature()">Use signature</ion-button>
     </div>
   `,
   styles: [`
-    :host { display:block; }
-    canvas { display:block; width:100%; max-width:640px; height:auto; border:1px solid var(--app-border); touch-action:none; background:#fff; }
-    .signature-actions { display:flex; justify-content:flex-end; gap:8px; max-width:640px; padding-top:8px; }
-    .signature-actions ion-button { margin:0; }
+    :host { display:block; min-width:0; width:100%; }
+    .signature-field { box-sizing:border-box; width:100%; min-width:0; padding:12px; border:1px solid var(--app-border); background:#fff; }
+    .signature-label { display:block; margin-bottom:8px; color:var(--app-text-secondary); font-size:12px; font-weight:600; }
+    canvas { display:block; box-sizing:border-box; width:100%; max-width:100%; height:auto; border:1px solid var(--app-border); touch-action:none; background:var(--app-background-secondary,#f7f9f7); }
+    .signature-actions { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; padding-top:12px; }
+    .signature-actions ion-button { flex:0 0 auto; margin:0; }
   `]
 })
 export class SignaturePadComponent {
