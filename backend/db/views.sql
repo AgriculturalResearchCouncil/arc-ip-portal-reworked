@@ -12,13 +12,15 @@ GO
 
 CREATE OR ALTER VIEW dbo.vw_patent_case_tree AS
 SELECT c.id,c.parentCaseId,c.disclosureId,c.pbrApplicationId,c.title,c.caseType,c.phase,c.status,
-       c.applicationNumber,c.createdAt,c.updatedAt,COUNT(DISTINCT child.id) AS childCount,
+       c.applicationNumber,c.filingDate,c.priorityDate,c.jurisdictionId,j.code AS jurisdictionCode,
+       j.name AS jurisdictionName,c.createdAt,c.updatedAt,COUNT(DISTINCT child.id) AS childCount,
        COUNT(DISTINCT oa.id) AS officeActionCount
 FROM dbo.patent_cases c
 LEFT JOIN dbo.patent_cases child ON child.parentCaseId=c.id
 LEFT JOIN dbo.patent_office_actions oa ON oa.patentCaseId=c.id
+LEFT JOIN dbo.Jurisdictions j ON j.id=c.jurisdictionId
 GROUP BY c.id,c.parentCaseId,c.disclosureId,c.pbrApplicationId,c.title,c.caseType,c.phase,c.status,
-         c.applicationNumber,c.createdAt,c.updatedAt;
+         c.applicationNumber,c.filingDate,c.priorityDate,c.jurisdictionId,j.code,j.name,c.createdAt,c.updatedAt;
 GO
 
 CREATE OR ALTER VIEW dbo.vw_AssetRegister AS
