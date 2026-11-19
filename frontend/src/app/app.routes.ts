@@ -8,7 +8,7 @@ import { DocumentViewerComponent } from './pages/documents/document-viewer.compo
 import { NotificationListComponent } from './pages/notifications/notification-list.component';
 import { SearchResultsComponent } from './pages/search/search-results.component';
 
-const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER'];
+const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'];
 const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER'];
 
 export const routes: Routes = [
@@ -31,13 +31,13 @@ export const routes: Routes = [
       { path: 'assessments', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessments', endpoint: '/assessments', roles: managerRoles } },
       { path: 'assessments/:id/submit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Submit assessment for sign-off', endpoint: '/assessments/:id/submit', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'assessments/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessment details', endpoint: '/assessments', roles: managerRoles } },
-      { path: 'pbr', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Plant Breeder’s Rights', endpoint: '/pbr/applications', roles: ['USER', ...managerRoles] } },
+      { path: 'pbr', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Plant Breeder’s Rights', endpoint: '/pbr/applications', roles: ['USER', ...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'pbr/application-form/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'PBR application form', endpoint: '/pbr/applications/:id/submit-form', appendId: false, method: 'POST', roles: ['USER'] } },
       { path: 'pbr/strategy/:id/create', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create PBR protection strategy', endpoint: '/assessments/:id/pbr/strategy', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'pbr/strategy/:id/countries', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Select protection countries', endpoint: '/pbr/strategy/:id/countries', appendId: false, method: 'PUT', roles: managerRoles } },
       { path: 'pbr/strategy/:id/close', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Close PBR strategy', endpoint: '/pbr/strategy/:id/close', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'pbr/assessment/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'PBR assessment', endpoint: '/assessments', roles: managerRoles } },
-      { path: 'patents', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent cases', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
+      { path: 'patents', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent cases', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/assessment/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Prior-art assessment', endpoint: '/assessments/:id/patent', appendId: false, method: 'PUT', uploadPath: '/assessments/:id/patent/priorart-doc', roles: managerRoles } },
       { path: 'patents/strategy/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent filing strategy', endpoint: '/assessments/:id/patent/strategy', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'patents/strategy/:id/cases', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create provisional patent case', endpoint: '/patent/strategy/:id/cases', appendId: false, method: 'POST', roles: managerRoles } },
@@ -52,7 +52,7 @@ export const routes: Routes = [
       { path: 'patents/renewals', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent renewals', endpoint: '/patent/renewals', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
       { path: 'patents/renewals/:id/instruct-attorney', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Instruct patent attorney', endpoint: '/patent/renewals/:id/instruct-attorney', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
       { path: 'patents/renewals/:id/mark-paid', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Mark renewal paid', endpoint: '/patent/renewals/:id/mark-paid', appendId: false, method: 'POST', roles: managerRoles } },
-      { path: 'patents/cases/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent case', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
+      { path: 'patents/cases/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent case', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'documents', component: WorkflowPageComponent, data: { title: 'Documents', endpoint: '/documents' } },
       { path: 'documents/:id/view', component: DocumentViewerComponent },
       { path: 'documents/:id', component: WorkflowPageComponent, data: { title: 'Document details', endpoint: '/documents' } },
