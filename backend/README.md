@@ -28,6 +28,8 @@ Automated tests also use an in-memory SQLite fixture (`npm run test:sqlite`). Th
 
 Optional synthetic workflow records are clearly tagged `DEMO ONLY` and can be created and removed with `npm run db:seed:demo` and `npm run db:cleanup:demo` after `npm run db:deploy`. For a separate local SQLite database, `npm run db:seed:demo:sqlite` creates the SQLite workflow schema and seeds the sample; `npm run db:cleanup:demo:sqlite` removes those records. The SQLite database path defaults to `db/arc-ip-portal-demo.sqlite` and can be overridden with `SQLITE_DB_PATH`. These scripts do not run during normal deployment.
 
+To add a separate draft sample workflow owned by an existing active SQL Server user, first run `db:seed:demo`, then run `npm run db:seed:demo:user -- user@example.com`. The sample is idempotent per user and uses the synthetic demo account for simulated assessment actions; it does not sign the disclosure for the real user. The standard demo cleanup does not remove this user-owned workflow; remove it separately through an appropriate database cleanup after accounting for any linked records.
+
 `DOCUMENT_STORAGE=database` stores document bytes in SQL Server. `DOCUMENT_STORAGE=filesystem` stores opaque bytes under `DOCUMENT_STORAGE_PATH` and stores a server-generated path in SQL. Uploads are size-limited and checked against MIME signatures. Document-parent foreign keys do not cascade deletes, preventing parent removal from silently deleting document records; delete documents through the API explicitly. Filesystem storage requires a persistent, access-controlled volume and backup/retention policy. Malware scanning is a deployment responsibility.
 
 ## API route groups
