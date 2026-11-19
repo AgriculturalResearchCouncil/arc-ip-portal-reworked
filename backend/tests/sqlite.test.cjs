@@ -5,6 +5,9 @@ const path = require("node:path");
 const Database = require("better-sqlite3");
 
 const schema = fs.readFileSync(path.join(__dirname, "fixtures", "sqlite-test-schema.sql"), "utf8");
+const demoSchema = fs.readFileSync(path.join(__dirname, "..", "db", "sqlite-schema.sql"), "utf8");
+const demoSeed = fs.readFileSync(path.join(__dirname, "..", "db", "sqlite-demo-seed.sql"), "utf8");
+const demoCleanup = fs.readFileSync(path.join(__dirname, "..", "db", "sqlite-demo-cleanup.sql"), "utf8");
 
 function createTestDatabase() {
   const db = new Database(":memory:");
@@ -53,6 +56,70 @@ test("SQLite test fixture only allows signed disclosure submissions totaling 100
       db.prepare("SELECT status FROM disclosures WHERE id=?").get(disclosure.lastInsertRowid).status,
       "SUBMITTED"
     );
+  } finally {
+    db.close();
+  }
+});
+
+test("SQLite demo setup seeds and removes a complete synthetic workflow", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(demoSchema);
+    db.exec(demoSeed);
+    db.exec(demoSeed);
+
+    const expectedCounts = {
+      users: 1,
+      UserRoles: 5,
+      Campuses: 1,
+      ProtectionMechanisms: 5,
+      countries: 1,
+      Jurisdictions: 1,
+      disclosures: 1,
+      disclosure_inventors: 1,
+      disclosure_external_parties: 1,
+      assessments: 1,
+      assessment_comments: 1,
+      pbrs: 1,
+      pbr_assessments: 1,
+      pbr_strategies: 1,
+      pbr_country_selections: 1,
+      pbr_applications: 1,
+      patent_assessments: 1,
+      patent_strategies: 1,
+      patent_cases: 3,
+      patent_case_countries: 1,
+      documents: 1,
+      patent_office_actions: 1,
+      patent_specification_versions: 1,
+      patent_office_action_decisions: 1,
+      patent_grants: 1,
+      patent_renewals: 1,
+      asset_register: 1,
+      notifications: 1,
+      audit_events: 1
+    };
+    for (const [table, expected] of Object.entries(expectedCounts)) {
+      assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count, expected, table);
+    }
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
+    assert.equal(
+      db.prepare("SELECT filingDate,priorityDate,jurisdictionId FROM patent_cases WHERE id=9003").get().priorityDate,
+      "2026-02-02"
+    );
+    assert.equal(
+      db.prepare("SELECT status,researcherDecision FROM patent_specification_versions WHERE id=9001").get().status,
+      "APPROVED"
+    );
+
+    db.exec(demoCleanup);
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
+    for (const table of Object.keys(expectedCounts).filter((name) => name !== "UserRoles")) {
+      assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM "${table}" WHERE id=9001`).get().count, 0, table);
+    }
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM UserRoles WHERE userId=9001").get().count, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM patent_cases").get().count, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM ProtectionMechanisms").get().count, 5);
   } finally {
     db.close();
   }
