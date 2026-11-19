@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonicModule } from '@ionic/angular';
 import { ApiService } from '../../core/api/api.service';
@@ -6,7 +6,7 @@ import { ApiService } from '../../core/api/api.service';
 interface NotificationItem {
   id: number;
   title: string;
-  body: string;
+  message: string;
   isRead: boolean;
   createdAt: string;
 }
@@ -30,7 +30,7 @@ interface NotificationItem {
                 <span class="notification-indicator" aria-hidden="true"></span>
                 <div class="notification-copy">
                   <h2>{{ notification.title }}</h2>
-                  <p>{{ notification.body }}</p>
+                  <p>{{ notification.message }}</p>
                   <time>{{ notification.createdAt | date:'medium' }}</time>
                 </div>
                 <ion-button *ngIf="!notification.isRead" fill="outline" size="small"
@@ -39,7 +39,7 @@ interface NotificationItem {
               </article>
             </section>
             <ng-template #emptyNotifications>
-              <div class="empty-state" *ngIf="loaded">
+              <div class="empty-state" *ngIf="loaded && !error">
                 <ion-icon name="notifications-outline"></ion-icon>
                 <h2>You're all caught up</h2>
                 <p>New updates will appear here.</p>
@@ -70,6 +70,7 @@ interface NotificationItem {
 })
 export class NotificationListComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   notifications: NotificationItem[] = [];
   error = '';
   loaded = false;
@@ -78,10 +79,11 @@ export class NotificationListComponent implements OnInit {
 
   markRead(notification: NotificationItem): void {
     this.api.patch<void>(`/notifications/${notification.id}/read`, {}).subscribe({
-      next: () => notification.isRead = true,
+      next: () => { notification.isRead = true; this.changeDetector.markForCheck(); },
       error: (error: unknown) => {
         console.error('Notification could not be marked read', error);
         this.error = 'Could not update this notification.';
+        this.changeDetector.markForCheck();
       }
     });
   }
@@ -91,11 +93,13 @@ export class NotificationListComponent implements OnInit {
       next: (response) => {
         this.notifications = Array.isArray(response) ? response : response.items;
         this.loaded = true;
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         console.error('Notifications could not be loaded', error);
         this.error = 'Could not load notifications.';
         this.loaded = true;
+        this.changeDetector.markForCheck();
       }
     });
   }
