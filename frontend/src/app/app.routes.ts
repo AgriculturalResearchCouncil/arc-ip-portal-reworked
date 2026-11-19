@@ -7,6 +7,7 @@ import { WorkflowPageComponent } from './pages/workflow-page.component';
 import { DocumentViewerComponent } from './pages/documents/document-viewer.component';
 import { NotificationListComponent } from './pages/notifications/notification-list.component';
 import { SearchResultsComponent } from './pages/search/search-results.component';
+import { AppShellComponent } from './app-shell.component';
 
 const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'];
 const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER'];
@@ -14,12 +15,13 @@ const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER'];
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'session-expired', component: SessionExpiredComponent },
-  { path: 'forbidden', component: WorkflowPageComponent, data: { title: 'Access denied', description: 'Your account does not have permission to view this page.' } },
   {
     path: '',
+    component: AppShellComponent,
     canActivate: [authGuard],
     children: [
       { path: '', component: WorkflowPageComponent, data: { title: 'Dashboard', endpoint: '/dashboard', dashboard: true } },
+      { path: 'forbidden', component: WorkflowPageComponent, data: { title: 'Access denied', description: 'Your account does not have permission to view this page.' } },
       { path: 'search', component: SearchResultsComponent },
       { path: 'disclosures', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosures', endpoint: '/disclosures', roles: userRoles } },
       { path: 'disclosures/new', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create disclosure', endpoint: '/disclosures', method: 'POST', roles: userRoles } },
