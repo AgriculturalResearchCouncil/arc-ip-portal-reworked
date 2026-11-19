@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -66,6 +66,7 @@ export class SearchResultsComponent {
   private readonly router = inject(Router);
   private readonly searchService = inject(SearchService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   readonly groupOrder: SearchHitKind[] = ['disclosure', 'patent', 'pbr', 'document', 'person'];
   private readonly searchRequests$ = new Subject<string>();
@@ -80,8 +81,11 @@ export class SearchResultsComponent {
       switchMap((query) => query.length < 2
         ? of({ results: [] as SearchHit[], error: '' })
         : this.searchService.search(query, 50).pipe(
-          map((response) => ({ results: response.results ?? [], error: '' })),
-          catchError(() => of({ results: [] as SearchHit[], error: 'Search failed. Please try again.' }))
+          map((response) => ({ results: response.results, error: '' })),
+          catchError((error: unknown) => {
+            console.error('Portal search failed', error);
+            return of({ results: [] as SearchHit[], error: 'Search failed. Please try again.' });
+          })
         )),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(({ results, error }) => {
@@ -89,6 +93,7 @@ export class SearchResultsComponent {
       this.error = error;
       this.loading = false;
       this.grouped = Object.fromEntries(this.groupOrder.map((kind) => [kind, results.filter((hit) => hit.kind === kind)]));
+      this.changeDetector.markForCheck();
     });
 
     this.route.queryParamMap.pipe(
@@ -107,6 +112,7 @@ export class SearchResultsComponent {
   private loadResults(query: string): void {
     this.loading = query.length >= 2;
     this.error = '';
+    this.changeDetector.markForCheck();
     this.searchRequests$.next(query);
   }
 
