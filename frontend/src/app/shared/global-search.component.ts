@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
-import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
+import { Subject, Subscription, catchError, map, of, switchMap, timer } from 'rxjs';
 import { SearchHit } from '../core/search/search.models';
 import { SearchService } from '../core/search/search.service';
 
@@ -65,6 +65,7 @@ import { SearchService } from '../core/search/search.service';
 export class GlobalSearchComponent implements OnInit, OnDestroy {
   private readonly searchService = inject(SearchService);
   private readonly router = inject(Router);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly input$ = new Subject<string>();
   private subscription?: Subscription;
 
@@ -81,15 +82,15 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.subscription = this.input$.pipe(
-      debounceTime(250),
-      distinctUntilChanged(),
       switchMap((query) => {
         if (query.length < 2) return of({ results: [] as SearchHit[], error: '' });
-        this.loading = true;
-        this.error = '';
-        return this.searchService.search(query, 10).pipe(
-          map((response) => ({ results: response.results ?? [], error: '' })),
-          catchError(() => of({ results: [] as SearchHit[], error: 'Search is temporarily unavailable.' }))
+        return timer(250).pipe(
+          switchMap(() => this.searchService.search(query, 10)),
+          map((response) => ({ results: response.results, error: '' })),
+          catchError((error: unknown) => {
+            console.error('Portal search failed', error);
+            return of({ results: [] as SearchHit[], error: 'Search is temporarily unavailable. Please try again.' });
+          })
         );
       })
     ).subscribe(({ results, error }) => {
@@ -97,6 +98,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
       this.error = error;
       this.loading = false;
       this.reposition();
+      this.changeDetector.markForCheck();
     });
     window.addEventListener('resize', this.reposition);
     window.addEventListener('scroll', this.reposition, true);
@@ -111,11 +113,9 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
   onInput(): void {
     const query = this.query.trim();
     this.open = query.length >= 2;
-    if (!this.open) {
-      this.results = [];
-      this.error = '';
-      this.loading = false;
-    }
+    this.results = [];
+    this.error = '';
+    this.loading = this.open;
     this.reposition();
     this.input$.next(query);
   }
@@ -126,7 +126,10 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
   }
 
   onBlur(): void {
-    window.setTimeout(() => { this.open = false; }, 180);
+    window.setTimeout(() => {
+      this.open = false;
+      this.changeDetector.markForCheck();
+    }, 180);
   }
 
   seeAll(): void {
