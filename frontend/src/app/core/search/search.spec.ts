@@ -1,13 +1,15 @@
 import '@angular/compiler';
 import { ChangeDetectorRef, DestroyRef, Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { BehaviorSubject, NEVER, Subject, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, NEVER, Subject, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../api/api.service';
 import { SearchResponse, isSearchableQuery, searchHitRoute } from './search.models';
 import { SearchService } from './search.service';
 import { GlobalSearchComponent } from '../../shared/global-search.component';
 import { SearchResultsComponent } from '../../pages/search/search-results.component';
+import { RelationshipGraphComponent } from '../../pages/search/relationship-graph.component';
+import { readFileSync } from 'node:fs';
 
 vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
@@ -32,7 +34,7 @@ describe('portal search', () => {
       providers: [
         { provide: ChangeDetectorRef, useValue: { markForCheck } },
         { provide: DestroyRef, useValue: { onDestroy: () => () => {} } },
-        { provide: SearchService, useValue: { search } },
+        { provide: SearchService, useValue: { search, graph: () => of({ nodes: [], edges: [], truncated: false }) } },
         { provide: ActivatedRoute, useValue: { queryParamMap: queryParams } },
         { provide: Router, useValue: router }
       ]
@@ -50,6 +52,30 @@ describe('portal search', () => {
     expect(isSearchableQuery('a')).toBe(false);
     expect(searchHitRoute({ kind: 'assessment', id: 2, label: 'Test', sublabel: null, meta: null, parentId: 1 })).toEqual(['/assessments', 2]);
     expect(searchHitRoute({ kind: 'person', id: 3, label: 'Test', sublabel: null, meta: null, parentId: 1 })).toEqual(['/disclosures', 1]);
+  });
+
+  it('lays out graph nodes and their relationships and opens related records', () => {
+    const component = runInInjectionContext(injector, () => new RelationshipGraphComponent());
+    component.data = {
+      nodes: [
+        { key: 'disclosure:1', kind: 'disclosure', id: 1, label: 'Disclosure', parentId: null, matched: true },
+        { key: 'asset:2', kind: 'asset', id: 2, label: 'Asset', parentId: 1, matched: false }
+      ],
+      edges: [{ source: 'disclosure:1', target: 'asset:2', label: 'Asset' }],
+      truncated: false
+    };
+    expect(component.nodes).toHaveLength(2);
+    expect(component.edges[0].description).toBe('Disclosure — Asset — Asset');
+    component.open(component.nodes[1]);
+    expect(router.navigate).toHaveBeenCalledWith(['/disclosures', 1]);
+  });
+
+  it('places a single graph after the repeated result groups', () => {
+    const source = readFileSync(new URL('../../pages/search/search-results.component.ts', import.meta.url), 'utf8');
+    const template = source.slice(source.indexOf('template: `'), source.indexOf('  styles: ['));
+    expect(template.match(/<app-relationship-graph\b/g)).toHaveLength(1);
+    expect(template.indexOf('</section>', template.indexOf('class="result-group"')))
+      .toBeLessThan(template.indexOf('<app-relationship-graph'));
   });
 
   it('updates and marks the results page when a search completes or fails', () => {
