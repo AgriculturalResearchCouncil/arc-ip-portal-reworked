@@ -43,7 +43,7 @@ interface MenuItem {
               <ion-list class="sidebar-menu">
                 <ion-item *ngFor="let item of visibleMenu"
                   [routerLink]="item.path" routerLinkActive="active-item"
-                  [routerLinkActiveOptions]="{ exact: false }" lines="none" detail="false">
+                  [routerLinkActiveOptions]="{ exact: item.path === '/' }" lines="none" detail="false">
                   <ion-icon slot="start" [name]="item.icon"></ion-icon>
                   <ion-label>{{ item.label }}</ion-label>
                 </ion-item>
