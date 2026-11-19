@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { Subject, Subscription, catchError, map, of, switchMap, timer } from 'rxjs';
-import { SearchHit } from '../core/search/search.models';
+import { SearchHit, isSearchableQuery, searchHitRoute, searchKindIcons } from '../core/search/search.models';
 import { SearchService } from '../core/search/search.service';
 
 @Component({
@@ -18,7 +18,7 @@ import { SearchService } from '../core/search/search.service';
         (blur)="onBlur()" (keydown.enter)="seeAll()" placeholder="Search IP portal"
         aria-label="Search IP portal" autocomplete="off">
     </div>
-    <div *ngIf="open && query.trim().length >= 2" class="search-dropdown"
+    <div *ngIf="open && isSearchableQuery(query)" class="search-dropdown"
       [style.top.px]="dropdownTop" [style.left.px]="dropdownLeft" [style.width.px]="dropdownWidth"
       (mousedown)="$event.preventDefault()">
       <div *ngIf="loading" class="search-state">Searching...</div>
@@ -63,6 +63,7 @@ import { SearchService } from '../core/search/search.service';
   `]
 })
 export class GlobalSearchComponent implements OnInit, OnDestroy {
+  readonly isSearchableQuery = isSearchableQuery;
   private readonly searchService = inject(SearchService);
   private readonly router = inject(Router);
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -83,7 +84,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.subscription = this.input$.pipe(
       switchMap((query) => {
-        if (query.length < 2) return of({ results: [] as SearchHit[], error: '' });
+        if (!isSearchableQuery(query)) return of({ results: [] as SearchHit[], error: '' });
         return timer(250).pipe(
           switchMap(() => this.searchService.search(query, 10)),
           map((response) => ({ results: response.results, error: '' })),
@@ -112,7 +113,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
 
   onInput(): void {
     const query = this.query.trim();
-    this.open = query.length >= 2;
+    this.open = isSearchableQuery(query);
     this.results = [];
     this.error = '';
     this.loading = this.open;
@@ -121,7 +122,7 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
   }
 
   onFocus(): void {
-    this.open = this.query.trim().length >= 2;
+    this.open = isSearchableQuery(this.query);
     this.reposition();
   }
 
@@ -134,28 +135,26 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
 
   seeAll(): void {
     const query = this.query.trim();
-    if (query.length < 2) return;
+    if (!isSearchableQuery(query)) return;
     this.open = false;
     void this.router.navigate(['/search'], { queryParams: { q: query } });
   }
 
   openHit(hit: SearchHit): void {
     this.open = false;
-    const route = hit.kind === 'disclosure' ? ['/disclosures', hit.id]
-      : hit.kind === 'patent' ? ['/patents/cases', hit.id]
-        : hit.kind === 'document' ? ['/documents', hit.id]
-          : hit.kind === 'person' && hit.parentId ? ['/disclosures', hit.parentId]
-            : hit.kind === 'person' ? ['/search']
-              : ['/pbr'];
-    void this.router.navigate(route);
+    if (hit.kind === 'person') {
+      void this.router.navigate(['/search'], { queryParams: { q: hit.sublabel || hit.label } });
+      return;
+    }
+    void this.router.navigate(searchHitRoute(hit));
   }
 
   kindIcon(kind: SearchHit['kind']): string {
-    return { disclosure: 'document-text-outline', patent: 'ribbon-outline', pbr: 'leaf-outline', document: 'document-outline', person: 'person-outline' }[kind];
+    return searchKindIcons[kind];
   }
 
   kindLabel(kind: SearchHit['kind']): string {
-    return { disclosure: 'Disclosure', patent: 'Patent', pbr: 'PBR', document: 'Document', person: 'Person' }[kind];
+    return { disclosure: 'Disclosure', assessment: 'Assessment', patent: 'Patent', pbr: 'PBR', document: 'Document', person: 'Person' }[kind];
   }
 
   private reposition = (): void => {

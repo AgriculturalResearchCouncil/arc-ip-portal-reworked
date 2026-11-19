@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, NEVER, Subject, firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../api/api.service';
-import { SearchResponse } from './search.models';
+import { SearchResponse, isSearchableQuery, searchHitRoute } from './search.models';
 import { SearchService } from './search.service';
 import { GlobalSearchComponent } from '../../shared/global-search.component';
 import { SearchResultsComponent } from '../../pages/search/search-results.component';
@@ -43,6 +43,13 @@ describe('portal search', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('accepts numeric record IDs and links assessment and person results correctly', () => {
+    expect(isSearchableQuery('2')).toBe(true);
+    expect(isSearchableQuery('a')).toBe(false);
+    expect(searchHitRoute({ kind: 'assessment', id: 2, label: 'Test', sublabel: null, meta: null, parentId: 1 })).toEqual(['/assessments', 2]);
+    expect(searchHitRoute({ kind: 'person', id: 3, label: 'Test', sublabel: null, meta: null, parentId: 1 })).toEqual(['/disclosures', 1]);
   });
 
   it('updates and marks the results page when a search completes or fails', () => {

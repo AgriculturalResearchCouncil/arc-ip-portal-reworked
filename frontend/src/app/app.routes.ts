@@ -32,7 +32,7 @@ export const routes: Routes = [
       { path: 'disclosures/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosure details', endpoint: '/disclosures', roles: userRoles } },
       { path: 'assessments', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessments', endpoint: '/assessments', roles: managerRoles } },
       { path: 'assessments/:id/submit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Submit assessment for sign-off', endpoint: '/assessments/:id/submit', appendId: false, method: 'POST', roles: managerRoles } },
-      { path: 'assessments/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessment details', endpoint: '/assessments', roles: managerRoles } },
+      { path: 'assessments/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessment details', endpoint: '/assessments', roles: [...managerRoles, 'ADMIN'] } },
       { path: 'pbr', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Plant Breeder’s Rights', endpoint: '/pbr/applications', roles: ['USER', ...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'pbr/application-form/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'PBR application form', endpoint: '/pbr/applications/:id/submit-form', appendId: false, method: 'POST', roles: ['USER'] } },
       { path: 'pbr/strategy/:id/create', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create PBR protection strategy', endpoint: '/assessments/:id/pbr/strategy', appendId: false, method: 'POST', roles: managerRoles } },

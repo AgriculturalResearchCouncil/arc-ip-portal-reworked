@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, map, of, Subject, switchMap } from 'rxjs';
-import { SearchHit, SearchHitKind } from '../../core/search/search.models';
+import { SearchHit, SearchHitKind, isSearchableQuery, searchHitRoute, searchKindIcons } from '../../core/search/search.models';
 import { SearchService } from '../../core/search/search.service';
 
 @Component({
@@ -15,14 +15,14 @@ import { SearchService } from '../../core/search/search.service';
     <section class="search-page">
       <header class="page-heading">
         <div><p class="eyebrow">PORTAL SEARCH</p><h1>Search results</h1><p class="query-label" *ngIf="query">Results for “{{ query }}”</p></div>
-        <ion-button fill="outline" (click)="refresh()" [disabled]="query.length < 2">
+        <ion-button fill="outline" (click)="refresh()" [disabled]="!isSearchableQuery(query)">
           <ion-icon slot="start" name="refresh-outline"></ion-icon>Refresh
         </ion-button>
       </header>
       <div class="state-card" *ngIf="loading"><ion-spinner name="crescent"></ion-spinner><span>Searching portal records...</span></div>
       <div class="state-card error" *ngIf="!loading && error">{{ error }}</div>
-      <div class="state-card" *ngIf="!loading && !error && query.length < 2">Enter at least two characters to search.</div>
-      <div class="state-card" *ngIf="!loading && !error && query.length >= 2 && results.length === 0">No results found for “{{ query }}”.</div>
+      <div class="state-card" *ngIf="!loading && !error && !isSearchableQuery(query)">Enter at least two characters, or a numeric record ID.</div>
+      <div class="state-card" *ngIf="!loading && !error && isSearchableQuery(query) && results.length === 0">No results found for “{{ query }}”.</div>
       <ng-container *ngIf="!loading && !error && results.length">
         <section class="result-group" *ngFor="let kind of groupOrder">
           <ng-container *ngIf="grouped[kind]?.length">
@@ -62,13 +62,14 @@ import { SearchService } from '../../core/search/search.service';
   `]
 })
 export class SearchResultsComponent {
+  readonly isSearchableQuery = isSearchableQuery;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly searchService = inject(SearchService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
-  readonly groupOrder: SearchHitKind[] = ['disclosure', 'patent', 'pbr', 'document', 'person'];
+  readonly groupOrder: SearchHitKind[] = ['person', 'disclosure', 'assessment', 'patent', 'pbr', 'document'];
   private readonly searchRequests$ = new Subject<string>();
   query = '';
   results: SearchHit[] = [];
@@ -78,7 +79,7 @@ export class SearchResultsComponent {
 
   constructor() {
     this.searchRequests$.pipe(
-      switchMap((query) => query.length < 2
+      switchMap((query) => !isSearchableQuery(query)
         ? of({ results: [] as SearchHit[], error: '' })
         : this.searchService.search(query, 50).pipe(
           map((response) => ({ results: response.results, error: '' })),
@@ -110,27 +111,21 @@ export class SearchResultsComponent {
   }
 
   private loadResults(query: string): void {
-    this.loading = query.length >= 2;
+    this.loading = isSearchableQuery(query);
     this.error = '';
     this.changeDetector.markForCheck();
     this.searchRequests$.next(query);
   }
 
   openHit(hit: SearchHit): void {
-    const route = hit.kind === 'disclosure' ? ['/disclosures', hit.id]
-      : hit.kind === 'patent' ? ['/patents/cases', hit.id]
-        : hit.kind === 'document' ? ['/documents', hit.id]
-          : hit.kind === 'person' && hit.parentId ? ['/disclosures', hit.parentId]
-            : hit.kind === 'person' ? ['/search']
-              : ['/pbr'];
-    void this.router.navigate(route);
+    void this.router.navigate(searchHitRoute(hit));
   }
 
   kindLabel(kind: SearchHitKind): string {
-    return { disclosure: 'Disclosures', patent: 'Patents', pbr: 'Plant Breeders’ Rights', document: 'Documents', person: 'People' }[kind];
+    return { disclosure: 'Disclosures', assessment: 'Assessments', patent: 'Patents', pbr: 'Plant Breeders’ Rights', document: 'Documents', person: 'People' }[kind];
   }
 
   kindIcon(kind: SearchHitKind): string {
-    return { disclosure: 'document-text-outline', patent: 'ribbon-outline', pbr: 'leaf-outline', document: 'document-outline', person: 'person-outline' }[kind];
+    return searchKindIcons[kind];
   }
 }
