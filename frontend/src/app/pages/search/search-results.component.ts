@@ -4,13 +4,14 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, map, of, Subject, switchMap } from 'rxjs';
-import { SearchHit, SearchHitKind, isSearchableQuery, searchHitRoute, searchKindIcons } from '../../core/search/search.models';
+import { RelationshipGraph, SearchHit, SearchHitKind, isSearchableQuery, searchHitRoute, searchKindIcons } from '../../core/search/search.models';
 import { SearchService } from '../../core/search/search.service';
+import { RelationshipGraphComponent } from './relationship-graph.component';
 
 @Component({
   selector: 'app-search-results',
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [CommonModule, IonicModule, RelationshipGraphComponent],
   template: `
     <section class="search-page">
       <header class="page-heading">
@@ -34,6 +35,9 @@ import { SearchService } from '../../core/search/search.service';
             </button>
           </ng-container>
         </section>
+        <div class="state-card graph-state" *ngIf="graphLoading">Loading relationships...</div>
+        <div class="state-card error graph-state" *ngIf="!graphLoading && graphError">{{ graphError }}</div>
+        <app-relationship-graph *ngIf="!graphLoading && !graphError && graph" [data]="graph"></app-relationship-graph>
       </ng-container>
     </section>
   `,
@@ -46,6 +50,7 @@ import { SearchService } from '../../core/search/search.service';
     .query-label { margin:6px 0 0; color:var(--app-text-muted,#66736a); }
     .state-card { display:flex; align-items:center; justify-content:center; gap:12px; min-height:130px; padding:24px; border:1px solid var(--app-border,#d9e0db); background:var(--app-surface,#fff); color:var(--app-text-muted,#66736a); text-align:center; box-shadow:0 5px 16px rgba(26,52,35,.07); }
     .state-card.error { color:var(--ion-color-danger,#b42318); }
+    .graph-state { margin-top:32px; }
     .result-group { margin:26px 0; }
     h2 { display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:16px; }
     h2 span { color:var(--app-text-muted,#66736a); font-size:12px; font-weight:500; }
@@ -71,13 +76,35 @@ export class SearchResultsComponent {
 
   readonly groupOrder: SearchHitKind[] = ['person', 'disclosure', 'assessment', 'patent', 'pbr', 'document'];
   private readonly searchRequests$ = new Subject<string>();
+  private readonly graphRequests$ = new Subject<string>();
   query = '';
   results: SearchHit[] = [];
   grouped: Partial<Record<SearchHitKind, SearchHit[]>> = {};
   loading = false;
   error = '';
+  graph: RelationshipGraph | null = null;
+  graphLoading = false;
+  graphError = '';
 
   constructor() {
+    this.graphRequests$.pipe(
+      switchMap((query) => !isSearchableQuery(query)
+        ? of({ graph: null, error: '' })
+        : this.searchService.graph(query).pipe(
+          map((graph) => ({ graph, error: '' })),
+          catchError((error: unknown) => {
+            console.error('Relationship graph failed', error);
+            return of({ graph: null, error: 'Could not load relationships. Please try again.' });
+          })
+        )),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(({ graph, error }) => {
+      this.graph = graph;
+      this.graphError = error;
+      this.graphLoading = false;
+      this.changeDetector.markForCheck();
+    });
+
     this.searchRequests$.pipe(
       switchMap((query) => !isSearchableQuery(query)
         ? of({ results: [] as SearchHit[], error: '' })
@@ -113,8 +140,12 @@ export class SearchResultsComponent {
   private loadResults(query: string): void {
     this.loading = isSearchableQuery(query);
     this.error = '';
+    this.graph = null;
+    this.graphError = '';
+    this.graphLoading = isSearchableQuery(query);
     this.changeDetector.markForCheck();
     this.searchRequests$.next(query);
+    this.graphRequests$.next(query);
   }
 
   openHit(hit: SearchHit): void {
