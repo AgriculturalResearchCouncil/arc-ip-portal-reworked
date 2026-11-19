@@ -13,20 +13,26 @@ function isPrivileged(user: AuthenticatedUser): boolean {
   return user.roles.some((role) => managerRoles.includes(role));
 }
 
-router.get("/", asyncHandler(async (req, res) => {
-  const { q, limit } = parseBody(z.object({
-    q: z.string().trim().min(1).max(100).refine(
-      (value) => value.length >= 2 || /^\d$/.test(value),
-      "Enter at least two characters, or a numeric record ID"
-    ),
-    limit: z.coerce.number().int().min(1).max(50).default(10)
-  }), req.query);
-  const user = req.user!;
+const searchQuery = z.string().trim().min(1).max(100).refine(
+  (value) => value.length >= 2 || /^\d$/.test(value),
+  "Enter at least two characters, or a numeric record ID"
+);
+
+interface SearchHit {
+  kind: string;
+  id: number;
+  label: string;
+  sublabel: string | null;
+  meta: string | null;
+  parentId: number | null;
+}
+
+async function findSearchResults(q: string, limit: number, user: AuthenticatedUser): Promise<SearchHit[]> {
   const canReadAllDisclosures = !user.roles.includes("USER") || user.roles.length > 1;
   const privileged = isPrivileged(user);
   const canReadAssessments = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER"].includes(role));
   const pattern = `%${q.replace(/[\\%_\[]/g, "\\$&")}%`;
-  const result = await query(
+  const result = await query<SearchHit>(
     `WITH accessible_disclosures AS (
        SELECT d.id,d.createdBy FROM dbo.disclosures d
        WHERE @canReadAllDisclosures=1 OR d.createdBy=@userId OR EXISTS(
@@ -178,7 +184,112 @@ router.get("/", asyncHandler(async (req, res) => {
       .input("privileged", sql.Bit, privileged)
       .input("canReadAssessments", sql.Bit, canReadAssessments)
   );
-  res.json({ results: result.recordset });
+  return result.recordset;
+}
+
+router.get("/", asyncHandler(async (req, res) => {
+  const { q, limit } = parseBody(z.object({
+    q: searchQuery,
+    limit: z.coerce.number().int().min(1).max(50).default(10)
+  }), req.query);
+  res.json({ results: await findSearchResults(q, limit, req.user!) });
+}));
+
+router.get("/graph", asyncHandler(async (req, res) => {
+  const { q } = parseBody(z.object({ q: searchQuery }), req.query);
+  const user = req.user!;
+  const hits = await findSearchResults(q, 101, user);
+  const privileged = isPrivileged(user);
+  const canReadAssessments = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER"].includes(role));
+  const canReadAllDisclosures = !user.roles.includes("USER") || user.roles.length > 1;
+  const related = await query<{
+    disclosureId: number; disclosureTitle: string; kind: string; id: number;
+    label: string; relation: string; parentKind: string; parentId: number;
+  }>(`
+    WITH hit AS (
+      SELECT kind,id,parentId FROM OPENJSON(@hits)
+      WITH (kind NVARCHAR(30) '$.kind',id INT '$.id',parentId INT '$.parentId')
+    ), roots AS (
+      SELECT CASE WHEN kind='disclosure' THEN id ELSE parentId END AS id FROM hit
+      UNION
+      SELECT COALESCE(doc.disclosureId,a.disclosureId,pc.disclosureId)
+      FROM hit JOIN dbo.documents doc ON hit.kind='document' AND doc.id=hit.id
+      LEFT JOIN dbo.assessments a ON a.id=doc.assessmentId
+      LEFT JOIN dbo.patent_cases pc ON pc.id=doc.patentCaseId
+    ), accessible AS (
+      SELECT d.id,d.title,d.createdBy FROM dbo.disclosures d JOIN roots r ON r.id=d.id
+      WHERE @canReadAll=1 OR d.createdBy=@userId OR EXISTS(
+        SELECT 1 FROM dbo.disclosure_inventors i WHERE i.disclosureId=d.id AND i.userId=@userId)
+    )
+    SELECT TOP (501) links.disclosureId,links.disclosureTitle,links.kind,links.id,links.label,links.relation,links.parentKind,links.parentId
+    FROM (
+      SELECT d.id AS disclosureId,d.title AS disclosureTitle,'person' AS kind,u.id,u.displayName AS label,
+        'Created by' AS relation,'disclosure' AS parentKind,d.id AS parentId
+      FROM accessible d JOIN dbo.users u ON u.id=d.createdBy
+      UNION ALL
+      SELECT d.id,d.title,'person',COALESCE(i.userId,-i.id),COALESCE(u.displayName,i.fullName),
+        'Inventor','disclosure',d.id
+      FROM accessible d JOIN dbo.disclosure_inventors i ON i.disclosureId=d.id
+      LEFT JOIN dbo.users u ON u.id=i.userId
+      UNION ALL
+      SELECT d.id,d.title,'externalParty',ep.id,ep.fullName,'External party','disclosure',d.id
+      FROM accessible d JOIN dbo.disclosure_external_parties ep ON ep.disclosureId=d.id
+      UNION ALL
+      SELECT d.id,d.title,'assessment',a.id,CONCAT('Assessment #',a.id,' - ',a.status),'Assessment','disclosure',d.id
+      FROM accessible d JOIN dbo.assessments a ON a.disclosureId=d.id WHERE @canReadAssessments=1
+      UNION ALL
+      SELECT d.id,d.title,'pbr',a.id,COALESCE(a.applicationNumber,CONCAT('PBR application #',a.id)),
+        'PBR application','disclosure',d.id
+      FROM accessible d JOIN dbo.pbrs p ON p.disclosureId=d.id JOIN dbo.pbr_applications a ON a.pbrId=p.id
+      WHERE @privileged=1 OR d.createdBy=@userId
+      UNION ALL
+      SELECT d.id,d.title,'patent',pc.id,pc.title,'Patent case','disclosure',d.id
+      FROM accessible d JOIN dbo.patent_cases pc ON pc.disclosureId=d.id WHERE @privileged=1
+      UNION ALL
+      SELECT d.id,d.title,'asset',ar.id,ar.assetName,'Asset',
+        CASE WHEN ar.patentCaseId IS NOT NULL THEN 'patent' WHEN ar.pbrApplicationId IS NOT NULL THEN 'pbr' ELSE 'disclosure' END,
+        COALESCE(ar.patentCaseId,ar.pbrApplicationId,d.id)
+      FROM accessible d JOIN dbo.asset_register ar ON ar.disclosureId=d.id
+      WHERE @privileged=1
+      UNION ALL
+      SELECT d.id,d.title,'document',doc.id,doc.fileName,'Document','disclosure',d.id
+      FROM accessible d JOIN dbo.documents doc ON d.id=COALESCE(doc.disclosureId,
+        (SELECT a.disclosureId FROM dbo.assessments a WHERE a.id=doc.assessmentId),
+        (SELECT pc.disclosureId FROM dbo.patent_cases pc WHERE pc.id=doc.patentCaseId))
+    ) links ORDER BY links.disclosureId,links.kind,links.id`, (request) => request
+      .input("hits", sql.NVarChar(sql.MAX), JSON.stringify(hits.slice(0, 100)))
+      .input("userId", sql.Int, user.id)
+      .input("privileged", sql.Bit, privileged)
+      .input("canReadAll", sql.Bit, canReadAllDisclosures)
+      .input("canReadAssessments", sql.Bit, canReadAssessments));
+
+  const nodes = new Map<string, { key: string; kind: string; id: number; label: string; parentId: number | null; matched: boolean }>();
+  const edges: Array<{ source: string; target: string; label: string }> = [];
+  let truncated = hits.length > 100 || related.recordset.length > 500;
+  const addNode = (kind: string, id: number, label: string, parentId: number | null, matched: boolean): boolean => {
+    const key = `${kind}:${id}`;
+    const existing = nodes.get(key);
+    if (existing) { existing.matched ||= matched; return true; }
+    if (nodes.size >= 100) { truncated = true; return false; }
+    nodes.set(key, { key, kind, id, label, parentId, matched });
+    return true;
+  };
+  for (const hit of hits.slice(0, 100)) addNode(hit.kind, hit.id, hit.label, hit.parentId, true);
+  for (const row of related.recordset.slice(0, 500)) {
+    if (!addNode("disclosure", row.disclosureId, row.disclosureTitle, null, false)) continue;
+    addNode(row.kind, row.id, row.label, row.disclosureId, false);
+  }
+  for (const row of related.recordset.slice(0, 500)) {
+    const root = `disclosure:${row.disclosureId}`;
+    const parent = `${row.parentKind}:${row.parentId}`;
+    const target = `${row.kind}:${row.id}`;
+    if (!nodes.has(root) || !nodes.has(target)) continue;
+    const source = nodes.has(parent) ? parent : root;
+    if (!edges.some((edge) => edge.source === source && edge.target === target && edge.label === row.relation)) {
+      edges.push({ source, target, label: row.relation });
+    }
+  }
+  res.json({ nodes: [...nodes.values()], edges, truncated });
 }));
 
 export default router;
