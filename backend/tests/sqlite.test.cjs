@@ -124,3 +124,24 @@ test("SQLite demo setup seeds and removes a complete synthetic workflow", () => 
     db.close();
   }
 });
+
+test("one disclosure can have assessments for different protection types", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(demoSchema);
+    db.exec(demoSeed);
+    const patent = db.prepare("SELECT id FROM ProtectionMechanisms WHERE code='PATENT'").get();
+    const pbr = db.prepare("SELECT id FROM ProtectionMechanisms WHERE code='PBR'").get();
+    assert.ok(patent && pbr);
+    const insert = db.prepare("INSERT INTO assessments(disclosureId,assessorId,protectionMechanismId) VALUES(?,?,?)");
+    insert.run(9001, 9001, patent.id);
+    insert.run(9001, 9001, pbr.id);
+    const mechanisms = db.prepare(`SELECT pm.code FROM assessments a
+      JOIN ProtectionMechanisms pm ON pm.id=a.protectionMechanismId
+      WHERE a.disclosureId=9001 AND pm.code IN ('PATENT','PBR')`).all();
+    assert.deepEqual(new Set(mechanisms.map((row) => row.code)), new Set(['PATENT', 'PBR']));
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
+  } finally {
+    db.close();
+  }
+});

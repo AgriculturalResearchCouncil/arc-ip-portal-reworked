@@ -15,6 +15,9 @@ if (process.argv.includes("--cleanup") && requestedPath !== ":memory:" && !fs.ex
     if (!cleanup) {
       const schema = fs.readFileSync(path.join(process.cwd(), "db", "sqlite-schema.sql"), "utf8");
       db.exec(schema);
+      if (!db.pragma("table_info(documents)").some((column) => column.name === "description")) {
+        db.exec("ALTER TABLE documents ADD COLUMN description TEXT CHECK(description IS NULL OR length(description) <= 2000)");
+      }
     }
     const sqlFile = cleanup ? "sqlite-demo-cleanup.sql" : "sqlite-demo-seed.sql";
     db.exec(fs.readFileSync(path.join(process.cwd(), "db", sqlFile), "utf8"));

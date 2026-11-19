@@ -6,6 +6,8 @@ import { authGuard } from './core/auth/auth.guard';
 import { LoginComponent } from './pages/auth/login.component';
 import { SessionExpiredComponent } from './pages/auth/session-expired.component';
 import { WorkflowPageComponent } from './pages/workflow-page.component';
+import { UserRolesComponent } from './pages/admin/user-roles.component';
+import { roleGuard } from './core/auth/role.guard';
 import { readFileSync } from 'node:fs';
 
 vi.mock('@ionic/angular', () => ({
@@ -32,5 +34,19 @@ describe('application layout routes', () => {
   it('uses exact matching for the dashboard while retaining nested section highlighting', () => {
     const shellSource = readFileSync(new URL('./app-shell.component.ts', import.meta.url), 'utf8');
     expect(shellSource).toContain("[routerLinkActiveOptions]=\"{ exact: item.path === '/' }\"");
+  });
+
+  it('exposes all protection types and lets administrators start assessments', () => {
+    for (const type of ['patent', 'pbr', 'registered-design', 'trademark', 'copyright']) {
+      expect(shell?.children?.find((route) => route.path === `workflows/${type}`)?.data?.['workflow']).toBe(type);
+    }
+    expect(shell?.children?.find((route) => route.path === 'disclosures/:id/assessments/new')?.data?.['roles']).toContain('ADMIN');
+  });
+
+  it('restricts the user role editor to administrators', () => {
+    const route = shell?.children?.find((item) => item.path === 'admin/users');
+    expect(route?.component).toBe(UserRolesComponent);
+    expect(route?.canActivate).toContain(roleGuard);
+    expect(route?.data?.['roles']).toEqual(['ADMIN']);
   });
 });

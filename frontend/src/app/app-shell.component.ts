@@ -21,6 +21,7 @@ interface MenuItem {
   label: string;
   icon: string;
   roles?: AppRole[];
+  group?: string;
 }
 
 @Component({
@@ -41,12 +42,15 @@ interface MenuItem {
                 </div>
               </div>
               <ion-list class="sidebar-menu">
-                <ion-item *ngFor="let item of visibleMenu"
+                <ng-container *ngFor="let item of visibleMenu">
+                <ion-list-header *ngIf="item.group"><ion-label>{{ item.group }}</ion-label></ion-list-header>
+                <ion-item
                   [routerLink]="item.path" routerLinkActive="active-item"
                   [routerLinkActiveOptions]="{ exact: item.path === '/' }" lines="none" detail="false">
                   <ion-icon slot="start" [name]="item.icon"></ion-icon>
                   <ion-label>{{ item.label }}</ion-label>
                 </ion-item>
+                </ng-container>
               </ion-list>
             </ion-content>
           </ion-menu>
@@ -97,6 +101,7 @@ interface MenuItem {
     .sidebar-header h2 { margin:0; font-size:16px; color:var(--app-text); }
     .sidebar-header p { margin:2px 0 0; font-size:12px; color:var(--app-text-muted); }
     .sidebar-menu { padding:8px 0; background:transparent; }
+    .sidebar-menu ion-list-header { min-height:32px; padding:12px 16px 0; color:var(--app-text-muted); font-size:11px; font-weight:650; text-transform:uppercase; }
     .sidebar-menu ion-item { --padding-start:16px; --inner-padding-end:16px; --min-height:48px; --background:transparent; --background-hover:rgba(44,122,77,.1); --color:var(--app-text); margin:2px 0; font-size:14px; cursor:pointer; }
     .sidebar-menu ion-item:hover { --background:rgba(44,122,77,.1); }
     .sidebar-menu ion-item.active-item { --background:linear-gradient(90deg,#2c7a4d 0%,#4c9f70 100%); --color:#ffffff; font-weight:600; }
@@ -127,9 +132,12 @@ export class AppShellComponent {
     { path: '/', label: 'Dashboard', icon: 'grid-outline' },
     { path: '/disclosures', label: 'Disclosures', icon: 'document-text-outline' },
     { path: '/assessments', label: 'Assessments', icon: 'shield-checkmark-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    { path: '/pbr', label: 'Plant Breeders Rights', icon: 'ribbon-outline' },
-    { path: '/patents', label: 'Patents', icon: 'folder-open-outline' },
-    { path: '/documents', label: 'Documents', icon: 'documents-outline' },
+    { path: '/workflows/patent', label: 'Patent', icon: 'folder-open-outline', group: 'Protection workflows' },
+    { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', icon: 'ribbon-outline' },
+    { path: '/workflows/registered-design', label: 'Registered Design', icon: 'document-outline' },
+    { path: '/workflows/trademark', label: 'Trademark', icon: 'document-outline' },
+    { path: '/workflows/copyright', label: 'Copyright', icon: 'document-outline' },
+    { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
     { path: '/notifications', label: 'Notifications', icon: 'notifications-outline' },
     { path: '/audit', label: 'Audit log', icon: 'person-circle-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }

@@ -8,7 +8,7 @@ import { getPool, sql } from "../db/pool";
 import { HttpError } from "../errors";
 import { parseBody, nonEmptyString, idSchema } from "../validation";
 import { upload } from "../middleware/upload";
-import { storeDocument } from "../documents/storage";
+import { parseDocumentDescription, storeDocument } from "../documents/storage";
 import { notifyPatentCase } from "../notifications";
 
 const router = Router();
@@ -48,7 +48,7 @@ assessmentRouter.post("/:id/patent/priorart-doc", requireRoles(...caseReaders), 
   if (!req.file) throw new HttpError(400, "A document file is required", "validation_error");
   const parent = await query("SELECT id FROM dbo.assessments WHERE id=@id", (request) => request.input("id", sql.Int, assessmentId));
   if (!parent.recordset[0]) throw new HttpError(404, "Assessment not found", "not_found");
-  const document = await storeDocument(req.file, req.user!.id, { assessmentId });
+  const document = await storeDocument(req.file, req.user!.id, { assessmentId }, parseDocumentDescription(req.body));
   await auditMutation(req.user!, "patent.prior_art.upload", "document", document.id, { assessmentId });
   res.status(201).json({ document });
 }));
@@ -152,7 +152,7 @@ router.post("/cases/:id/documents", requireRoles(...attorneys), upload.single("f
   if (!req.file) throw new HttpError(400, "A document file is required", "validation_error");
   const parent = await query("SELECT id FROM dbo.patent_cases WHERE id=@id", (request) => request.input("id", sql.Int, id));
   if (!parent.recordset[0]) throw new HttpError(404, "Patent case not found", "not_found");
-  const document = await storeDocument(req.file, req.user!.id, { patentCaseId: id });
+  const document = await storeDocument(req.file, req.user!.id, { patentCaseId: id }, parseDocumentDescription(req.body));
   await auditMutation(req.user!, "patent.document.upload", "document", document.id, { patentCaseId: id });
   await notifyPatentCase(id, "Patent case document added", `A document was added to patent case ${id}.`, "document", document.id);
   res.status(201).json({ document });
@@ -252,7 +252,7 @@ router.get("/cases/:id/review", requireRoles(...caseReaders), asyncHandler(async
 router.get("/cases/:id/documents", requireRoles(...caseReaders), asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
   const result = await query(
-    "SELECT id,patentCaseId,uploadedBy,fileName,mimeType,fileSize,createdAt FROM dbo.documents WHERE patentCaseId=@id ORDER BY createdAt DESC",
+    "SELECT id,patentCaseId,uploadedBy,fileName,description,mimeType,fileSize,createdAt FROM dbo.documents WHERE patentCaseId=@id ORDER BY createdAt DESC",
     (request) => request.input("id", sql.Int, id));
   res.json(result.recordset);
 }));
@@ -322,7 +322,7 @@ router.post("/cases/:id/office-actions", requireRoles(...attorneys), upload.sing
   const parent = await query("SELECT id FROM dbo.patent_cases WHERE id=@id AND status IN ('FILED','OFFICE_ACTION')",
     (request) => request.input("id", sql.Int, id));
   if (!parent.recordset[0]) throw new HttpError(409, "Only filed patent cases may receive office actions", "workflow_conflict");
-  const document = await storeDocument(req.file, req.user!.id, { patentCaseId: id });
+  const document = await storeDocument(req.file, req.user!.id, { patentCaseId: id }, parseDocumentDescription(req.body));
   const result = await query("INSERT dbo.patent_office_actions(patentCaseId,dueDate,description,documentId) OUTPUT inserted.* VALUES(@id,@dueDate,@description,@documentId)",
     (request) => request.input("id", sql.Int, id).input("dueDate", sql.DateTime2, body.dueDate)
       .input("description", sql.NVarChar(sql.MAX), body.description).input("documentId", sql.Int, document.id));

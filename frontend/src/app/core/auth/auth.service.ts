@@ -66,6 +66,12 @@ export class AuthService {
     sessionStorage.removeItem(USER_KEY);
   }
 
+  updateSessionRoles(roles: AppRole[]): void {
+    const user = this.user;
+    if (!user) throw new Error('Cannot update roles without a signed-in user');
+    sessionStorage.setItem(USER_KEY, JSON.stringify({ ...user, roles }));
+  }
+
   private saveSession(response: LoginResponse): void {
     sessionStorage.setItem(TOKEN_KEY, response.token);
     sessionStorage.setItem(USER_KEY, JSON.stringify({

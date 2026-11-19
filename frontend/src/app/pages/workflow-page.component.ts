@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +11,9 @@ import { SignaturePadComponent } from '../shared/signature-pad.component';
 import { CountryPickerComponent } from '../shared/country-picker.component';
 import { WindowCommenterComponent } from '../shared/window-commenter.component';
 import { DocumentService } from '../core/services/document.service';
-import { firstValueFrom } from 'rxjs';
+import { DocumentUploadComponent } from './documents/document-upload.component';
+import { DisclosureAssessmentsComponent } from './disclosures/disclosure-assessments.component';
+import { firstValueFrom, Observable } from 'rxjs';
 
 interface WorkflowPage {
   items?: unknown[];
@@ -29,6 +31,7 @@ interface ProtectionMechanism {
 interface PortalDocument {
   id: number;
   fileName: string;
+  description?: string | null;
   mimeType: string;
   fileSize: number;
   createdAt: string;
@@ -41,7 +44,8 @@ interface PortalDocument {
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, IonicModule, FileUploadComponent,
-    SignaturePadComponent, CountryPickerComponent, WindowCommenterComponent
+    SignaturePadComponent, CountryPickerComponent, WindowCommenterComponent, DocumentUploadComponent,
+    DisclosureAssessmentsComponent
   ],
   template: `
     <ion-content>
@@ -72,7 +76,7 @@ interface PortalDocument {
             </ng-container>
             <ng-container *ngIf="!dashboard && endpoint">
               <div class="page-toolbar" *ngIf="!canCreate">
-                <p *ngIf="isDocuments">Browse and manage supporting files uploaded to your IP records.</p>
+                <p *ngIf="isDocuments">Browse, preview and download files linked to disclosures you created or contributed to as an inventor, including their assessments and patent cases.</p>
                 <ion-button fill="outline" (click)="load()" [disabled]="loading">
                   <ion-icon name="refresh-outline" slot="start"></ion-icon>
                   {{ loading ? 'Loading…' : 'Refresh' }}
@@ -80,7 +84,9 @@ interface PortalDocument {
               </div>
               <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
               <ng-container *ngIf="rows.length && !canCreate">
-                <section *ngIf="isDocuments; else recordCards" class="document-grid" aria-label="Documents">
+                <section *ngIf="isDocuments; else recordCards" aria-label="Uploaded documents">
+                <h2 class="document-library-title">Documents for my IP records</h2>
+                <div class="document-grid">
                   <ion-card *ngFor="let row of rows" class="document-card">
                     <ion-card-content>
                       <div class="document-card-heading">
@@ -90,6 +96,7 @@ interface PortalDocument {
                           <p>{{ formatFileSize(documentRow(row).fileSize) }} · {{ documentRow(row).mimeType }}</p>
                         </div>
                       </div>
+                      <p class="document-description" *ngIf="documentRow(row).description">{{ documentRow(row).description }}</p>
                       <div class="document-meta">
                         <span>Uploaded {{ documentRow(row).createdAt | date:'mediumDate' }}</span>
                         <span *ngIf="documentParent(row)">{{ documentParent(row) }}</span>
@@ -106,6 +113,7 @@ interface PortalDocument {
                       </div>
                     </ion-card-content>
                   </ion-card>
+                </div>
                 </section>
                 <ng-template #recordCards>
                   <section class="record-list" aria-label="Records">
@@ -115,15 +123,19 @@ interface PortalDocument {
                         <p *ngFor="let field of recordFields(row)" class="record-field">
                           <span>{{ field.label }}</span><strong>{{ field.value }}</strong>
                         </p>
+                        <ion-button *ngIf="routePath === 'disclosures' && recordNumber(row) as id"
+                          fill="outline" size="small" [routerLink]="['/disclosures', id]">Open disclosure</ion-button>
+                        <ion-button *ngIf="routePath === 'assessments' && recordNumber(row) as id"
+                          fill="outline" size="small" [routerLink]="['/assessments', id]">Open assessment</ion-button>
                       </ion-card-content>
                     </ion-card>
                   </section>
                 </ng-template>
               </ng-container>
-              <div class="empty-state" *ngIf="!canCreate && !rows.length && loaded">
+              <div class="empty-state" *ngIf="!canCreate && !rows.length && loaded && !error">
                 <ion-icon [name]="isDocuments ? 'documents-outline' : 'folder-open-outline'"></ion-icon>
                 <h2>{{ isDocuments ? 'No documents yet' : 'No records found' }}</h2>
-                <p *ngIf="isDocuments">Uploaded documents linked to your IP records will appear here.</p>
+                <p *ngIf="isDocuments">Documents linked to disclosures you created or are listed on as an inventor will appear here.</p>
               </div>
               <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation">
                 <ion-accordion value="create">
@@ -138,6 +150,7 @@ interface PortalDocument {
               <ion-card *ngIf="canCreate && isAssessmentCreation">
                 <ion-card-header><ion-card-title>Start IP assessment</ion-card-title></ion-card-header>
                 <ion-card-content>
+                  <p>This disclosure can be assessed for more than one protection type. Create an assessment for each applicable type.</p>
                   <ion-item>
                     <ion-select label="Protection mechanism" labelPlacement="stacked"
                       [(ngModel)]="selectedProtectionMechanismId">
@@ -155,6 +168,8 @@ interface PortalDocument {
               </ion-card>
             </ng-container>
             <section *ngIf="isDisclosure">
+              <app-disclosure-assessments *ngIf="routePath === 'disclosures/' + recordId && canManageAssessments"
+                [disclosureId]="recordId" [disclosureStatus]="disclosureStatus"></app-disclosure-assessments>
               <ion-card *ngIf="isNewDisclosure" class="disclosure-form">
                 <ion-card-header><ion-card-title>Disclosure form</ion-card-title></ion-card-header>
                 <ion-card-content>
@@ -356,9 +371,9 @@ interface PortalDocument {
             </section>
             <section *ngIf="routePath === 'documents'">
               <div class="section-heading upload-heading">
-                <div><h2>Upload a document</h2><p>Add a supporting document to an IP record.</p></div>
+                <div><h2>Upload a document</h2><p>Choose an IP record and add a supporting document.</p></div>
               </div>
-              <app-file-upload class="document-upload"></app-file-upload>
+              <app-document-upload class="document-upload" (uploaded)="load()"></app-document-upload>
             </section>
           </ion-card-content>
         </ion-card>
@@ -398,6 +413,8 @@ interface PortalDocument {
     .page-toolbar p,.upload-heading p { margin:0; color:var(--app-text-secondary); font-size:13px; }
     .page-toolbar ion-button { flex:none; }
     .document-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+    .document-library-title { margin:0 0 16px; color:var(--app-text); font-size:16px; font-weight:650; }
+    .document-description { color:var(--app-text-secondary); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
     .document-card { margin:0; box-shadow:var(--app-shadow-sm); transition:box-shadow 180ms ease, transform 180ms ease; }
     .document-card:hover,.record-card:hover { box-shadow:var(--app-shadow-md); transform:translateY(-2px); }
     .document-card ion-card-content { padding:18px; }
@@ -432,6 +449,7 @@ export class WorkflowPageComponent {
   private readonly api = inject(ApiService);
   private readonly assessments = inject(AssessmentService);
   private readonly documents = inject(DocumentService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   readonly auth = inject(AuthService);
   readonly title = String(this.route.snapshot.data['title'] ?? 'ARC-LNR');
   readonly description = String(this.route.snapshot.data['description'] ?? '');
@@ -456,6 +474,9 @@ export class WorkflowPageComponent {
   readonly isCountrySelection = this.routePath.endsWith('/countries');
   readonly isPatent = this.routePath.startsWith('patents');
   readonly isDocuments = this.routePath === 'documents';
+  get canManageAssessments(): boolean {
+    return this.auth.user?.roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role)) ?? false;
+  }
   readonly pbrWindows = ['PBR_OVERVIEW', 'PBR_INNOVATION', 'PBR_COMMERCIAL', 'PBR_ALIGNMENT', 'PBR_OWNERSHIP', 'PBR_COLLABORATORS', 'PBR_AGREEMENTS'];
   readonly assessmentWindows = ['ASSESSMENT_SUMMARY', 'PROTECTION_MECHANISM'];
   readonly patentWindows = ['PATENT_PRIORART_SUMMARY', 'PATENT_FILING_RECOMMENDATION', 'PATENT_OA_SUMMARY'];
@@ -698,23 +719,39 @@ export class WorkflowPageComponent {
     if (!this.endpoint) return;
     this.loading = true;
     this.error = '';
-    this.api.get<WorkflowPage>(this.apiEndpoint).subscribe({
+    const request: Observable<WorkflowPage | unknown[]> = this.isDocuments
+      ? this.documents.list('mine')
+      : this.api.get<WorkflowPage>(this.apiEndpoint);
+    request.subscribe({
       next: (result) => {
-        this.rows = Array.isArray(result) ? result : result.items ?? result.data ?? [result];
+        this.rows = Array.isArray(result) ? result : result.items ?? result.data
+          ?? (this.isDisclosure && this.recordId && result['disclosure'] ? [result['disclosure']] : [result]);
         this.loaded = true;
         this.loading = false;
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         console.error(`Could not load ${this.endpoint}`, error);
         this.error = 'Could not load this information. Please retry.';
         this.loading = false;
         this.loaded = true;
+        this.changeDetector.markForCheck();
       }
     });
   }
 
   documentRow(row: unknown): PortalDocument {
     return row as PortalDocument;
+  }
+
+  recordNumber(row: unknown): number | null {
+    const id = this.asRecord(row)['id'];
+    return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
+  }
+
+  get disclosureStatus(): string {
+    const status = this.asRecord(this.rows[0])['status'];
+    return typeof status === 'string' ? status : '';
   }
 
   recordTitle(row: unknown): string {

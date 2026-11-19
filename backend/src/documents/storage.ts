@@ -5,11 +5,18 @@ import { config } from "../config";
 import { query } from "../db/query";
 import { sql } from "../db/pool";
 import { HttpError } from "../errors";
+import { z } from "zod";
+import { parseBody } from "../validation";
 
 export interface DocumentParent {
   disclosureId?: number;
   assessmentId?: number;
   patentCaseId?: number;
+}
+
+export function parseDocumentDescription(body: unknown): string | null {
+  const parsed = parseBody(z.object({ documentDescription: z.string().trim().max(2000).optional() }), body);
+  return parsed.documentDescription || null;
 }
 
 export function validateDocument(file: Express.Multer.File): void {
@@ -30,7 +37,7 @@ function safeStoredPath(root: string, value: string): string {
   return resolvedFile;
 }
 
-export async function storeDocument(file: Express.Multer.File, userId: number, parent: DocumentParent) {
+export async function storeDocument(file: Express.Multer.File, userId: number, parent: DocumentParent, description: string | null = null) {
   const parentValues = [parent.disclosureId, parent.assessmentId, parent.patentCaseId].filter((value) => value !== undefined);
   if (parentValues.length !== 1) throw new HttpError(400, "Specify exactly one document parent", "validation_error");
   validateDocument(file);
@@ -45,10 +52,11 @@ export async function storeDocument(file: Express.Multer.File, userId: number, p
   }
   try {
     const result = await query(
-      "INSERT dbo.documents(disclosureId,assessmentId,patentCaseId,uploadedBy,fileName,mimeType,fileSize,fileData,storagePath) OUTPUT inserted.id,inserted.disclosureId,inserted.assessmentId,inserted.patentCaseId,inserted.uploadedBy,inserted.fileName,inserted.mimeType,inserted.fileSize,inserted.createdAt VALUES(@disclosureId,@assessmentId,@patentCaseId,@userId,@fileName,@mimeType,@fileSize,@fileData,@storagePath)",
+      "INSERT dbo.documents(disclosureId,assessmentId,patentCaseId,uploadedBy,fileName,description,mimeType,fileSize,fileData,storagePath) OUTPUT inserted.id,inserted.disclosureId,inserted.assessmentId,inserted.patentCaseId,inserted.uploadedBy,inserted.fileName,inserted.description,inserted.mimeType,inserted.fileSize,inserted.createdAt VALUES(@disclosureId,@assessmentId,@patentCaseId,@userId,@fileName,@description,@mimeType,@fileSize,@fileData,@storagePath)",
       (request) => request.input("disclosureId", sql.Int, parent.disclosureId ?? null)
         .input("assessmentId", sql.Int, parent.assessmentId ?? null).input("patentCaseId", sql.Int, parent.patentCaseId ?? null)
         .input("userId", sql.Int, userId).input("fileName", sql.NVarChar(255), fileName)
+        .input("description", sql.NVarChar(2000), description)
         .input("mimeType", sql.NVarChar(100), file.mimetype).input("fileSize", sql.Int, file.size)
         .input("fileData", sql.VarBinary(sql.MAX), fileData).input("storagePath", sql.NVarChar(1000), storagePath)
     );

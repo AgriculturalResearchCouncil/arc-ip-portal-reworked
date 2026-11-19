@@ -8,7 +8,7 @@ import { getPool, sql } from "../db/pool";
 import { HttpError } from "../errors";
 import { assertDisclosureCanSubmit, assertDisclosureTransition, type DisclosureStatus } from "../workflow/stateMachine";
 import { parseBody, nonEmptyString, idSchema } from "../validation";
-import { storeDocument } from "../documents/storage";
+import { parseDocumentDescription, storeDocument } from "../documents/storage";
 import { upload } from "../middleware/upload";
 import { hasRole } from "../types";
 import { notifyRoles } from "../notifications";
@@ -106,7 +106,10 @@ router.get("/:id", asyncHandler(async (req, res) => {
 
 router.get("/:id/assessments", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), asyncHandler(async (req, res) => {
   const disclosureId = parseBody(idSchema, req.params.id);
-  const result = await query("SELECT * FROM dbo.assessments WHERE disclosureId=@id ORDER BY createdAt DESC",
+  const result = await query(`SELECT assessment.*,mechanism.name AS mechanismName
+    FROM dbo.assessments assessment
+    LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=assessment.protectionMechanismId
+    WHERE assessment.disclosureId=@id ORDER BY assessment.createdAt DESC,assessment.id DESC`,
     (request) => request.input("id", sql.Int, disclosureId));
   res.json(result.recordset);
 }));
@@ -227,7 +230,7 @@ router.post("/:id/attach-description", requireRoles("USER", "MANAGER_IP", "SENIO
     throw new HttpError(403, "Only the creator or an administrator may attach a disclosure document", "forbidden");
   }
   if (parent.recordset[0].status !== "DRAFT") throw new HttpError(409, "Description documents may only be attached to a draft", "workflow_conflict");
-  const document = await storeDocument(req.file, req.user!.id, { disclosureId });
+  const document = await storeDocument(req.file, req.user!.id, { disclosureId }, parseDocumentDescription(req.body));
   await auditMutation(req.user!, "disclosure.description.attach", "disclosure", disclosureId, { documentId: document.id });
   res.status(201).json({ document });
 }));

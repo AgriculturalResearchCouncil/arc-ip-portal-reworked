@@ -1,4 +1,5 @@
-import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, Input, Output, ViewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonicModule } from '@ionic/angular';
@@ -12,10 +13,13 @@ import { DocumentService } from '../core/services/document.service';
     <div class="upload-fields">
       <label class="file-input-label">
         Choose a document
-        <input type="file" [attr.accept]="accept" (change)="select($event)">
+        <input #fileInput type="file" [attr.accept]="accept" [disabled]="uploading" (change)="select($event)">
       </label>
     </div>
     <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+    <ion-textarea label="Document description (optional)" labelPlacement="stacked"
+      [(ngModel)]="description" [maxlength]="2000" [disabled]="uploading" [autoGrow]="true"
+      placeholder="Describe this document and its purpose"></ion-textarea>
     <ion-textarea *ngIf="showAdditionalFields" label="Additional fields (JSON)" labelPlacement="stacked"
       [(ngModel)]="additionalFieldsText" placeholder='{"summary":"...","responseDueAt":"YYYY-MM-DD"}'>
     </ion-textarea>
@@ -40,6 +44,8 @@ import { DocumentService } from '../core/services/document.service';
 })
 export class FileUploadComponent {
   private readonly documents = inject(DocumentService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  @ViewChild('fileInput') private fileInput?: ElementRef<HTMLInputElement>;
   @Input() endpointMetadata: Record<string, string | number> = {};
   @Input() uploadPath = '/documents';
   @Input() showAdditionalFields = false;
@@ -50,13 +56,17 @@ export class FileUploadComponent {
   ];
   @Input() accept = '.pdf,.doc,.docx';
   @Output() readonly uploaded = new EventEmitter<unknown>();
+  @Output() readonly uploadingChange = new EventEmitter<boolean>();
+  @Output() readonly fileSelected = new EventEmitter<void>();
   file: File | null = null;
   error = '';
   uploading = false;
   additionalFieldsText = '{}';
+  description = '';
 
   select(event: Event): void {
     this.error = '';
+    this.fileSelected.emit();
     const input = event.target as HTMLInputElement;
     const selected = input.files?.[0] ?? null;
     if (!selected) return;
@@ -75,6 +85,7 @@ export class FileUploadComponent {
 
   upload(): void {
     if (!this.file || this.uploading) return;
+    this.error = '';
     let metadata = this.endpointMetadata;
     try {
       const additional = JSON.parse(this.additionalFieldsText) as unknown;
@@ -89,7 +100,8 @@ export class FileUploadComponent {
       }
       metadata = {
         ...metadata,
-        ...Object.fromEntries(values.map(([key, value]) => [key, String(value)]))
+        ...Object.fromEntries(values.map(([key, value]) => [key, String(value)])),
+        documentDescription: this.description.trim()
       };
     } catch {
       this.error = 'Additional fields must be valid JSON.';
@@ -97,16 +109,25 @@ export class FileUploadComponent {
     }
 
     this.uploading = true;
+    this.uploadingChange.emit(true);
     this.documents.upload(this.file, metadata, this.uploadPath).subscribe({
       next: (result) => {
         this.uploading = false;
-        this.uploaded.emit(result);
+        this.uploadingChange.emit(false);
         this.file = null;
+        this.description = '';
+        if (this.fileInput) this.fileInput.nativeElement.value = '';
+        this.uploaded.emit(result);
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         console.error('Document upload failed', error);
-        this.error = 'Upload failed. Please try again.';
+        this.error = error instanceof HttpErrorResponse && error.status === 404
+          ? 'The selected record is no longer available or you no longer have access to it. Select another record.'
+          : 'Upload failed. Please check the document and try again.';
         this.uploading = false;
+        this.uploadingChange.emit(false);
+        this.changeDetector.markForCheck();
       }
     });
   }

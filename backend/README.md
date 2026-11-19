@@ -18,6 +18,8 @@ ARC Auth URLs are `/auth/login`, `/auth/validate`, `/auth/refresh`, `/auth/me`, 
 
 Local authorization uses `dbo.Roles` and `dbo.UserRoles` for `USER`, `MANAGER_IP`, `SENIOR_MANAGER`, `PATENT_ATTORNEY`, and `ADMIN`. Validated ARC identities are provisioned with `USER`; under a serializable transaction and application lock, the first authenticated account receives `ADMIN` when no active admin exists. Admins can replace or add/remove a user's roles through `/api/users/:id/roles`; each user/auth response includes the local `roles` array and authorization checks use that array. External attorney login still goes through ARC Auth; local password login is not supported.
 
+Administrators can use **Administration** in the sidebar to search for a user, select their roles and save changes. At least one role per user and one active administrator must remain. Role changes are audited; users may need to refresh their session to see updated navigation.
+
 ## Database and files
 
 The isolated reworked database name is `arc_ip_portal_reworked` (do not use the redundant `_db` suffix). For environment separation, use `arc_ip_portal_dev`, `arc_ip_portal_test`, or `arc_ip_portal_prod` instead of overloading one database. `npm run db:deploy` creates the configured database if it does not exist, then reapplies `db/schema.sql`, `db/seed.sql`, and `db/views.sql`. SQL deployment is rerunnable; it is not yet a versioned migration framework. Use a new database name or environment-specific database when separating development, staging, and production.
@@ -31,6 +33,14 @@ Optional synthetic workflow records are clearly tagged `DEMO ONLY` and can be cr
 To add a separate draft sample workflow owned by an existing active SQL Server user, first run `db:seed:demo`, then run `npm run db:seed:demo:user -- user@example.com`. The sample is idempotent per user and uses the synthetic demo account for simulated assessment actions; it does not sign the disclosure for the real user. The standard demo cleanup does not remove this user-owned workflow; remove it separately through an appropriate database cleanup after accounting for any linked records.
 
 `DOCUMENT_STORAGE=database` stores document bytes in SQL Server. `DOCUMENT_STORAGE=filesystem` stores opaque bytes under `DOCUMENT_STORAGE_PATH` and stores a server-generated path in SQL. Uploads are size-limited and checked against MIME signatures. Document-parent foreign keys do not cascade deletes, preventing parent removal from silently deleting document records; delete documents through the API explicitly. Filesystem storage requires a persistent, access-controlled volume and backup/retention policy. Malware scanning is a deployment responsibility.
+
+The general Documents page requires a disclosure, assessment, or patent case before uploading. `GET /api/documents/parents` lists available parents, and `POST /api/documents` requires exactly one of `disclosureId`, `assessmentId`, or `patentCaseId` (the legacy disclosure and assessment field aliases are also accepted). Disclosure creators and linked inventors can select their disclosures; managers and administrators can also select assessments and patent cases, and patent attorneys can select disclosures and patent cases. The server verifies the selected parent on upload. PBR applications are not direct document parents; attach their supporting documents to the associated disclosure or assessment.
+
+The document library uses `GET /api/documents?scope=mine` to list documents linked to disclosures the signed-in user created or is linked to as an inventor, including documents attached to associated assessments and patent cases. This filter applies even to privileged users and does not include unrelated records merely because the user uploaded their documents. The unfiltered endpoint continues to list all documents the user is authorized to access.
+
+One submitted disclosure can have multiple assessments, each with a selected protection mechanism. Managers can view the assessments from the disclosure and start another without duplicating the disclosure. Separate assessments currently require separate sign-off; selecting a type does not imply that its detailed filing workflow has been implemented.
+
+Uploads can include an optional `documentDescription` multipart field (up to 2,000 characters), displayed in the document library and searchable. Existing documents may have no description. Run `npm run db:migrate` before using this feature on an existing SQL Server database; it adds the nullable column if needed.
 
 ## API route groups
 

@@ -159,7 +159,7 @@ async function findSearchResults(q: string, limit: number, user: AuthenticatedUs
        LEFT JOIN dbo.disclosures d ON d.id=COALESCE(doc.disclosureId,assessment.disclosureId,
          (SELECT pc.disclosureId FROM dbo.patent_cases pc WHERE pc.id=doc.patentCaseId))
        LEFT JOIN accessible_disclosures access ON access.id=d.id
-       WHERE (doc.fileName LIKE @pattern ESCAPE '\\' OR doc.mimeType LIKE @pattern ESCAPE '\\'
+       WHERE (doc.fileName LIKE @pattern ESCAPE '\\' OR doc.description LIKE @pattern ESCAPE '\\' OR doc.mimeType LIKE @pattern ESCAPE '\\'
          OR CONVERT(NVARCHAR(20),doc.id)=@q
          OR EXISTS(SELECT 1 FROM matched_people person WHERE person.disclosureId=d.id)
          OR EXISTS(SELECT 1 FROM dbo.users uploader WHERE uploader.id=doc.uploadedBy

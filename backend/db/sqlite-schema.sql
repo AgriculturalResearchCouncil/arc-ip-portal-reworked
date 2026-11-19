@@ -231,6 +231,7 @@ CREATE TABLE IF NOT EXISTS documents (
   patentCaseId INTEGER REFERENCES patent_cases(id),
   uploadedBy INTEGER NOT NULL REFERENCES users(id),
   fileName TEXT NOT NULL,
+  description TEXT CHECK(description IS NULL OR length(description) <= 2000),
   mimeType TEXT NOT NULL,
   fileSize INTEGER NOT NULL CHECK(fileSize BETWEEN 1 AND 52428800),
   fileData BLOB,

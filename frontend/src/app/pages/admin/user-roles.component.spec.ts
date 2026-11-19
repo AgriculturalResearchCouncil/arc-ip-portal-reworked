@@ -1,0 +1,87 @@
+import '@angular/compiler';
+import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiService } from '../../core/api/api.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { UserRolesComponent } from './user-roles.component';
+import { AppRole } from '../../core/auth/auth.models';
+
+vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
+
+function setup() {
+  const users = [
+    { id: 1, displayName: 'Administrator', email: 'admin@example.test', isActive: true, roles: ['USER', 'ADMIN'] as AppRole[] },
+    { id: 2, displayName: 'Researcher', email: 'user@example.test', isActive: true, roles: ['USER'] as AppRole[] }
+  ];
+  const get = vi.fn().mockReturnValue(of(users));
+  const put = vi.fn();
+  const auth = { user: { id: 1 }, updateSessionRoles: vi.fn() };
+  const router = { navigate: vi.fn() };
+  const injector = Injector.create({ providers: [
+    { provide: ApiService, useValue: { get, put } },
+    { provide: AuthService, useValue: auth },
+    { provide: Router, useValue: router },
+    { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
+  ] });
+  const component = runInInjectionContext(injector, () => new UserRolesComponent());
+  component.ngOnInit();
+  return { component, users, get, put, auth, router };
+}
+
+describe('user role administration', () => {
+  it('searches, selects and saves roles for the selected user', () => {
+    const { component, users, get, put } = setup();
+    component.search = 'Researcher';
+    component.loadUsers();
+    expect(get).toHaveBeenLastCalledWith('/users', { search: 'Researcher' });
+    component.select(users[1]);
+    component.setRole('MANAGER_IP', true);
+    const result = new Subject<{ userId: number; roles: ('USER' | 'MANAGER_IP')[] }>();
+    put.mockReturnValue(result);
+    component.save();
+    expect(put).toHaveBeenCalledWith('/users/2/roles', { roles: ['USER', 'MANAGER_IP'] });
+    expect(component.saving).toBe(true);
+    result.next({ userId: 2, roles: ['USER', 'MANAGER_IP'] });
+    expect(component.saving).toBe(false);
+    expect(component.changed).toBe(false);
+    expect(component.success).toBe('Roles saved.');
+  });
+
+  it('prevents empty role sets and reports the last-administrator conflict', () => {
+    const { component, users, put } = setup();
+    component.select(users[0]);
+    component.setRole('ADMIN', false);
+    component.setRole('USER', false);
+    component.save();
+    expect(put).not.toHaveBeenCalled();
+    component.setRole('USER', true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    put.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    component.save();
+    expect(component.saveError).toContain('one active administrator');
+    expect(component.selected?.roles).toEqual(['USER', 'ADMIN']);
+    vi.restoreAllMocks();
+  });
+
+  it('updates the current session and leaves administration after self-demotion', () => {
+    const { component, users, put, auth, router } = setup();
+    component.select(users[0]);
+    component.setRole('ADMIN', false);
+    put.mockReturnValue(of({ userId: 1, roles: ['USER'] }));
+    component.save();
+    expect(auth.updateSessionRoles).toHaveBeenCalledWith(['USER']);
+    expect(router.navigate).toHaveBeenCalledWith(['/']);
+  });
+
+  it('shows an explicit permission error if user listing is forbidden', () => {
+    const { component, get } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    component.loadUsers();
+    expect(component.listError).toContain('Administrator access');
+    vi.restoreAllMocks();
+  });
+});

@@ -485,6 +485,7 @@ CREATE TABLE dbo.documents (
   patentCaseId INT NULL,
   uploadedBy INT NOT NULL,
   fileName NVARCHAR(255) NOT NULL,
+  description NVARCHAR(2000) NULL,
   mimeType NVARCHAR(100) NOT NULL,
   fileSize INT NOT NULL,
   fileData VARBINARY(MAX) NULL,
@@ -498,6 +499,10 @@ CREATE TABLE dbo.documents (
   CONSTRAINT CK_documents_storage CHECK((fileData IS NOT NULL AND storagePath IS NULL) OR (fileData IS NULL AND storagePath IS NOT NULL)),
   CONSTRAINT CK_documents_size CHECK(fileSize > 0 AND fileSize <= 52428800)
 );
+GO
+
+IF COL_LENGTH('dbo.documents','description') IS NULL
+  ALTER TABLE dbo.documents ADD description NVARCHAR(2000) NULL;
 GO
 
 IF COL_LENGTH('dbo.patent_office_actions','documentId') IS NULL
