@@ -18,6 +18,7 @@ The application is split into an Ionic/Angular single-page frontend and a TypeSc
 - [Solution Summary](#solution-summary)
 - [Solution Architecture](#solution-architecture)
 - [Key Features](#key-features)
+- [Workflows and BPMN-style diagrams](#workflows-and-bpmn-style-diagrams)
 - [Technology Stack](#technology-stack)
 - [Project Structure](#project-structure)
 - [Prerequisites](#prerequisites)
@@ -96,6 +97,129 @@ The browser communicates with the portal API, not directly with ARC Auth. The ba
 - Upload and retrieve documents associated with disclosures, assessments, and patent cases.
 - Manage users and roles, notifications, dashboard summaries, and audit records.
 - Store documents in SQL Server or use the configured filesystem storage option.
+
+---
+
+## Workflows and BPMN-style diagrams
+
+The diagrams below are **Mermaid flowcharts using BPMN-style concepts**, not executable BPMN 2.0 models. Rounded nodes represent the beginning or end of a path, rectangles are activities and diamonds are decisions. They summarise important paths rather than every endpoint, role or exception. Mermaid rendering requires a compatible Markdown viewer.
+
+The current workflows are **partially implemented**. The first three diagrams illustrate existing capabilities and selected checks; their arrows do not mean every business approval is enforced or that every action must follow the illustrated order. The target diagrams are proposed processes, not implemented guarantees. The current system should not be treated as a complete production approval workflow.
+
+### Shared disclosure and assessment — current capabilities
+
+The shared disclosure is the intake for all protection types. The creator indicates a primary protection type; this does not automatically create an assessment. A workflow-specific create link preselects that type. A submitted disclosure can have multiple assessments, each with its own protection mechanism and sign-off.
+
+```mermaid
+flowchart TD
+  Start([Start]) --> Draft[Creator: prepare disclosure and identify inventors]
+  Draft --> Sign[Inventors: sign disclosure]
+  Sign --> Check{At least one inventor, all signed and contributions total 100%?}
+  Check -- No --> Draft
+  Check -- Yes --> Submit[Creator, inventor or administrator: submit disclosure]
+  Submit --> Notify[Portal: notify IP managers]
+  Notify --> Assess[IP manager: create assessment for a protection mechanism]
+  Assess --> Work[Assessors: record assessment information and comments]
+  Work --> Send[Submit assessment]
+  Send --> Review{Senior sign-off requirements met?}
+  Review -- No --> Work
+  Review -- Yes --> Decision[Senior manager or administrator: record decision and comments]
+  Decision --> End([Assessment signed off])
+  Submit -.-> More[Create additional assessments for the same disclosure]
+```
+
+Submission checks signatures and contribution totals. The disclosure-linked assessment creation route requires a submitted or under-review disclosure; a separate assessment creation endpoint does not apply the same status check. Assessment sign-off checks for submission and required comment sections, including type-specific sections when the corresponding assessment data exists. The decision can be suitable, additional information required, or not recommended; recording it does not implement a full correction or filing gateway.
+
+**Known gaps:** populated disclosure editing, section-by-section correction and re-review, renewed signatures after corrections, complete pre-submission checks, and comprehensive backend locking of signed-off assessments are not yet implemented. Some actions remain available through alternative endpoints and some forms still use JSON input.
+
+### Patent — current capabilities
+
+```mermaid
+flowchart TD
+  Start([Patent assessment]) --> Prior[Save prior-art assessment and supporting document]
+  Prior -.-> Strategy[Create patent filing strategy]
+  Strategy --> Case[Create provisional case and assign attorney]
+  Case --> Filing[Record filing]
+  Filing --> Action[Record office action and document]
+  Action --> Response[Record response or close action]
+  Response -.-> Action
+  Response --> Grant{Filed national-phase case with no open office actions?}
+  Filing -.-> Grant
+  Grant -- Yes --> Granted[Record grant]
+  Granted --> Renew[Record renewal; instruct attorney and record payment]
+  Renew --> End([Maintenance])
+  Case -.-> Child[Create related PCT or national-phase case when eligible]
+  Child -.-> Filing
+```
+
+This is a capability overview, not an enforced end-to-end sequence. Patent strategy creation and filing do not enforce all intended review and senior-approval gates. Related-case transitions have their own phase and country checks. A grant requires a filed national-phase case without open office actions; renewal creation requires a granted case. Recording a filing or grant in the portal does not itself file an application with an external authority.
+
+### Plant Breeder's Rights — current capabilities
+
+```mermaid
+flowchart TD
+  Start([PBR assessment]) --> Assessment[Save PBR assessment]
+  Assessment --> Strategy[Create PBR strategy]
+  Strategy --> Countries[Select protection countries]
+  Countries --> Ready{Assessment selection and countries recorded?}
+  Ready -- No --> Assessment
+  Ready -- Yes --> Close[Close strategy and create requested application]
+  Close --> Notify[Notify senior managers and disclosure creator]
+  Notify --> Form[Disclosure creator: submit application data]
+  Form --> End([Application recorded])
+```
+
+The illustrated strategy-close route requires an assessment selection and countries and creates a requested application. Other PBR routes also exist and do not enforce the complete intended approval process. Submitting application data records it in the portal; it does not establish an external filing.
+
+### Intended business processes — not yet enforced
+
+These are high-level targets based on the work discussed so far, not approved executable specifications. Detailed authorities, missing transitions, deadlines and integrations still require business confirmation. See the [backend workflow notes](backend/README.md#intended-workflows--not-yet-enforced) for additional detail.
+
+**Shared review and PBR target**
+
+```mermaid
+flowchart TD
+  Start([Disclosure submitted]) --> Review[IP manager: review sections and assess]
+  Review --> Sections{Sections acceptable?}
+  Sections -- Corrections needed --> Correct[Creator: correct sections and collect fresh signatures]
+  Correct --> Review
+  Sections -- Yes --> Recommend[Complete PBR assessment and recommendation]
+  Recommend --> Senior{Senior manager decision}
+  Senior -- More information --> Review
+  Senior -- Not recommended --> Close([Close case])
+  Senior -- Suitable --> Application[Request researcher application]
+  Application --> End([Continue application process])
+```
+
+**Patent target**
+
+```mermaid
+flowchart TD
+  Start([Disclosure submitted]) --> Assess[IP manager: assess patentability]
+  Assess --> Recommendation{Proceed?}
+  Recommendation -- No --> Close([Close case])
+  Recommendation -- Yes --> Strategy[Prepare filing strategy]
+  Strategy --> Draft[Attorney drafts specification; researcher and IP manager review]
+  Draft --> Approval{Senior manager approves filing?}
+  Approval -- Revision --> Draft
+  Approval -- Approved --> File[Attorney files application]
+  File --> Examination{Office action?}
+  Examination -- Yes --> Decide{Senior manager decision on response}
+  Decide -- Respond --> Respond[Attorney prepares response]
+  Respond --> Examination
+  Decide -- Abandon --> Close
+  Examination -- Granted --> Maintain([Grant and maintenance])
+```
+
+### Other workflows and operational services
+
+| Area | Current status |
+|---|---|
+| Registered Design, Trademark and Copyright | Visible but disabled in the sidebar pending business processes; direct routes and protection-type selections are not comprehensively disabled. |
+| Documents | Users can upload and view documents linked to permitted records; access and storage are handled by the backend. |
+| Notifications | Portal notifications exist for selected actions, not every gateway. Email is optional and queued; relay authorization and end-to-end delivery require deployment verification. |
+| Audit | The log shows recorded events and available details, but does not capture every action, guarantee transactional audit writes, or preserve historical record names. |
+| Reminders and escalation | Automatic overdue warnings and escalation are not implemented. |
 
 ---
 
