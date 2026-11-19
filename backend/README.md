@@ -42,6 +42,7 @@ All routes below are under `/api`; authenticated routes accept `Authorization: B
 - `/pbr`: `GET /`, `POST /`, `GET /applications`, `PUT /strategy/:strategyId/countries`, `POST /strategy/:strategyId/close`, `POST /applications/:id/submit-form`.
 - `/patent`: `GET /cases`, `GET /cases/:id`, `POST /cases`, `POST /strategy/:strategyId/cases`, child-case creation, update, attorney assignment, review, document and office-action upload/response/close, grant, and `POST /cases/:id/renewals`. Renewals are listed at `GET /renewals`, instructed at `POST /renewals/:id/instruct-attorney`, and marked paid at `POST /renewals/:id/mark-paid`.
 - `/countries`, `/protection-mechanisms`, `/dashboard`: country list, active protection mechanism list, and dashboard summaries.
+- `/search?q=...&limit=10`: searches accessible disclosures, patent cases, PBR applications, documents, and inventors; results respect each record's existing access rules.
 - `/documents`: list, multipart `POST /` with `file` and exactly one supported parent (`disclosureId`/`disclosureFormId`, `assessmentId`/`assessmentReportId`, or `patentCaseId`), `GET /:id/download`, `GET /:id/view`, `DELETE /:id`.
 - `/notifications`: recipient list (supports `unread=true`), admin create, recipient-only `PATCH /:id/read`.
 - `/audit`: admin/senior-manager `GET /` (paged) and `GET /:id`.

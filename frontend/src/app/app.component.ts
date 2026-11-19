@@ -8,7 +8,7 @@ import {
   notificationsOutline, personCircleOutline, logOutOutline,
   chevronForward, shieldCheckmarkOutline, documentsOutline,
   searchOutline, settingsOutline, menuOutline, createOutline,
-  arrowForwardOutline, documentOutline, leafOutline,
+  arrowForwardOutline, documentOutline, leafOutline, personOutline,
   refreshOutline, eyeOutline, downloadOutline, timeOutline
 } from 'ionicons/icons';
 import { AuthService } from './core/auth/auth.service';
@@ -147,7 +147,7 @@ export class AppComponent {
       gridOutline, documentTextOutline, folderOpenOutline, ribbonOutline,
       notificationsOutline, personCircleOutline, logOutOutline,
       chevronForward, shieldCheckmarkOutline, documentsOutline, searchOutline, settingsOutline, menuOutline,
-      arrowForwardOutline, documentOutline, leafOutline,
+      arrowForwardOutline, documentOutline, leafOutline, personOutline,
       createOutline, refreshOutline, eyeOutline, downloadOutline, timeOutline
     });
   }

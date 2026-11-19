@@ -49,6 +49,22 @@ router.get("/", asyncHandler(async (req, res) => {
        WHERE (@privileged=1 OR d.createdBy=@userId)
          AND (a.applicationNumber LIKE @pattern OR a.status LIKE @pattern OR d.title LIKE @pattern)
        UNION ALL
+       SELECT 'person' AS kind,people.id,people.label,people.sublabel,people.meta,people.parentId,people.updatedAt
+       FROM (
+         SELECT COALESCE(i.userId,-i.id) AS id,COALESCE(u.displayName,i.fullName) AS label,
+           COALESCE(u.email,i.campusCompany) AS sublabel,MAX(d.title) AS meta,MIN(d.id) AS parentId,
+           MAX(d.updatedAt) AS updatedAt
+         FROM dbo.disclosure_inventors i
+         LEFT JOIN dbo.users u ON u.id=i.userId
+         JOIN dbo.disclosures d ON d.id=i.disclosureId
+         WHERE (COALESCE(u.displayName,i.fullName) LIKE @pattern OR u.email LIKE @pattern OR i.campusCompany LIKE @pattern)
+           AND (@canReadAllDisclosures=1 OR d.createdBy=@userId OR EXISTS(
+             SELECT 1 FROM dbo.disclosure_inventors accessInventor
+             WHERE accessInventor.disclosureId=d.id AND accessInventor.userId=@userId
+           ))
+         GROUP BY COALESCE(i.userId,-i.id),COALESCE(u.displayName,i.fullName),COALESCE(u.email,i.campusCompany)
+       ) people
+       UNION ALL
        SELECT 'document' AS kind,doc.id,doc.fileName AS label,
          d.title AS sublabel,doc.mimeType AS meta,COALESCE(doc.patentCaseId,doc.disclosureId) AS parentId,doc.createdAt AS updatedAt
        FROM dbo.documents doc

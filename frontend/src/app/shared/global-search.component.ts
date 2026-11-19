@@ -141,16 +141,18 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
     const route = hit.kind === 'disclosure' ? ['/disclosures', hit.id]
       : hit.kind === 'patent' ? ['/patents/cases', hit.id]
         : hit.kind === 'document' ? ['/documents', hit.id]
-          : ['/pbr'];
+          : hit.kind === 'person' && hit.parentId ? ['/disclosures', hit.parentId]
+            : hit.kind === 'person' ? ['/search']
+              : ['/pbr'];
     void this.router.navigate(route);
   }
 
   kindIcon(kind: SearchHit['kind']): string {
-    return { disclosure: 'document-text-outline', patent: 'ribbon-outline', pbr: 'leaf-outline', document: 'document-outline' }[kind];
+    return { disclosure: 'document-text-outline', patent: 'ribbon-outline', pbr: 'leaf-outline', document: 'document-outline', person: 'person-outline' }[kind];
   }
 
   kindLabel(kind: SearchHit['kind']): string {
-    return { disclosure: 'Disclosure', patent: 'Patent', pbr: 'PBR', document: 'Document' }[kind];
+    return { disclosure: 'Disclosure', patent: 'Patent', pbr: 'PBR', document: 'Document', person: 'Person' }[kind];
   }
 
   private reposition = (): void => {

@@ -1,4 +1,4 @@
-export type SearchHitKind = 'disclosure' | 'patent' | 'pbr' | 'document';
+export type SearchHitKind = 'disclosure' | 'patent' | 'pbr' | 'document' | 'person';
 
 export interface SearchHit {
   kind: SearchHitKind;
