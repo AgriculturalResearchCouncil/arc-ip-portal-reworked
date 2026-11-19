@@ -6,6 +6,7 @@ import { authGuard } from './core/auth/auth.guard';
 import { LoginComponent } from './pages/auth/login.component';
 import { SessionExpiredComponent } from './pages/auth/session-expired.component';
 import { WorkflowPageComponent } from './pages/workflow-page.component';
+import { readFileSync } from 'node:fs';
 
 vi.mock('@ionic/angular', () => ({
   IonicModule: class IonicModule {},
@@ -26,5 +27,10 @@ describe('application layout routes', () => {
   it('keeps sign-in and session-expired pages outside the shell', () => {
     expect(routes.find((route) => route.path === 'login')?.component).toBe(LoginComponent);
     expect(routes.find((route) => route.path === 'session-expired')?.component).toBe(SessionExpiredComponent);
+  });
+
+  it('uses exact matching for the dashboard while retaining nested section highlighting', () => {
+    const shellSource = readFileSync(new URL('./app-shell.component.ts', import.meta.url), 'utf8');
+    expect(shellSource).toContain("[routerLinkActiveOptions]=\"{ exact: item.path === '/' }\"");
   });
 });
