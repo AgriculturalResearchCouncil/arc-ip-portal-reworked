@@ -15,6 +15,7 @@ import { AuthService } from './core/auth/auth.service';
 import { AppRole } from './core/auth/auth.models';
 import { NotificationBellComponent } from './shared/notification-bell.component';
 import { GlobalSearchComponent } from './shared/global-search.component';
+import { BreadcrumbsComponent } from './shared/breadcrumbs.component';
 
 interface MenuItem {
   path: string;
@@ -28,7 +29,7 @@ interface MenuItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, IonicModule, NotificationBellComponent, GlobalSearchComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, IonicModule, NotificationBellComponent, GlobalSearchComponent, BreadcrumbsComponent],
   template: `
         <ion-split-pane contentId="main-content" when="(min-width: 769px)"
           [class.sidebar-collapsed]="sidebarCollapsed">
@@ -102,6 +103,7 @@ interface MenuItem {
                 </ion-buttons>
               </ion-toolbar>
             </ion-header>
+            <app-breadcrumbs></app-breadcrumbs>
             <main class="main-content-wrapper">
               <router-outlet></router-outlet>
             </main>
