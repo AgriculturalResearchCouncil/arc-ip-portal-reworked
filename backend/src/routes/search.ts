@@ -231,6 +231,7 @@ router.get("/graph", asyncHandler(async (req, res) => {
         'Inventor','disclosure',d.id
       FROM accessible d JOIN dbo.disclosure_inventors i ON i.disclosureId=d.id
       LEFT JOIN dbo.users u ON u.id=i.userId
+      WHERE COALESCE(u.displayName,i.fullName) IS NOT NULL
       UNION ALL
       SELECT d.id,d.title,'externalParty',ep.id,ep.fullName,'External party','disclosure',d.id
       FROM accessible d JOIN dbo.disclosure_external_parties ep ON ep.disclosureId=d.id
@@ -238,13 +239,34 @@ router.get("/graph", asyncHandler(async (req, res) => {
       SELECT d.id,d.title,'assessment',a.id,CONCAT('Assessment #',a.id,' - ',a.status),'Assessment','disclosure',d.id
       FROM accessible d JOIN dbo.assessments a ON a.disclosureId=d.id WHERE @canReadAssessments=1
       UNION ALL
+      SELECT d.id,d.title,'person',u.id,u.displayName,'Assessor','assessment',a.id
+      FROM accessible d JOIN dbo.assessments a ON a.disclosureId=d.id JOIN dbo.users u ON u.id=a.assessorId
+      WHERE @canReadAssessments=1
+      UNION ALL
+      SELECT d.id,d.title,'person',u.id,u.displayName,'Senior sign-off','assessment',a.id
+      FROM accessible d JOIN dbo.assessments a ON a.disclosureId=d.id JOIN dbo.users u ON u.id=a.seniorSignedBy
+      WHERE @canReadAssessments=1
+      UNION ALL
       SELECT d.id,d.title,'pbr',a.id,COALESCE(a.applicationNumber,CONCAT('PBR application #',a.id)),
         'PBR application','disclosure',d.id
       FROM accessible d JOIN dbo.pbrs p ON p.disclosureId=d.id JOIN dbo.pbr_applications a ON a.pbrId=p.id
       WHERE @privileged=1 OR d.createdBy=@userId
       UNION ALL
+      SELECT d.id,d.title,'person',u.id,u.displayName,'PBR submitter','pbr',a.id
+      FROM accessible d JOIN dbo.pbrs p ON p.disclosureId=d.id JOIN dbo.pbr_applications a ON a.pbrId=p.id
+      JOIN dbo.users u ON u.id=a.submittedBy WHERE @privileged=1 OR d.createdBy=@userId
+      UNION ALL
       SELECT d.id,d.title,'patent',pc.id,pc.title,'Patent case','disclosure',d.id
       FROM accessible d JOIN dbo.patent_cases pc ON pc.disclosureId=d.id WHERE @privileged=1
+      UNION ALL
+      SELECT d.id,d.title,'patent',pc.id,pc.title,'Child patent case','patent',pc.parentCaseId
+      FROM accessible d JOIN dbo.patent_cases pc ON pc.disclosureId=d.id
+      JOIN dbo.patent_cases parent ON parent.id=pc.parentCaseId AND parent.disclosureId=d.id
+      WHERE @privileged=1
+      UNION ALL
+      SELECT d.id,d.title,'person',u.id,u.displayName,'Patent attorney','patent',pc.id
+      FROM accessible d JOIN dbo.patent_cases pc ON pc.disclosureId=d.id
+      JOIN dbo.users u ON u.id=pc.attorneyUserId WHERE @privileged=1
       UNION ALL
       SELECT d.id,d.title,'asset',ar.id,ar.assetName,'Asset',
         CASE WHEN ar.patentCaseId IS NOT NULL THEN 'patent' WHEN ar.pbrApplicationId IS NOT NULL THEN 'pbr' ELSE 'disclosure' END,
@@ -256,6 +278,12 @@ router.get("/graph", asyncHandler(async (req, res) => {
       FROM accessible d JOIN dbo.documents doc ON d.id=COALESCE(doc.disclosureId,
         (SELECT a.disclosureId FROM dbo.assessments a WHERE a.id=doc.assessmentId),
         (SELECT pc.disclosureId FROM dbo.patent_cases pc WHERE pc.id=doc.patentCaseId))
+      UNION ALL
+      SELECT d.id,d.title,'person',u.id,u.displayName,'Uploaded by','document',doc.id
+      FROM accessible d JOIN dbo.documents doc ON d.id=COALESCE(doc.disclosureId,
+        (SELECT a.disclosureId FROM dbo.assessments a WHERE a.id=doc.assessmentId),
+        (SELECT pc.disclosureId FROM dbo.patent_cases pc WHERE pc.id=doc.patentCaseId))
+      JOIN dbo.users u ON u.id=doc.uploadedBy
     ) links ORDER BY links.disclosureId,links.kind,links.id`, (request) => request
       .input("hits", sql.NVarChar(sql.MAX), JSON.stringify(hits.slice(0, 100)))
       .input("userId", sql.Int, user.id)
