@@ -1,0 +1,33 @@
+PRAGMA foreign_keys = ON;
+BEGIN;
+
+DELETE FROM patent_office_action_decisions WHERE officeActionId IN (SELECT id FROM patent_office_actions WHERE patentCaseId IN (9001,9002,9003));
+DELETE FROM patent_specification_versions WHERE patentCaseId IN (9001,9002,9003);
+DELETE FROM patent_grants WHERE patentCaseId IN (9001,9002,9003);
+DELETE FROM patent_renewals WHERE patentCaseId IN (9001,9002,9003);
+DELETE FROM patent_office_actions WHERE patentCaseId IN (9001,9002,9003);
+DELETE FROM patent_case_countries WHERE patentCaseId IN (9001,9002,9003);
+DELETE FROM asset_register WHERE id=9001;
+DELETE FROM documents WHERE id=9001;
+DELETE FROM patent_cases WHERE id IN (9003,9002,9001);
+DELETE FROM patent_strategies WHERE id=9001;
+DELETE FROM patent_assessments WHERE id=9001;
+DELETE FROM pbr_country_selections WHERE id=9001;
+DELETE FROM pbr_strategies WHERE id=9001;
+DELETE FROM pbr_assessments WHERE id=9001;
+DELETE FROM pbr_applications WHERE id=9001;
+DELETE FROM pbrs WHERE id=9001;
+DELETE FROM assessment_comments WHERE id=9001;
+DELETE FROM assessments WHERE id=9001;
+DELETE FROM disclosure_external_parties WHERE id=9001;
+DELETE FROM disclosure_inventors WHERE id=9001;
+DELETE FROM disclosures WHERE id=9001;
+DELETE FROM notifications WHERE id=9001;
+DELETE FROM audit_events WHERE id=9001;
+DELETE FROM UserRoles WHERE userId=9001;
+DELETE FROM users WHERE id=9001;
+DELETE FROM Jurisdictions WHERE id=9001;
+DELETE FROM countries WHERE id=9001;
+DELETE FROM Campuses WHERE id=9001;
+
+COMMIT;

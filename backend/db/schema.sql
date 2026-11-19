@@ -303,6 +303,7 @@ IF OBJECT_ID('dbo.pbr_applications','U') IS NULL
 CREATE TABLE dbo.pbr_applications (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_pbr_applications PRIMARY KEY,
   pbrId INT NOT NULL,
+  jurisdictionId INT NULL,
   applicationNumber NVARCHAR(100) NULL,
   filedAt DATETIME2(3) NULL,
   status NVARCHAR(30) NOT NULL CONSTRAINT DF_pbr_applications_status DEFAULT 'DRAFT',
@@ -311,8 +312,16 @@ CREATE TABLE dbo.pbr_applications (
   submittedAt DATETIME2(3) NULL,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_pbr_applications_created DEFAULT SYSUTCDATETIME(),
   CONSTRAINT FK_pbr_applications_pbr FOREIGN KEY(pbrId) REFERENCES dbo.pbrs(id),
+  CONSTRAINT FK_pbr_applications_jurisdiction FOREIGN KEY(jurisdictionId) REFERENCES dbo.Jurisdictions(id),
   CONSTRAINT FK_pbr_applications_user FOREIGN KEY(submittedBy) REFERENCES dbo.users(id)
 );
+GO
+
+IF COL_LENGTH('dbo.pbr_applications','jurisdictionId') IS NULL
+  ALTER TABLE dbo.pbr_applications ADD jurisdictionId INT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.pbr_applications') AND name='FK_pbr_applications_jurisdiction')
+  ALTER TABLE dbo.pbr_applications ADD CONSTRAINT FK_pbr_applications_jurisdiction FOREIGN KEY(jurisdictionId) REFERENCES dbo.Jurisdictions(id);
 GO
 
 IF OBJECT_ID('dbo.patent_assessments','U') IS NULL
@@ -354,6 +363,9 @@ CREATE TABLE dbo.patent_cases (
   phase NVARCHAR(30) NOT NULL,
   status NVARCHAR(30) NOT NULL CONSTRAINT DF_patent_cases_status DEFAULT 'DRAFT',
   applicationNumber NVARCHAR(100) NULL,
+  filingDate DATE NULL,
+  priorityDate DATE NULL,
+  jurisdictionId INT NULL,
   createdBy INT NOT NULL,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_cases_created DEFAULT SYSUTCDATETIME(),
   updatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_cases_updated DEFAULT SYSUTCDATETIME(),
@@ -363,11 +375,25 @@ CREATE TABLE dbo.patent_cases (
   CONSTRAINT FK_patent_case_strategy FOREIGN KEY(strategyId) REFERENCES dbo.patent_strategies(id),
   CONSTRAINT FK_patent_case_attorney FOREIGN KEY(attorneyUserId) REFERENCES dbo.users(id),
   CONSTRAINT FK_patent_case_reviewer FOREIGN KEY(reviewedBy) REFERENCES dbo.users(id),
+  CONSTRAINT FK_patent_case_jurisdiction FOREIGN KEY(jurisdictionId) REFERENCES dbo.Jurisdictions(id),
   CONSTRAINT FK_patent_case_user FOREIGN KEY(createdBy) REFERENCES dbo.users(id),
   CONSTRAINT CK_patent_case_type CHECK(caseType IN ('PROVISIONAL','PCT','NATIONAL')),
   CONSTRAINT CK_patent_case_phase CHECK(phase IN ('PROVISIONAL','PCT','NATIONAL')),
   CONSTRAINT CK_patent_case_status CHECK(status IN ('DRAFT','FILED','OFFICE_ACTION','GRANTED','CLOSED'))
 );
+GO
+
+IF COL_LENGTH('dbo.patent_cases','filingDate') IS NULL
+  ALTER TABLE dbo.patent_cases ADD filingDate DATE NULL;
+GO
+IF COL_LENGTH('dbo.patent_cases','priorityDate') IS NULL
+  ALTER TABLE dbo.patent_cases ADD priorityDate DATE NULL;
+GO
+IF COL_LENGTH('dbo.patent_cases','jurisdictionId') IS NULL
+  ALTER TABLE dbo.patent_cases ADD jurisdictionId INT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_cases') AND name='FK_patent_case_jurisdiction')
+  ALTER TABLE dbo.patent_cases ADD CONSTRAINT FK_patent_case_jurisdiction FOREIGN KEY(jurisdictionId) REFERENCES dbo.Jurisdictions(id);
 GO
 
 IF OBJECT_ID('dbo.patent_case_countries','U') IS NULL
@@ -477,8 +503,51 @@ GO
 IF COL_LENGTH('dbo.patent_office_actions','documentId') IS NULL
   ALTER TABLE dbo.patent_office_actions ADD documentId INT NULL;
 GO
-IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name='FK_patent_oa_document')
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_office_actions') AND name='FK_patent_oa_document')
   ALTER TABLE dbo.patent_office_actions ADD CONSTRAINT FK_patent_oa_document FOREIGN KEY(documentId) REFERENCES dbo.documents(id) ON DELETE SET NULL;
+GO
+
+IF OBJECT_ID('dbo.patent_specification_versions','U') IS NULL
+CREATE TABLE dbo.patent_specification_versions (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_patent_specification_versions PRIMARY KEY,
+  patentCaseId INT NOT NULL,
+  versionNumber INT NOT NULL,
+  documentId INT NOT NULL,
+  status NVARCHAR(30) NOT NULL CONSTRAINT DF_patent_spec_versions_status DEFAULT 'DRAFT',
+  preparedBy INT NOT NULL,
+  receivedAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_spec_versions_received DEFAULT SYSUTCDATETIME(),
+  internalReviewBy INT NULL,
+  internalReviewedAt DATETIME2(3) NULL,
+  researcherReviewRequestedAt DATETIME2(3) NULL,
+  researcherDecision NVARCHAR(30) NULL,
+  researcherComments NVARCHAR(MAX) NULL,
+  approvedBy INT NULL,
+  approvedAt DATETIME2(3) NULL,
+  createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_spec_versions_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_patent_spec_version_case FOREIGN KEY(patentCaseId) REFERENCES dbo.patent_cases(id),
+  CONSTRAINT FK_patent_spec_version_document FOREIGN KEY(documentId) REFERENCES dbo.documents(id),
+  CONSTRAINT FK_patent_spec_version_preparer FOREIGN KEY(preparedBy) REFERENCES dbo.users(id),
+  CONSTRAINT FK_patent_spec_version_reviewer FOREIGN KEY(internalReviewBy) REFERENCES dbo.users(id),
+  CONSTRAINT FK_patent_spec_version_approver FOREIGN KEY(approvedBy) REFERENCES dbo.users(id),
+  CONSTRAINT UQ_patent_specification_version UNIQUE(patentCaseId,versionNumber),
+  CONSTRAINT CK_patent_spec_version_status CHECK(status IN ('DRAFT','INTERNAL_REVIEW','RESEARCHER_REVIEW','REVISIONS_REQUIRED','APPROVED','FILED')),
+  CONSTRAINT CK_patent_spec_researcher_decision CHECK(researcherDecision IS NULL OR researcherDecision IN ('APPROVED','REVISIONS_REQUIRED'))
+);
+GO
+
+IF OBJECT_ID('dbo.patent_office_action_decisions','U') IS NULL
+CREATE TABLE dbo.patent_office_action_decisions (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_patent_office_action_decisions PRIMARY KEY,
+  officeActionId INT NOT NULL,
+  decision NVARCHAR(20) NOT NULL,
+  comments NVARCHAR(MAX) NULL,
+  responseInstructions NVARCHAR(MAX) NULL,
+  decidedBy INT NOT NULL,
+  createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_oa_decisions_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_patent_oa_decision_action FOREIGN KEY(officeActionId) REFERENCES dbo.patent_office_actions(id) ON DELETE CASCADE,
+  CONSTRAINT FK_patent_oa_decision_user FOREIGN KEY(decidedBy) REFERENCES dbo.users(id),
+  CONSTRAINT CK_patent_oa_decision CHECK(decision IN ('PROCEED','ABANDON','ACCEPTANCE'))
+);
 GO
 
 IF OBJECT_ID('dbo.notifications','U') IS NULL
