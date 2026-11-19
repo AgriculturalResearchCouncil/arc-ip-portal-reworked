@@ -20,6 +20,7 @@ import { IonicModule } from '@ionic/angular';
     </ion-content>
   `,
   styles: [`
+    :host { position:absolute; inset:0; display:flex; }
     ion-card { box-shadow:var(--app-shadow-md); }
     ion-card-header { text-align:center; }
     ion-card-header ion-icon { display:block; margin:0 auto 12px; color:var(--ion-color-primary); font-size:32px; }
