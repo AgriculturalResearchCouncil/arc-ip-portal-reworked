@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonicModule } from '@ionic/angular';
 import { Router } from '@angular/router';
@@ -28,6 +28,7 @@ export class NotificationBellComponent {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   unreadCount = 0;
 
   openNotifications(): void {
@@ -36,16 +37,19 @@ export class NotificationBellComponent {
 
   constructor() {
     timer(0, 60_000).pipe(
-      switchMap(() => this.api.get<NotificationResponse>('/notifications', { unread: true })),
-      catchError((error: unknown) => {
-        console.error('Could not refresh notification count', error);
-        return of<NotificationResponse>({ unreadCount: 0 });
-      }),
+      switchMap(() => this.api.get<NotificationResponse>('/notifications', { unread: true }).pipe(
+        catchError((error: unknown) => {
+          console.error('Could not refresh notification count', error);
+          return of(null);
+        })
+      )),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe((response) => {
+      if (!response) return;
       this.unreadCount = Array.isArray(response)
         ? response.filter((item) => !item.isRead).length
         : response.unreadCount ?? response.items?.filter((item) => !item.isRead).length ?? 0;
+      this.changeDetector.markForCheck();
     });
   }
 }
