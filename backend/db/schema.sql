@@ -570,6 +570,22 @@ CREATE TABLE dbo.notifications (
 );
 GO
 
+IF OBJECT_ID('dbo.notification_email_outbox','U') IS NULL
+CREATE TABLE dbo.notification_email_outbox (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_notification_email_outbox PRIMARY KEY,
+  notificationId INT NOT NULL CONSTRAINT UQ_notification_email_outbox_notification UNIQUE,
+  status NVARCHAR(20) NOT NULL CONSTRAINT DF_notification_email_status DEFAULT 'PENDING',
+  attempts INT NOT NULL CONSTRAINT DF_notification_email_attempts DEFAULT 0,
+  nextAttemptAt DATETIME2(3) NOT NULL CONSTRAINT DF_notification_email_next DEFAULT SYSUTCDATETIME(),
+  leaseUntil DATETIME2(3) NULL,
+  leaseToken UNIQUEIDENTIFIER NULL,
+  sentAt DATETIME2(3) NULL,
+  lastError NVARCHAR(500) NULL,
+  CONSTRAINT FK_notification_email_notification FOREIGN KEY(notificationId) REFERENCES dbo.notifications(id) ON DELETE CASCADE,
+  CONSTRAINT CK_notification_email_status CHECK(status IN ('PENDING','SENDING','SENT','FAILED'))
+);
+GO
+
 IF OBJECT_ID('dbo.audit_events','U') IS NULL
 CREATE TABLE dbo.audit_events (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_audit_events PRIMARY KEY,
