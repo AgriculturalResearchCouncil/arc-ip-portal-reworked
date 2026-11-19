@@ -102,7 +102,7 @@ describe('document record selection', () => {
   });
 
   it('loads and refreshes the personal document library', () => {
-    const list = vi.fn().mockReturnValue(of([{ id: 1, fileName: 'personal.pdf' }]));
+    const list = vi.fn().mockReturnValue(of([{ id: 1, fileName: 'personal.pdf', uploadedByName: 'Test uploader' }]));
     const apiGet = vi.fn();
     const pageInjector = Injector.create({ providers: [
       { provide: DocumentService, useValue: { list } },
@@ -115,7 +115,7 @@ describe('document record selection', () => {
     ] });
     const component = runInInjectionContext(pageInjector, () => new WorkflowPageComponent());
     expect(list).toHaveBeenCalledWith('mine');
-    expect(component.rows).toEqual([{ id: 1, fileName: 'personal.pdf' }]);
+    expect(component.rows).toEqual([{ id: 1, fileName: 'personal.pdf', uploadedByName: 'Test uploader' }]);
     component.load();
     expect(list).toHaveBeenCalledTimes(2);
     expect(apiGet).not.toHaveBeenCalled();

@@ -7,8 +7,13 @@ import { LoginComponent } from './pages/auth/login.component';
 import { SessionExpiredComponent } from './pages/auth/session-expired.component';
 import { WorkflowPageComponent } from './pages/workflow-page.component';
 import { UserRolesComponent } from './pages/admin/user-roles.component';
+import { AuditLogComponent } from './pages/audit/audit-log.component';
 import { roleGuard } from './core/auth/role.guard';
 import { readFileSync } from 'node:fs';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { Router } from '@angular/router';
+import { MenuController } from '@ionic/angular';
+import { AuthService } from './core/auth/auth.service';
 
 vi.mock('@ionic/angular', () => ({
   IonicModule: class IonicModule {},
@@ -43,10 +48,55 @@ describe('application layout routes', () => {
     expect(shell?.children?.find((route) => route.path === 'disclosures/:id/assessments/new')?.data?.['roles']).toContain('ADMIN');
   });
 
+  it('marks the three undefined workflows unavailable in the sidebar', () => {
+    const injector = Injector.create({ providers: [
+      { provide: AuthService, useValue: { user: { roles: ['USER'] } } },
+      { provide: Router, useValue: {} },
+      { provide: MenuController, useValue: {} }
+    ] });
+    const component = runInInjectionContext(injector, () => new AppShellComponent());
+    for (const type of ['registered-design', 'trademark', 'copyright']) {
+      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)?.unavailable).toBe(true);
+    }
+    for (const type of ['patent', 'pbr']) {
+      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)?.unavailable).not.toBe(true);
+    }
+  });
+
+  it('toggles the desktop sidebar and delegates mobile toggling to Ionic', () => {
+    const toggle = vi.fn().mockResolvedValue(true);
+    const injector = Injector.create({ providers: [
+      { provide: AuthService, useValue: { user: { roles: ['USER'] } } },
+      { provide: Router, useValue: {} },
+      { provide: MenuController, useValue: { toggle } }
+    ] });
+    const component = runInInjectionContext(injector, () => new AppShellComponent());
+    const matchMedia = vi.fn().mockReturnValue({ matches: true });
+    vi.stubGlobal('window', { matchMedia });
+    try {
+      component.toggleSidebar();
+      expect(component.sidebarCollapsed).toBe(true);
+      component.toggleSidebar();
+      expect(component.sidebarCollapsed).toBe(false);
+      matchMedia.mockReturnValue({ matches: false });
+      component.toggleSidebar();
+      expect(toggle).toHaveBeenCalledWith('main-menu');
+      expect(component.sidebarCollapsed).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('restricts the user role editor to administrators', () => {
     const route = shell?.children?.find((item) => item.path === 'admin/users');
     expect(route?.component).toBe(UserRolesComponent);
     expect(route?.canActivate).toContain(roleGuard);
     expect(route?.data?.['roles']).toEqual(['ADMIN']);
+  });
+
+  it('restricts the audit log to the roles allowed by the API', () => {
+    const route = shell?.children?.find((item) => item.path === 'audit');
+    expect(route?.component).toBe(AuditLogComponent);
+    expect(route?.data?.['roles']).toEqual(['ADMIN', 'SENIOR_MANAGER']);
   });
 });

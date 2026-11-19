@@ -44,7 +44,7 @@ import { RelationshipGraphComponent } from './relationship-graph.component';
   styles: [`
     :host { display:block; max-width:1100px; margin:0 auto; }
     .search-page { color:var(--app-text,#26352b); }
-    .page-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin:0 0 24px; }
+    .page-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; margin:0 0 24px; }
     .eyebrow { margin:0 0 6px; color:var(--ion-color-primary,#2c7a4d); font-size:11px; font-weight:700; letter-spacing:1px; }
     h1 { margin:0; font-size:28px; font-weight:650; }
     .query-label { margin:6px 0 0; color:var(--app-text-muted,#66736a); }

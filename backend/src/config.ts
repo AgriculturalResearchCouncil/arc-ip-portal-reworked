@@ -40,9 +40,24 @@ const envSchema = z.object({
   UPLOAD_ALLOWED_MIME_TYPES: z.string().default("application/pdf,image/jpeg,image/png,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
   DOCUMENT_STORAGE: z.enum(["database", "filesystem"]).default("database"),
   DOCUMENT_STORAGE_PATH: z.string().default("./uploads"),
+  SMTP_ENABLED: booleanFromEnv.default(false),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(25),
+  SMTP_SECURE: booleanFromEnv.default(false),
+  EMAIL_USER: z.string().email().optional(),
+  PORTAL_BASE_URL: z.string().url().optional().refine((value) => {
+    if (!value) return true;
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+      && !url.search && !url.hash && (url.pathname === "/" || url.pathname === "");
+  }, "Must be an HTTP(S) portal origin without credentials, path, query or fragment"),
 }).superRefine((value, context) => {
   if (value.DB_POOL_MIN > value.DB_POOL_MAX) {
     context.addIssue({ code: "custom", path: ["DB_POOL_MIN"], message: "Must not exceed DB_POOL_MAX" });
+  }
+  if (value.SMTP_ENABLED && (!value.SMTP_HOST?.trim() || !value.EMAIL_USER)) {
+    context.addIssue({ code: "custom", path: ["SMTP_ENABLED"], message: "SMTP_HOST and EMAIL_USER are required when SMTP is enabled" });
   }
 });
 

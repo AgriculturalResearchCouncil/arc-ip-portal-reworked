@@ -3,16 +3,17 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
 import { AuthService } from './auth.service';
 
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  if (!auth.token) return router.createUrlTree(['/login']);
+  const login = () => router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+  if (!auth.token) return login();
 
   return auth.me().pipe(
     map(() => true),
     catchError(() => {
       auth.clearSession();
-      return of(router.createUrlTree(['/login']));
+      return of(login());
     })
   );
 };

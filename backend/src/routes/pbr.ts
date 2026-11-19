@@ -24,6 +24,20 @@ router.get("/applications", asyncHandler(async (req, res) => {
   res.json(result.recordset);
 }));
 
+router.get("/applications/:id", asyncHandler(async (req, res) => {
+  const id = parseBody(idSchema, req.params.id);
+  const isManager = req.user!.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
+  const result = await query(
+    `SELECT a.id,a.pbrId,a.jurisdictionId,a.applicationNumber,a.filedAt,a.status,a.submittedAt,a.createdAt,
+       p.disclosureId,d.title AS disclosureTitle,j.name AS jurisdictionName
+     FROM dbo.pbr_applications a JOIN dbo.pbrs p ON p.id=a.pbrId
+     JOIN dbo.disclosures d ON d.id=p.disclosureId LEFT JOIN dbo.Jurisdictions j ON j.id=a.jurisdictionId
+     WHERE a.id=@id AND (@isManager=1 OR d.createdBy=@userId)`,
+    (request) => request.input("id", sql.Int, id).input("isManager", sql.Bit, isManager).input("userId", sql.Int, req.user!.id));
+  if (!result.recordset[0]) throw new HttpError(404, "PBR application not found", "not_found");
+  res.json({ application: result.recordset[0] });
+}));
+
 router.get("/applications/:id/submit-form", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"), asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
   const result = await query(

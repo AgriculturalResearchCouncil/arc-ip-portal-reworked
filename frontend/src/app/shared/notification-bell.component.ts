@@ -18,11 +18,19 @@ type NotificationResponse = NotificationPage | Array<{ isRead?: boolean }>;
   standalone: true,
   imports: [CommonModule, IonicModule],
   template: `
-    <ion-button fill="clear" (click)="openNotifications()" aria-label="Notifications">
-      <ion-icon name="notifications-outline" slot="icon-only"></ion-icon>
-      <ion-badge *ngIf="unreadCount > 0" color="danger">{{ unreadCount }}</ion-badge>
+    <ion-button fill="clear" (click)="openNotifications()"
+      [attr.aria-label]="unreadCount ? 'Notifications: ' + unreadCount + ' unread' : 'Notifications'">
+      <span class="bell-container">
+        <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+        <span *ngIf="unreadCount > 0" class="bell-count" aria-hidden="true">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+      </span>
     </ion-button>
-  `
+  `,
+  styles: [`
+    .bell-container { position:relative; display:grid; place-items:center; width:38px; height:38px; }
+    .bell-container ion-icon { width:38px; height:38px; --ionicon-stroke-width:20px; }
+    .bell-count { position:absolute; top:54%; left:50%; transform:translate(-50%,-50%); min-width:19px; text-align:center; font-size:10px; font-weight:700; line-height:1; color:inherit; }
+  `]
 })
 export class NotificationBellComponent {
   private readonly api = inject(ApiService);

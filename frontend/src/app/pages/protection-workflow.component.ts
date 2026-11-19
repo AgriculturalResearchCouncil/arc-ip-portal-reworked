@@ -45,18 +45,18 @@ export const protectionWorkflows: Record<string, WorkflowInfo> = {
   pbr: {
     title: 'Plant Breeder’s Rights (PBR)',
     status: 'Workflow partially implemented',
-    introduction: 'The supplied PBR workflow starts with a disclosure and IP-office assessment before senior-manager review and an application.',
+    introduction: 'The PBR workflow starts with the shared ARC IP Disclosure Form and an IP-office assessment before senior-manager review.',
     steps: [
       'Submit the disclosure and select PBR during assessment.',
       'Assess the variety, strategic rationale, ownership and protectability.',
       'For a suitable recommendation, select protection countries and close the assessment report.',
       'The senior manager comments and signs off; notify the manager and disclosure creator.',
-      'The disclosure creator completes the PBR application when available.'
+      'Use the shared disclosure as the originating record for the PBR matter; filing-specific requirements remain to be confirmed.'
     ],
     links: [
       { label: 'View disclosures', path: '/disclosures' },
       { label: 'View assessments', path: '/assessments', roles: managers },
-      { label: 'View PBR applications', path: '/pbr' }
+      { label: 'View PBR records', path: '/pbr' }
     ]
   },
   'registered-design': {
@@ -84,36 +84,76 @@ export const protectionWorkflows: Record<string, WorkflowInfo> = {
   imports: [CommonModule, RouterLink, IonicModule],
   template: `
     <ion-content>
-      <main class="workflow-overview">
+      <main class="page-content">
         <ion-card>
-          <ion-card-header>
-            <ion-card-title>{{ workflow.title }}</ion-card-title>
-            <ion-card-subtitle>{{ workflow.status }}</ion-card-subtitle>
+          <ion-card-header class="workflow-header">
+            <div class="workflow-heading">
+              <span class="workflow-eyebrow">Protection workflow</span>
+              <ion-card-title>{{ workflow.title }}</ion-card-title>
+              <ion-card-subtitle class="workflow-status">{{ workflow.status }}</ion-card-subtitle>
+            </div>
+            <ion-button class="start-button" [routerLink]="['/workflows', workflowKey, 'disclosures', 'new']">
+              Start a shared disclosure
+            </ion-button>
           </ion-card-header>
           <ion-card-content>
-            <p>{{ workflow.introduction }}</p>
-            <p>One disclosure can support multiple protection types. The IP office can create a separate assessment for each applicable type from the same submitted disclosure; researchers do not need to submit the disclosure again.</p>
-            <p *ngIf="workflow.steps.length">The steps below describe the supplied workflow; not every step is yet available as an operational form.</p>
-            <ol *ngIf="workflow.steps.length"><li *ngFor="let step of workflow.steps">{{ step }}</li></ol>
-            <div class="workflow-links">
-              <ion-button *ngFor="let link of visibleLinks" fill="outline" [routerLink]="link.path">{{ link.label }}</ion-button>
+            <div class="workflow-intro">
+              <p class="introduction">{{ workflow.introduction }}</p>
+              <p>One disclosure can support multiple protection types. The IP office can create a separate assessment for each applicable type from the same submitted disclosure; researchers do not need to submit the disclosure again.</p>
             </div>
+            <section class="workflow-section" *ngIf="workflow.steps.length" aria-labelledby="workflow-steps-heading">
+              <div class="section-heading">
+                <h2 id="workflow-steps-heading">Workflow overview</h2>
+                <p>The steps below describe the supplied workflow; not every step is yet available as an operational form.</p>
+              </div>
+              <ol class="workflow-steps">
+                <li *ngFor="let step of workflow.steps; let i = index">
+                  <span class="step-number" aria-hidden="true">{{ i + 1 }}</span>
+                  <span>{{ step }}</span>
+                </li>
+              </ol>
+            </section>
+            <section class="workflow-section" aria-labelledby="workflow-records-heading">
+              <div class="section-heading">
+                <h2 id="workflow-records-heading">Related records</h2>
+                <p>Browse records available to your role.</p>
+              </div>
+              <div class="workflow-links">
+                <ion-button *ngFor="let link of visibleLinks" fill="outline" [routerLink]="link.path">{{ link.label }}</ion-button>
+              </div>
+            </section>
           </ion-card-content>
         </ion-card>
       </main>
     </ion-content>
   `,
   styles: [`
-    .workflow-overview { max-width:1000px; margin:0 auto; }
+    .workflow-header { display:flex; flex-direction:row; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
+    .workflow-heading { min-width:0; }
+    .workflow-eyebrow { display:block; margin-bottom:7px; color:var(--ion-color-primary); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    .workflow-header ion-card-title { font-size:20px; }
+    .workflow-status { display:inline-block; margin-top:8px; color:var(--app-text-secondary); font-size:12px; }
+    .start-button { margin:0; }
     ion-card-content { line-height:1.55; }
-    li { margin:0 0 12px; }
-    .workflow-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:20px; }
+    .workflow-intro { max-width:860px; color:var(--app-text-secondary); font-size:13px; }
+    .workflow-intro p { margin:0 0 10px; }
+    .workflow-intro .introduction { color:var(--app-text); font-size:14px; }
+    .workflow-section { margin-top:24px; padding-top:22px; border-top:1px solid var(--app-border-light); }
+    .section-heading h2 { margin:0; color:var(--app-text); font-size:15px; font-weight:650; }
+    .section-heading p { margin:5px 0 0; color:var(--app-text-muted); font-size:12px; }
+    .workflow-steps { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:16px 0 0; padding:0; list-style:none; }
+    .workflow-steps li { display:flex; align-items:flex-start; gap:12px; padding:14px; background:var(--app-background-secondary); border:1px solid var(--app-border-light); color:var(--app-text-secondary); font-size:13px; }
+    .step-number { display:grid; place-items:center; flex:none; width:26px; height:26px; border-radius:50%; background:rgba(44,122,77,.1); color:var(--ion-color-primary); font-size:12px; font-weight:700; }
+    .workflow-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+    .workflow-links ion-button { margin:0; }
+    @media (max-width:640px) { .workflow-header { align-items:flex-start; } .start-button { width:100%; } .workflow-steps { grid-template-columns:1fr; } }
   `]
 })
 export class ProtectionWorkflowComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
-  readonly workflow: WorkflowInfo = protectionWorkflows[String(this.route.snapshot.data['workflow'])];
+  readonly workflowKey = String(this.route.snapshot.data['workflow']);
+  readonly workflow: WorkflowInfo = protectionWorkflows[this.workflowKey];
 
   get visibleLinks(): WorkflowLink[] {
     const roles = this.auth.user?.roles ?? [];

@@ -26,6 +26,10 @@ The isolated reworked database name is `arc_ip_portal_reworked` (do not use the 
 
 Automated tests also use an in-memory SQLite fixture (`npm run test:sqlite`). This exercises selected relational constraints and disclosure submission rules only; it is not the application database provider and does not execute the API's SQL Server queries. SQLite test data is temporary and is never migrated to SQL Server. Production and live API integration remain SQL Server-only.
 
+New disclosures record the creator's requested primary protection type separately from assessments. Starting from a protection workflow preselects that workflow's type and locks the selection on the form. An IP manager can still create assessments for other types after submission. Existing disclosures have no requested type; no automatic assessment is created. Run `npm run db:migrate` before using this feature on an existing SQL Server database.
+
+The audit log is available to administrators and senior managers. It shows recorded actions in pages, including the actor, available supported action details and current name of the associated record. Disclosure, patent case and administrative user updates record which fields were submitted; this does not establish that their values changed, and does not store previous values. Older events may not have these details. Record names are looked up at viewing time, not historical snapshots; deleted or unavailable records may only show a reference. It shows recorded audit events, not necessarily every action in the system; audit writes are not guaranteed to be atomic with the associated changes.
+
 `db/schema.sql`, `db/seed.sql`, and `db/views.sql` create the domain schema including `Roles`, `UserRoles`, `Campuses`, `ProtectionMechanisms`, `Jurisdictions`, `countries`, `asset_register`, and the disclosure, assessment, PBR, patent, document, notification, and audit tables. Patent cases record filing date, priority date, application number, and jurisdiction. `patent_specification_versions` tracks attorney drafts, internal review, researcher review, revisions, approval, and filing; `patent_office_action_decisions` stores each proceed/abandon/acceptance decision and response instructions. Assessments retain their selected protection mechanism. The seed includes Patent, Plant Breeders Rights, Trademark, Copyright, and Registered Design. The `asset_register` links assets to a PBR application or patent case, plus the disclosure, jurisdiction, and protection mechanism. `vw_DisclosureSummary`, `vw_AssetRegister`, and `vw_patent_case_tree` present summary and linked records. All entity keys and foreign keys use SQL Server `INT`; entity primary keys use `IDENTITY`.
 
 Optional synthetic workflow records are clearly tagged `DEMO ONLY` and can be created and removed with `npm run db:seed:demo` and `npm run db:cleanup:demo` after `npm run db:deploy`. For a separate local SQLite database, `npm run db:seed:demo:sqlite` creates the SQLite workflow schema and seeds the sample; `npm run db:cleanup:demo:sqlite` removes those records. The SQLite database path defaults to `db/arc-ip-portal-demo.sqlite` and can be overridden with `SQLITE_DB_PATH`. These scripts do not run during normal deployment.
@@ -42,7 +46,9 @@ The document library uses `GET /api/documents?scope=mine` to list documents link
 
 Portal notifications are always stored in the database. Email is opt-in: run `npm run db:migrate`, then configure `SMTP_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, and `EMAIL_USER` in the backend environment and restart the API. The provided ARC relay settings are in `.env.example`; `EMAIL_USER` is the From address, and no SMTP password or login is used. On port 25 the connection requires STARTTLS and validates the server certificate. ARC mail administrators must authorize the backend host's public IP or connector and the sender; SMTP connectivity alone does not establish relay permission.
 
-When enabled, newly created notifications are queued in `dbo.notification_email_outbox`; existing notifications are not backfilled. The worker retries failures every five minutes up to ten attempts and logs failures. Administrators should monitor `PENDING`, expired `SENDING`, and `FAILED` rows and handle failed deliveries; `SENT` means accepted by the relay, not delivered to an inbox. A crash after relay acceptance may cause a duplicate retry. Emails contain a generic prompt to sign in, not disclosure details. Disabling email does not queue notifications for later delivery.
+When enabled, newly created notifications are queued in `dbo.notification_email_outbox`; existing notifications are not backfilled. The worker retries failures every five minutes up to ten attempts and logs failures. Administrators should monitor `PENDING`, expired `SENDING`, and `FAILED` rows and handle failed deliveries; `SENT` means accepted by the relay, not delivered to an inbox. A crash after relay acceptance may cause a duplicate retry. Set `PORTAL_BASE_URL` to the browser-accessible portal origin to include portal links. Disclosure-submitted and assessment-submitted notifications include a predefined action and a direct record link; other notifications use a generic notification link. Email text does not include disclosure contents. Disabling email does not queue notifications for later delivery.
+
+The worker claims jobs using explicit read-committed isolation, including when a pooled SQL connection was previously used for a serializable transaction. After updating the worker, restart the API so the fix takes effect. Pending jobs become eligible for processing again; relay acceptance and mailbox delivery still require separate verification.
 
 One submitted disclosure can have multiple assessments, each with a selected protection mechanism. Managers can view the assessments from the disclosure and start another without duplicating the disclosure. Separate assessments currently require separate sign-off; selecting a type does not imply that its detailed filing workflow has been implemented.
 
@@ -50,7 +56,69 @@ The shared ARC IP Disclosure Form is the intake for all protection types; the Pa
 
 Disclosure details and the assessment, PBR assessment, and patent prior-art screens show the stored disclosure form as read-only context. The populated edit form and signature safeguards are not yet implemented. Assessment submission does not yet enforce all role-specific completion requirements; do not rely on the current transitions as complete workflow gates. Automatic overdue warnings and escalation are also not implemented.
 
+Assessment screens use readable comment-section headings, display the current submission state and identify missing comments for the current page. Other sections may also require comments before sign-off. Assessment submission has a dedicated button, and patent office-action uploads use labelled due-date and description fields. Several other actions still use generic JSON request entry and need dedicated forms.
+
+Disclosure assessment lists and assessment screens label each assessment as complete when its status is `SIGNED_OFF`, and otherwise as not complete. This refers to the assessment only, not subsequent filing or renewal. Assessment screens hide editing controls for signed-off records; this is not yet a comprehensive backend lock, since some existing assessment and document endpoints can still modify related data. Saved PBR assessment fields are not yet displayed in a read-only form after sign-off.
+
 The requested correction workflow is not yet implemented: the creator or an administrator should edit incomplete drafts and sections returned for correction; assessors should approve or request corrections for each form section, and corrected sections must be reviewed again. Saving a correction must invalidate the disclosure's signatures, with fresh signatures collected before resubmission. A changed section's approvals must be invalidated across assessments. Corrections affecting an already signed-off assessment must instead be blocked for administrator resolution. Named inventors without accounts may provide fresh drawn signatures in person. These rules require server-side enforcement across all mutation and transition endpoints; the existing APIs do not yet provide those safeguards.
+
+The rerunnable SQL Server schema includes `disclosure_section_reviews` and `disclosure_section_review_events` as storage for the planned section review and its history. They are not yet wired to routes, do not enforce the correction workflow, and are not a complete gateway schema. Deploying them alone does not change application behaviour.
+
+### Intended workflows — not yet enforced
+
+These are BPMN-style Mermaid flowcharts, not executable BPMN 2.0 models. They describe the agreed target, **not the current implementation**. Do not rely on the current system to enforce these gateways: assessment submission, PBR application creation, patent strategy, filing and office-action decisions still have bypasses or missing transitions. Gateway authorities below were confirmed for this implementation; additional integration and business rules remain to be verified.
+
+```mermaid
+flowchart TD
+  D[Researcher: shared disclosure] --> S[Submit signed disclosure]
+  S --> M[IP Manager: section review and assessment]
+  M --> R{Sections approved?}
+  R -- Corrections --> C[Creator: correct requested sections and collect fresh signatures]
+  C --> M
+  R -- Approved --> E{PBR eligibility}
+  E -- Suitable --> K[Select countries and complete report]
+  E -- Additional data --> M
+  E -- Not recommended --> V[Senior Manager: review recommendation]
+  K --> V
+  V -- Suitable --> A[Notify researcher: complete application]
+  V -- More information --> M
+  V -- Not recommended --> X[Close case]
+```
+
+```mermaid
+flowchart TD
+  D[Shared disclosure] --> P[IP Manager: prior-art and patentability assessment]
+  P --> Q{Patentability recommendation}
+  Q -- Proceed --> S[Prepare filing strategy]
+  Q -- Do not proceed --> X[Close case]
+  S --> T[Attorney prepares specification; researcher and IP Manager review]
+  T --> U{Senior Manager: approve specification and authorise filing?}
+  U -- Revision required --> T
+  U -- Approved --> F[Attorney files application]
+  F --> O[Office action]
+  O --> I[IP Manager recommends response or abandonment]
+  I --> J{Senior Manager decision}
+  J -- Respond --> A[Attorney prepares response]
+  A --> N{Further examination}
+  N -- Further action --> O
+  N -- Granted --> G[Grant and maintenance]
+  J -- Abandon --> X
+```
+
+### Intended gateway configuration
+
+```mermaid
+flowchart LR
+  G[Gateway] --> O[Decision options and allowed transitions]
+  G --> R[Responsible role and assigned user]
+  G --> C[Required fields, documents and comments]
+  G --> H[Timestamped decision and audit history]
+  G --> N[Portal notification and email outbox]
+  R --> F[Assigned recipient; otherwise active users in role]
+  N --> L[Action and authenticated record link]
+```
+
+The diagram above is a target configuration, not a workflow engine currently in the database. Existing notification delivery is not transactional with every workflow transition; recipients and actions for all gateways have not yet been wired. Automatic overdue reminders remain deferred.
 
 Uploads can include an optional `documentDescription` multipart field (up to 2,000 characters), displayed in the document library and searchable. Existing documents may have no description. Run `npm run db:migrate` before using this feature on an existing SQL Server database; it adds the nullable column if needed.
 

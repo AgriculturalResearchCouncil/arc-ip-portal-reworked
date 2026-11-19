@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { IonicModule } from '@ionic/angular';
 import { ApiService } from '../core/api/api.service';
 import { AuthService } from '../core/auth/auth.service';
@@ -9,11 +10,13 @@ import { AssessmentService } from '../core/services/assessment.service';
 import { FileUploadComponent } from '../shared/file-upload.component';
 import { SignaturePadComponent } from '../shared/signature-pad.component';
 import { CountryPickerComponent } from '../shared/country-picker.component';
-import { WindowCommenterComponent } from '../shared/window-commenter.component';
+import { commentWindowLabels, WindowCommenterComponent } from '../shared/window-commenter.component';
 import { DocumentService } from '../core/services/document.service';
 import { DocumentUploadComponent } from './documents/document-upload.component';
 import { DisclosureAssessmentsComponent } from './disclosures/disclosure-assessments.component';
+import { DisclosureContextComponent } from './disclosures/disclosure-context.component';
 import { firstValueFrom, Observable } from 'rxjs';
+import { isProtectionWorkflow, protectionTypes } from './protection-types';
 
 interface WorkflowPage {
   items?: unknown[];
@@ -28,6 +31,40 @@ interface ProtectionMechanism {
   description: string | null;
 }
 
+interface RecordTableColumn {
+  key: string;
+  label: string;
+  format?: 'date' | 'status';
+}
+
+const recordTableColumns: Record<string, RecordTableColumn[]> = {
+  disclosures: [
+    { key: 'projectName', label: 'Project' }, { key: 'requestedProtectionMechanismName', label: 'Requested protection' },
+    { key: 'status', label: 'Status', format: 'status' }, { key: 'createdByName', label: 'Created by' },
+    { key: 'createdAt', label: 'Created', format: 'date' }
+  ],
+  assessments: [
+    { key: 'mechanismName', label: 'Protection type' }, { key: 'assessorName', label: 'Assessor' },
+    { key: 'status', label: 'Status', format: 'status' }, { key: 'decision', label: 'Decision', format: 'status' },
+    { key: 'createdAt', label: 'Created', format: 'date' }
+  ],
+  patents: [
+    { key: 'caseType', label: 'Case type', format: 'status' }, { key: 'phase', label: 'Phase', format: 'status' },
+    { key: 'applicationNumber', label: 'Application number' }, { key: 'status', label: 'Status', format: 'status' },
+    { key: 'filingDate', label: 'Filed', format: 'date' }
+  ],
+  'patents/renewals': [
+    { key: 'renewalYear', label: 'Renewal year' }, { key: 'applicationNumber', label: 'Application number' },
+    { key: 'grantNumber', label: 'Grant number' }, { key: 'status', label: 'Status', format: 'status' },
+    { key: 'paidAt', label: 'Paid', format: 'date' }
+  ],
+  pbr: [
+    { key: 'applicationNumber', label: 'Application number' }, { key: 'status', label: 'Status', format: 'status' },
+    { key: 'filedAt', label: 'Filed', format: 'date' }, { key: 'submittedAt', label: 'Submitted', format: 'date' },
+    { key: 'createdAt', label: 'Created', format: 'date' }
+  ]
+};
+
 interface PortalDocument {
   id: number;
   fileName: string;
@@ -35,6 +72,7 @@ interface PortalDocument {
   mimeType: string;
   fileSize: number;
   createdAt: string;
+  uploadedByName?: string | null;
   disclosureId?: number | null;
   assessmentId?: number | null;
   patentCaseId?: number | null;
@@ -45,17 +83,26 @@ interface PortalDocument {
   imports: [
     CommonModule, FormsModule, RouterLink, IonicModule, FileUploadComponent,
     SignaturePadComponent, CountryPickerComponent, WindowCommenterComponent, DocumentUploadComponent,
-    DisclosureAssessmentsComponent
+    DisclosureAssessmentsComponent, DisclosureContextComponent
   ],
   template: `
     <ion-content>
-      <main class="page-content">
+      <main class="page-content" [class.dashboard-page]="dashboard">
         <ion-card>
-          <ion-card-header>
-            <ion-card-title>{{ title }}</ion-card-title>
-            <ion-card-subtitle *ngIf="auth.user as user">
-              {{ user.displayName }} · {{ user.roles.join(', ') }}
-            </ion-card-subtitle>
+          <ion-card-header class="page-card-header">
+            <div class="page-card-heading" [class.resource-heading]="isDocuments">
+              <span class="resource-eyebrow" *ngIf="isDocuments">Resources</span>
+              <ion-card-title>{{ pageTitle }}</ion-card-title>
+              <ion-card-subtitle *ngIf="assetSubtitle as subtitle">[{{ subtitle }}]</ion-card-subtitle>
+              <ion-card-subtitle *ngIf="isDocuments">Supporting documents for your IP records</ion-card-subtitle>
+            </div>
+            <div class="page-card-actions" *ngIf="!dashboard && endpoint && !canCreate">
+              <ion-button *ngIf="routePath === 'disclosures'" [routerLink]="['/disclosures/new']">New disclosure</ion-button>
+              <ion-button fill="outline" (click)="load()" [disabled]="loading">
+                <ion-icon name="refresh-outline" slot="start"></ion-icon>
+                {{ loading ? 'Loading…' : 'Refresh' }}
+              </ion-button>
+            </div>
           </ion-card-header>
           <ion-card-content>
             <p *ngIf="description">{{ description }}</p>
@@ -75,51 +122,78 @@ interface PortalDocument {
               </section>
             </ng-container>
             <ng-container *ngIf="!dashboard && endpoint">
-              <div class="page-toolbar" *ngIf="!canCreate">
+              <div class="page-toolbar" *ngIf="!canCreate && (isDocuments || routePath === 'disclosures')">
                 <p *ngIf="isDocuments">Browse, preview and download files linked to disclosures you created or contributed to as an inventor, including their assessments and patent cases.</p>
-                <ion-button fill="outline" (click)="load()" [disabled]="loading">
-                  <ion-icon name="refresh-outline" slot="start"></ion-icon>
-                  {{ loading ? 'Loading…' : 'Refresh' }}
-                </ion-button>
+                <p *ngIf="routePath === 'disclosures'">Use one ARC IP Disclosure Form for all applicable protection types.</p>
               </div>
               <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
               <ng-container *ngIf="rows.length && !canCreate">
-                <section *ngIf="isDocuments; else recordCards" aria-label="Uploaded documents">
+                <section *ngIf="isDocuments; else recordCards" class="document-library" aria-label="Uploaded documents">
                 <h2 class="document-library-title">Documents for my IP records</h2>
-                <div class="document-grid">
-                  <ion-card *ngFor="let row of rows" class="document-card">
-                    <ion-card-content>
-                      <div class="document-card-heading">
-                        <div class="document-icon"><ion-icon name="document-text-outline"></ion-icon></div>
-                        <div class="document-file">
-                          <h2>{{ documentRow(row).fileName }}</h2>
-                          <p>{{ formatFileSize(documentRow(row).fileSize) }} · {{ documentRow(row).mimeType }}</p>
-                        </div>
-                      </div>
-                      <p class="document-description" *ngIf="documentRow(row).description">{{ documentRow(row).description }}</p>
-                      <div class="document-meta">
-                        <span>Uploaded {{ documentRow(row).createdAt | date:'mediumDate' }}</span>
-                        <span *ngIf="documentParent(row)">{{ documentParent(row) }}</span>
-                      </div>
-                      <div class="document-actions">
-                        <ion-button fill="outline" size="small" [routerLink]="['/documents', documentRow(row).id, 'view']"
-                          [disabled]="!isPdf(row)">
-                          <ion-icon name="eye-outline" slot="start"></ion-icon>Preview
-                        </ion-button>
-                        <ion-button size="small" (click)="downloadDocument(documentRow(row))" [disabled]="downloadingId === documentRow(row).id">
-                          <ion-icon name="download-outline" slot="start"></ion-icon>
-                          {{ downloadingId === documentRow(row).id ? 'Downloading…' : 'Download' }}
-                        </ion-button>
-                      </div>
-                    </ion-card-content>
-                  </ion-card>
+                <div class="record-table-wrap data-table-container">
+                  <table class="record-table">
+                    <caption class="table-caption">Documents for my IP records</caption>
+                    <thead><tr>
+                      <th scope="col">File</th><th scope="col">Description</th><th scope="col">Size</th>
+                      <th scope="col">File type</th><th scope="col">Uploaded by</th><th scope="col">Uploaded</th><th scope="col">Linked record</th>
+                      <th scope="col">Actions</th>
+                    </tr></thead>
+                    <tbody>
+                      <tr *ngFor="let row of rows">
+                        <th scope="row">{{ documentRow(row).fileName }}</th>
+                        <td class="document-description">{{ documentRow(row).description || '—' }}</td>
+                        <td>{{ formatFileSize(documentRow(row).fileSize) }}</td>
+                        <td>{{ documentRow(row).mimeType }}</td>
+                        <td>{{ documentRow(row).uploadedByName || 'Not available' }}</td>
+                        <td>{{ documentRow(row).createdAt | date:'mediumDate' }}</td>
+                        <td>{{ documentParent(row) || '—' }}</td>
+                        <td>
+                          <div class="document-actions">
+                            <ion-button fill="outline" size="small" [routerLink]="['/documents', documentRow(row).id, 'view']"
+                              [disabled]="!isPdf(row)" [attr.aria-label]="'Preview ' + documentRow(row).fileName">
+                              <ion-icon name="eye-outline" slot="start"></ion-icon>Preview
+                            </ion-button>
+                            <ion-button size="small" (click)="downloadDocument(documentRow(row))"
+                              [disabled]="downloadingId !== null" [attr.aria-label]="'Download ' + documentRow(row).fileName">
+                              <ion-icon name="download-outline" slot="start"></ion-icon>
+                              {{ downloadingId === documentRow(row).id ? 'Downloading…' : 'Download' }}
+                            </ion-button>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
                 </section>
                 <ng-template #recordCards>
+                  <div *ngIf="isRecordTable; else genericRecords" class="record-table-wrap data-table-container">
+                    <table class="record-table">
+                      <caption class="table-caption">{{ title }} records</caption>
+                      <thead><tr>
+                        <th scope="col">{{ recordTableTitle }}</th>
+                        <th *ngFor="let column of recordTableColumns" scope="col">{{ column.label }}</th>
+                        <th scope="col">Details</th>
+                      </tr></thead>
+                      <tbody>
+                        <tr *ngFor="let row of rows">
+                          <th scope="row"><span class="record-name">{{ recordTitle(row) }}</span><small *ngIf="recordNumber(row) as id">#{{ id }}</small></th>
+                          <td *ngFor="let column of recordTableColumns">
+                            <span [class.record-status]="column.format === 'status' && recordFieldValue(row, column) !== '—'">{{ recordFieldValue(row, column) }}</span>
+                          </td>
+                          <td>
+                            <ion-button *ngIf="recordDetailLink(row) as link" fill="outline" size="small" [routerLink]="link">Open details</ion-button>
+                            <span *ngIf="!recordDetailLink(row)">Unavailable</span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <ng-template #genericRecords>
                   <section class="record-list" aria-label="Records">
                     <ion-card *ngFor="let row of rows" class="record-card">
                       <ion-card-content>
                         <h2>{{ recordTitle(row) }}</h2>
+                        <p *ngIf="routePath === 'disclosures' && requestedType(row) as type" class="assessment-completion">Requested protection type: {{ type }}</p>
                         <p *ngFor="let field of recordFields(row)" class="record-field">
                           <span>{{ field.label }}</span><strong>{{ field.value }}</strong>
                         </p>
@@ -127,9 +201,12 @@ interface PortalDocument {
                           fill="outline" size="small" [routerLink]="['/disclosures', id]">Open disclosure</ion-button>
                         <ion-button *ngIf="routePath === 'assessments' && recordNumber(row) as id"
                           fill="outline" size="small" [routerLink]="['/assessments', id]">Open assessment</ion-button>
+                        <ion-button *ngIf="routePath === 'patents' && recordNumber(row) as id"
+                          fill="outline" size="small" [routerLink]="['/patents/cases', id]">Open patent case</ion-button>
                       </ion-card-content>
                     </ion-card>
                   </section>
+                  </ng-template>
                 </ng-template>
               </ng-container>
               <div class="empty-state" *ngIf="!canCreate && !rows.length && loaded && !error">
@@ -137,7 +214,14 @@ interface PortalDocument {
                 <h2>{{ isDocuments ? 'No documents yet' : 'No records found' }}</h2>
                 <p *ngIf="isDocuments">Documents linked to disclosures you created or are listed on as an inventor will appear here.</p>
               </div>
-              <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation">
+              <ion-card *ngIf="isAssessmentSubmit">
+                <ion-card-content>
+                  <p>This sends the assessment to senior management for review. Check that the assessment and relevant comments are complete first.</p>
+                  <ion-note color="warning">The system does not yet verify all required assessment work before submission.</ion-note>
+                  <ion-button (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
+                </ion-card-content>
+              </ion-card>
+              <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && (!isPatentAssessment || assessmentEditable)">
                 <ion-accordion value="create">
                   <ion-item slot="header"><ion-label>Create record</ion-label></ion-item>
                   <div slot="content" class="ion-padding">
@@ -159,7 +243,7 @@ interface PortalDocument {
                       </ion-select-option>
                     </ion-select>
                   </ion-item>
-                  <ion-note *ngIf="!protectionMechanisms.length && loaded">No active protection mechanisms are available.</ion-note>
+                  <ion-note *ngIf="!protectionMechanisms.length && loaded && !error">No active protection mechanisms are available.</ion-note>
                   <ion-button (click)="createAssessment()"
                     [disabled]="loading || !selectedProtectionMechanismId">
                     Create assessment
@@ -168,12 +252,30 @@ interface PortalDocument {
               </ion-card>
             </ng-container>
             <section *ngIf="isDisclosure">
+              <div *ngIf="routePath === 'disclosures/' + recordId && disclosureStatus === 'DRAFT'" class="form-actions">
+                <ion-button (click)="submitDisclosure()" [disabled]="loading">Submit disclosure</ion-button>
+              </div>
               <app-disclosure-assessments *ngIf="routePath === 'disclosures/' + recordId && canManageAssessments"
                 [disclosureId]="recordId" [disclosureStatus]="disclosureStatus"></app-disclosure-assessments>
+              <app-disclosure-context *ngIf="routePath === 'disclosures/' + recordId"
+                [disclosureId]="recordId"></app-disclosure-context>
               <ion-card *ngIf="isNewDisclosure" class="disclosure-form">
-                <ion-card-header><ion-card-title>Disclosure form</ion-card-title></ion-card-header>
+                <ion-card-header><ion-card-title>{{ disclosureFormTitle }}</ion-card-title></ion-card-header>
                 <ion-card-content>
-                  <p class="form-intro">Provide the project details and everyone who contributed to the intellectual property.</p>
+                  <p class="form-intro">Select the primary protection type you are requesting. The IP team can assess this disclosure for additional types after submission.</p>
+                  <ion-item>
+                    <ion-select label="Requested protection type" labelPlacement="stacked" placeholder="Select a protection type"
+                      [disabled]="!!workflowProtectionCode"
+                      [(ngModel)]="selectedProtectionMechanismId" required>
+                      <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id">
+                        {{ mechanism.name }}
+                      </ion-select-option>
+                    </ion-select>
+                  </ion-item>
+                  <ion-note *ngIf="workflowProtectionCode">This protection type is set by the selected workflow.</ion-note>
+                  <ion-note *ngIf="loading && !protectionMechanisms.length">Loading protection types…</ion-note>
+                  <ion-note *ngIf="loaded && !loading && !error && !protectionMechanisms.length">No active protection types are available. Contact an administrator.</ion-note>
+                  <ion-button *ngIf="error && (!protectionMechanisms.length || (workflowProtectionCode && !selectedProtectionMechanismId))" fill="clear" (click)="loadProtectionMechanisms()">Retry loading protection types</ion-button>
                   <section class="form-section">
                     <h3>Project details</h3>
                     <div class="form-grid">
@@ -262,7 +364,7 @@ interface PortalDocument {
                     </ion-item>
                   </section>
                   <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-                  <ion-note color="warning" *ngIf="!disclosureFormValid">Add an invention title and project name, complete the declaration, and ensure inventor signatures and contributions total 100%.</ion-note>
+                  <ion-note color="warning" *ngIf="!disclosureFormValid">Select a protection type, add an invention title and project name, complete the declaration, and ensure inventor signatures and contributions total 100%.</ion-note>
                   <div class="form-actions">
                     <ion-button class="primary-form-action" (click)="createDisclosure()" [disabled]="loading || !disclosureFormValid">
                       {{ loading ? 'Saving…' : 'Save draft' }}
@@ -271,11 +373,23 @@ interface PortalDocument {
                 </ion-card-content>
               </ion-card>
               <app-file-upload *ngIf="recordId" [endpointMetadata]="uploadMetadata"
-                [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"
-                [showAdditionalFields]="isPatent"></app-file-upload>
+                [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
             </section>
             <section *ngIf="isAssessment && recordId">
-              <ion-card *ngIf="auth.user?.roles?.includes('SENIOR_MANAGER')">
+              <p *ngIf="routePath === 'assessments/' + recordId && assessmentStatus" class="assessment-completion">
+                {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+              </p>
+              <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
+              <div *ngIf="routePath === 'assessments/' + recordId" class="workflow-actions">
+                <p *ngIf="assessmentStatus === 'IN_PROGRESS'">In progress: the IP team should complete the relevant assessment before submitting it for senior review.</p>
+                <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
+                <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
+                <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
+                <ion-button *ngIf="assessmentMechanism === 'PBR'" fill="outline" [routerLink]="['/pbr/assessment', recordId]">Open PBR assessment</ion-button>
+                <ion-button *ngIf="assessmentMechanism === 'PATENT'" fill="outline" [routerLink]="['/patents/assessment', recordId]">Open prior-art assessment</ion-button>
+                <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" [routerLink]="['/assessments', recordId, 'submit']">Submit for senior review</ion-button>
+              </div>
+              <ion-card *ngIf="assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
                 <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item>
@@ -286,17 +400,25 @@ interface PortalDocument {
                     </ion-select>
                   </ion-item>
                   <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
-                  <ion-button (click)="signOff()" [disabled]="!decision || loading || !hasRequiredComments">Record decision</ion-button>
+                  <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
+                  <p *ngIf="missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                  <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
+                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || !hasRequiredComments || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
                 </ion-card-content>
               </ion-card>
               <h2>Assessment window comments</h2>
               <app-window-commenter *ngFor="let window of assessmentWindows"
-                [assessmentId]="recordId" [windowKey]="window"
+                [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
-              <app-file-upload [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
+              <app-file-upload *ngIf="assessmentEditable" [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
             </section>
             <section *ngIf="isPbrAssessment && recordId">
-              <ion-card>
+              <p *ngIf="assessmentStatus" class="assessment-completion">
+                {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+              </p>
+              <p *ngIf="assessmentStatus === 'SIGNED_OFF'">This assessment is signed off. The saved PBR details are not yet available in a read-only form; comments remain visible below.</p>
+              <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
+              <ion-card *ngIf="assessmentEditable">
                 <ion-card-header><ion-card-title>Protectability assessment</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item><ion-textarea label="Variety overview (max 200 words)" labelPlacement="stacked"
@@ -331,9 +453,9 @@ interface PortalDocument {
                 </ion-card-content>
               </ion-card>
               <app-window-commenter *ngFor="let window of pbrWindows"
-                [assessmentId]="recordId" [windowKey]="window"
+                [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
-              <ion-card *ngIf="auth.user?.roles?.includes('SENIOR_MANAGER')">
+              <ion-card *ngIf="assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
                 <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item>
@@ -344,7 +466,10 @@ interface PortalDocument {
                     </ion-select>
                   </ion-item>
                   <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
-                  <ion-button (click)="signOff()" [disabled]="!decision || loading || !hasRequiredComments">Record decision</ion-button>
+                  <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
+                  <p *ngIf="missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                  <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
+                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || !hasRequiredComments || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
                 </ion-card-content>
               </ion-card>
               <ion-card>
@@ -362,11 +487,16 @@ interface PortalDocument {
               </ion-button>
             </section>
             <section *ngIf="isPatent && recordId">
+              <p *ngIf="isPatentAssessment && patentAssessmentStatus" class="assessment-completion">
+                {{ patentAssessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+              </p>
+              <app-disclosure-context *ngIf="routePath === 'patents/assessment/' + recordId"
+                [assessmentId]="recordId"></app-disclosure-context>
               <h2>Prior-art / case documents</h2>
-              <app-file-upload [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
-                [allowedMimeTypes]="uploadMimeTypes" [showAdditionalFields]="true"></app-file-upload>
+              <app-file-upload *ngIf="!isPatentAssessment || assessmentEditable" [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
+                [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
               <app-window-commenter *ngFor="let window of patentWindows"
-                [assessmentId]="recordId" [windowKey]="window"
+                [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
             </section>
             <section *ngIf="routePath === 'documents'">
@@ -381,12 +511,13 @@ interface PortalDocument {
     </ion-content>
   `,
   styles: [`
-    .dashboard-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; margin-top:20px; }
+    .dashboard-page { max-width:none; }
+    .dashboard-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:20px; }
     .dashboard-card { margin:0; cursor:pointer; transition:background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
     .dashboard-card:hover { background:var(--app-surface-hover); box-shadow:var(--app-shadow-md); transform:translateY(-2px); }
     .dashboard-card ion-card-content { display:flex; align-items:center; gap:16px; min-height:92px; }
     .dashboard-card ion-card-content > ion-icon:first-child { color:var(--ion-color-primary); font-size:26px; }
-    .dashboard-card-copy { flex:1; }
+    .dashboard-card-copy { flex:1; min-width:0; overflow-wrap:anywhere; }
     .dashboard-card-copy h2 { margin:0; color:var(--app-text); font-size:15px; font-weight:650; }
     .dashboard-card-copy p { margin:6px 0 0; color:var(--app-text-muted); font-size:12px; line-height:1.45; }
     .dashboard-card .dashboard-card-arrow { color:var(--app-text-muted); font-size:18px; }
@@ -409,38 +540,42 @@ interface PortalDocument {
     .declaration-check { --background:transparent; --padding-start:0; }
     .form-actions { display:flex; justify-content:flex-end; padding-top:16px; margin-top:16px; border-top:1px solid var(--app-border-light); }
     .form-actions ion-button { min-width:140px; margin:0; }
-    .page-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
+    .page-toolbar { margin-bottom:0; }
     .page-toolbar p,.upload-heading p { margin:0; color:var(--app-text-secondary); font-size:13px; }
-    .page-toolbar ion-button { flex:none; }
-    .document-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
-    .document-library-title { margin:0 0 16px; color:var(--app-text); font-size:16px; font-weight:650; }
-    .document-description { color:var(--app-text-secondary); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .document-card { margin:0; box-shadow:var(--app-shadow-sm); transition:box-shadow 180ms ease, transform 180ms ease; }
-    .document-card:hover,.record-card:hover { box-shadow:var(--app-shadow-md); transform:translateY(-2px); }
-    .document-card ion-card-content { padding:18px; }
-    .document-card-heading { display:flex; align-items:center; gap:12px; min-width:0; }
-    .document-icon { display:grid; place-items:center; width:42px; height:42px; flex:none; background:#edf4ee; color:var(--ion-color-primary); }
-    .document-icon ion-icon { font-size:22px; }
-    .document-file { min-width:0; }
-    .document-file h2 { overflow:hidden; margin:0; color:var(--app-text); font-size:14px; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
-    .document-file p { overflow:hidden; margin:5px 0 0; color:var(--app-text-muted); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
-    .document-meta { display:flex; flex-wrap:wrap; gap:6px 12px; margin:16px 0; padding-top:12px; border-top:1px solid var(--app-border-light); color:var(--app-text-secondary); font-size:12px; }
-    .document-actions { display:flex; justify-content:flex-end; gap:8px; }
-    .document-actions ion-button { margin:0; }
+    .document-library { margin-top:24px; padding-top:22px; border-top:1px solid var(--app-border-light); }
+    .document-library-title { margin:0; color:var(--app-text); font-size:15px; font-weight:650; }
+    .document-description { min-width:180px; white-space:pre-wrap; }
+    .record-card:hover { box-shadow:var(--app-shadow-md); transform:translateY(-2px); }
+    .document-actions { display:flex; justify-content:flex-end; gap:8px; width:max-content; }
+    .document-actions ion-button { flex:none; margin:0; white-space:nowrap; }
     .record-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px; }
+    .record-table-wrap { overflow-x:auto; border:1px solid var(--app-border-light); border-radius:8px; }
+    .record-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+    .record-table th,.record-table td { padding:14px 16px; border-bottom:1px solid var(--app-border-light); vertical-align:middle; overflow-wrap:anywhere; }
+    .record-table thead th { background:var(--app-background-secondary); color:var(--app-text-secondary); font-size:12px; font-weight:650; white-space:nowrap; }
+    .record-table tbody tr:hover { background:var(--app-background-secondary); }
+    .record-table tbody th { font-weight:600; min-width:160px; }
+    .record-table tbody th small { display:block; margin-top:4px; color:var(--app-text-muted); font-weight:400; font-size:11px; }
+    .record-table td { color:var(--app-text-secondary); }
+    .record-status { display:inline-block; padding:4px 9px; border-radius:999px; background:var(--app-background-secondary); color:var(--app-text-secondary); white-space:nowrap; font-size:12px; }
+    .record-table tbody tr:last-child th,.record-table tbody tr:last-child td { border-bottom:0; }
+    .record-table ion-button { margin:0; white-space:nowrap; }
+    .table-caption { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     .record-card { margin:0; box-shadow:var(--app-shadow-sm); transition:box-shadow 180ms ease, transform 180ms ease; }
     .record-card ion-card-content { padding:18px; }
     .record-card h2 { margin:0 0 12px; color:var(--app-text); font-size:15px; font-weight:650; }
     .record-field { display:flex; justify-content:space-between; gap:14px; margin:8px 0 0; color:var(--app-text-secondary); font-size:12px; }
     .record-field strong { color:var(--app-text); font-weight:550; text-align:right; overflow-wrap:anywhere; }
+    .assessment-completion { color:var(--app-text-muted); font-size:12px; margin:8px 0; }
     .empty-state { display:flex; align-items:center; flex-direction:column; padding:40px 20px; color:var(--app-text-muted); text-align:center; }
     .empty-state ion-icon { color:var(--ion-color-primary-tint); font-size:36px; }
     .empty-state h2 { margin:12px 0 4px; color:var(--app-text); font-size:16px; }
     .empty-state p { margin:0; font-size:13px; }
     .upload-heading { margin:26px 0 14px; padding-top:20px; border-top:1px solid var(--app-border-light); }
     .upload-heading h2 { margin:0 0 5px; color:var(--app-text); font-size:16px; }
-    .document-upload { display:block; padding:16px; border:1px solid var(--app-border); background:var(--app-background-secondary); }
-    @media (max-width:640px) { .form-grid { grid-template-columns:1fr; gap:0; } .section-heading { align-items:flex-start; flex-direction:column; } .section-heading ion-button { align-self:flex-end; } .form-actions ion-button { width:100%; } .page-toolbar { align-items:flex-start; flex-direction:column; } .page-toolbar ion-button { align-self:flex-end; } .document-grid,.record-list { grid-template-columns:1fr; } }
+    .document-upload { display:block; padding:18px; border:1px solid var(--app-border-light); border-radius:8px; background:var(--app-background-secondary); }
+    @media (max-width:1100px) { .dashboard-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:640px) { .dashboard-links { grid-template-columns:1fr; } .form-grid { grid-template-columns:1fr; gap:0; } .section-heading { align-items:flex-start; flex-direction:column; } .section-heading ion-button { align-self:flex-end; } .form-actions ion-button { width:100%; } .record-list { grid-template-columns:1fr; } }
   `]
 })
 export class WorkflowPageComponent {
@@ -466,13 +601,18 @@ export class WorkflowPageComponent {
   readonly actionMethod = String(this.route.snapshot.data['method'] ?? '');
   readonly canCreate = ['POST', 'PUT', 'PATCH'].includes(this.actionMethod);
   readonly routePath = this.router.url.split('?')[0].replace(/^\/+/, '');
-  readonly isDisclosure = this.routePath.startsWith('disclosures');
-  readonly isNewDisclosure = this.routePath === 'disclosures/new';
+  readonly workflowKey = String(this.route.snapshot.data['workflow'] ?? '');
+  readonly workflowProtectionCode = isProtectionWorkflow(this.workflowKey) ? protectionTypes[this.workflowKey] : '';
+  readonly isNewDisclosure = this.routePath === 'disclosures/new'
+    || (!!this.workflowProtectionCode && this.routePath === `workflows/${this.workflowKey}/disclosures/new`);
+  readonly isDisclosure = this.routePath.startsWith('disclosures') || this.isNewDisclosure;
   readonly isAssessment = this.routePath.startsWith('assessments');
+  readonly isAssessmentSubmit = /^assessments\/\d+\/submit$/.test(this.routePath);
   readonly isAssessmentCreation = this.routePath.endsWith('/assessments/new');
   readonly isPbrAssessment = this.routePath.startsWith('pbr/assessment');
   readonly isCountrySelection = this.routePath.endsWith('/countries');
   readonly isPatent = this.routePath.startsWith('patents');
+  readonly isPatentAssessment = /^patents\/assessment\/\d+$/.test(this.routePath);
   readonly isDocuments = this.routePath === 'documents';
   get canManageAssessments(): boolean {
     return this.auth.user?.roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role)) ?? false;
@@ -574,8 +714,8 @@ export class WorkflowPageComponent {
     { path: '/disclosures', label: 'Disclosures', description: 'View and manage submitted IP disclosures.', icon: 'document-text-outline' },
     { path: '/disclosures/new', label: 'Create disclosure', description: 'Record a new invention or research output.', icon: 'create-outline' },
     { path: '/assessments', label: 'Assessments', description: 'Review IP assessments and recommendations.', icon: 'shield-checkmark-outline' },
-    { path: '/pbr', label: 'Plant Breeder’s Rights', description: 'Manage PBR reviews and protection strategy.', icon: 'ribbon-outline' },
-    { path: '/patents', label: 'Patents', description: 'Track patent reviews, filings and actions.', icon: 'folder-open-outline' },
+    { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', description: 'Review the PBR workflow and available records.', icon: 'ribbon-outline' },
+    { path: '/workflows/patent', label: 'Patents', description: 'Review the patent workflow and available records.', icon: 'folder-open-outline' },
     { path: '/documents', label: 'Documents', description: 'Upload and find supporting documents.', icon: 'documents-outline' },
     { path: '/notifications', label: 'Notifications', description: 'See updates and outstanding actions.', icon: 'notifications-outline' }
   ];
@@ -583,12 +723,85 @@ export class WorkflowPageComponent {
   loading = false;
   loaded = false;
   error = '';
+  patentAssessmentStatus = '';
+  assessmentDisclosureTitle = '';
+  assessmentMechanismName = '';
   payloadText = '{}';
   downloadingId: number | null = null;
 
   constructor() {
     if (this.endpoint && !this.dashboard && !this.canCreate) this.load();
-    if (this.isAssessmentCreation) this.loadProtectionMechanisms();
+    if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
+    if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
+  }
+
+  get assetSubtitle(): string {
+    let name = '';
+    let type = '';
+    if (this.isPatentAssessment || this.isAssessmentSubmit) {
+      name = this.assessmentDisclosureTitle;
+      type = this.assessmentMechanismName;
+    } else if (this.routePath === `assessments/${this.recordId}` || this.isPbrAssessment) {
+      const assessment = this.asRecord(this.rows[0]);
+      name = typeof assessment['disclosureTitle'] === 'string' ? assessment['disclosureTitle'] : '';
+      type = typeof assessment['mechanismName'] === 'string' ? assessment['mechanismName'] : '';
+    } else if (this.routePath === `disclosures/${this.recordId}`) {
+      const disclosure = this.asRecord(this.rows[0]);
+      name = typeof disclosure['title'] === 'string' ? disclosure['title'] : '';
+    } else if (this.routePath === `patents/cases/${this.recordId}`) {
+      const patentCase = this.asRecord(this.asRecord(this.rows[0])['patentCase']);
+      name = typeof patentCase['title'] === 'string' ? patentCase['title'] : '';
+      type = 'Patent';
+    }
+    return [type.trim(), name.trim()].filter(Boolean).join(' · ');
+  }
+
+  get assessmentEditable(): boolean {
+    const status = this.isPatentAssessment ? this.patentAssessmentStatus : this.assessmentStatus;
+    return status === 'IN_PROGRESS' || status === 'SUBMITTED';
+  }
+
+  private loadAssessmentHeading(): void {
+    this.api.get<{ status: string; disclosureTitle: string; mechanismName: string | null }>(`/assessments/${this.recordId}`).subscribe({
+      next: (assessment) => {
+        this.patentAssessmentStatus = assessment.status;
+        this.assessmentDisclosureTitle = typeof assessment.disclosureTitle === 'string' ? assessment.disclosureTitle : '';
+        this.assessmentMechanismName = typeof assessment.mechanismName === 'string' ? assessment.mechanismName : '';
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Could not load assessment details', error);
+        this.error = this.isPatentAssessment
+          ? 'Could not load assessment details. Editing is unavailable; reload the page.'
+          : 'Could not load the disclosure name. Reload the page to try again.';
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  get selectedProtectionType(): string {
+    const mechanism = this.protectionMechanisms.find((item) => item.id === this.selectedProtectionMechanismId);
+    return mechanism?.code === 'PBR' ? 'PBR' : mechanism?.name ?? '';
+  }
+
+  get disclosureFormTitle(): string {
+    return this.selectedProtectionType ? `Create ${this.selectedProtectionType} disclosure form` : 'Create disclosure form';
+  }
+
+  get pageTitle(): string {
+    if (this.isNewDisclosure) return 'IP Disclosure Form';
+    if (this.routePath === `disclosures/${this.recordId}`) {
+      const type = this.requestedType(this.rows[0]);
+      if (type) return `${type} disclosure details`;
+    }
+    return this.title;
+  }
+
+  requestedType(row: unknown): string {
+    const record = this.asRecord(row);
+    if (record['requestedProtectionMechanismCode'] === 'PBR') return 'PBR';
+    const name = record['requestedProtectionMechanismName'];
+    return typeof name === 'string' ? name : '';
   }
 
   get disclosureFormValid(): boolean {
@@ -596,7 +809,9 @@ export class WorkflowPageComponent {
       (sum, inventor) => sum + Number(inventor.contributionPercent),
       0
     );
-    return this.disclosure.projectName.trim().length > 0
+    return Boolean(this.protectionMechanisms.find((item) => item.id === this.selectedProtectionMechanismId
+      && (!this.workflowProtectionCode || item.code === this.workflowProtectionCode)))
+      && this.disclosure.projectName.trim().length > 0
       && this.disclosure.title.trim().length > 0
       && this.disclosure.declarationConfirmed
       && this.disclosure.declarationPlace.trim().length > 0
@@ -638,7 +853,10 @@ export class WorkflowPageComponent {
       const response = await firstValueFrom(this.api.post<{
         id?: number;
         disclosure?: { id: number };
-      }>('/disclosures', this.disclosure));
+      }>('/disclosures', {
+        ...this.disclosure,
+        requestedProtectionMechanismId: this.selectedProtectionMechanismId
+      }));
       const disclosureId = response.disclosure?.id ?? response.id;
       if (!disclosureId) throw new Error('The backend did not return the disclosure identifier.');
 
@@ -674,13 +892,18 @@ export class WorkflowPageComponent {
     };
   }
 
-  get hasRequiredComments(): boolean {
+  get missingCommentLabels(): string[] {
     const required = this.isPbrAssessment
       ? this.pbrWindows
       : this.isPatent
         ? this.patentWindows
         : this.assessmentWindows;
-    return required.every((window) => this.commentedWindowKeys.has(window));
+    return required.filter((window) => !this.commentedWindowKeys.has(window))
+      .map((window) => commentWindowLabels[window] ?? window);
+  }
+
+  get hasRequiredComments(): boolean {
+    return this.missingCommentLabels.length === 0;
   }
 
   get pbrValid(): boolean {
@@ -754,9 +977,55 @@ export class WorkflowPageComponent {
     return typeof status === 'string' ? status : '';
   }
 
+  get assessmentMechanism(): string {
+    const code = this.asRecord(this.rows[0])['mechanismCode'];
+    return typeof code === 'string' ? code : '';
+  }
+
+  get assessmentStatus(): string {
+    const status = this.asRecord(this.rows[0])['status'];
+    return typeof status === 'string' ? status : '';
+  }
+
+  submitDisclosure(): void {
+    if (!this.recordId || this.loading || this.disclosureStatus !== 'DRAFT') return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(`/disclosures/${this.recordId}/submit`, {}).subscribe({
+      next: () => { this.loading = false; this.load(); },
+      error: (error: unknown) => {
+        console.error('Could not submit disclosure', error);
+        this.error = error instanceof HttpErrorResponse && error.status === 403
+          ? 'You do not have permission to submit this disclosure.'
+          : error instanceof HttpErrorResponse && error.status === 409
+            ? 'The disclosure cannot be submitted. Check its status, inventor signatures and contribution totals.'
+            : 'Could not submit the disclosure. Please retry.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  submitAssessment(): void {
+    if (!this.isAssessmentSubmit || this.loading) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(this.apiEndpoint, {}).subscribe({
+      next: () => { this.loading = false; void this.router.navigate(['/assessments', this.recordId]); },
+      error: (error: unknown) => {
+        console.error('Assessment submission failed', error);
+        this.error = error instanceof HttpErrorResponse && error.status === 409
+          ? 'The assessment cannot be submitted in its current state.'
+          : 'Could not submit the assessment. Please retry.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
   recordTitle(row: unknown): string {
-    const record = this.asRecord(row);
-    for (const key of ['title', 'fileName', 'projectName', 'name', 'displayName', 'email', 'caseType', 'status']) {
+    const record = this.displayRecord(row);
+    for (const key of ['title', 'disclosureTitle', 'caseTitle', 'fileName', 'projectName', 'name', 'displayName', 'email', 'caseType', 'status']) {
       const value = record[key];
       if (typeof value === 'string' && value.trim()) return value;
     }
@@ -764,15 +1033,62 @@ export class WorkflowPageComponent {
     return typeof id === 'number' ? `Record #${id}` : 'Record';
   }
 
+  get isRecordTable(): boolean {
+    return ['disclosures', 'assessments', 'patents', 'patents/renewals', 'pbr'].includes(this.routePath);
+  }
+
+  get recordTableColumns(): RecordTableColumn[] {
+    return recordTableColumns[this.routePath] ?? [];
+  }
+
+  get recordTableTitle(): string {
+    if (this.routePath === 'assessments' || this.routePath === 'pbr') return 'Disclosure';
+    if (this.routePath === 'patents/renewals') return 'Patent case';
+    return this.routePath === 'patents' ? 'Patent case' : 'Disclosure';
+  }
+
+  recordFieldValue(row: unknown, column: RecordTableColumn): string {
+    const value = this.asRecord(row)[column.key];
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value !== 'string' && typeof value !== 'number') return '—';
+    if (column.format === 'date' && typeof value === 'string') {
+      const date = new Date(value);
+      if (!Number.isNaN(date.getTime())) return new Intl.DateTimeFormat('en-ZA', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Johannesburg' }).format(date);
+    }
+    if (column.format === 'status' && typeof value === 'string') {
+      const text = value.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+      return text.replace(/^./, (letter) => letter.toUpperCase());
+    }
+    return String(value);
+  }
+
+  recordDetailLink(row: unknown): (string | number)[] | null {
+    const id = this.recordNumber(row);
+    if (!id) return null;
+    switch (this.routePath) {
+      case 'disclosures': return ['/disclosures', id];
+      case 'assessments': return ['/assessments', id];
+      case 'patents': return ['/patents/cases', id];
+      case 'patents/renewals': return ['/patents/renewals', id];
+      case 'pbr': return ['/pbr/applications', id];
+      default: return null;
+    }
+  }
+
   recordFields(row: unknown): Array<{ label: string; value: string }> {
     const hidden = new Set(['id', 'fileData', 'storagePath', 'createdBy', 'updatedAt']);
-    return Object.entries(this.asRecord(row))
-      .filter(([key, value]) => !hidden.has(key) && value !== null && value !== undefined && typeof value !== 'object')
+    return Object.entries(this.displayRecord(row))
+      .filter(([key, value]) => !hidden.has(key) && !key.endsWith('Json') && value !== null && value !== undefined && typeof value !== 'object')
       .slice(0, 5)
       .map(([key, value]) => ({
         label: key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()),
         value: typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)
       }));
+  }
+
+  private displayRecord(row: unknown): Record<string, unknown> {
+    const record = this.asRecord(row);
+    return this.routePath === `patents/cases/${this.recordId}` ? this.asRecord(record['patentCase']) : record;
   }
 
   documentParent(row: unknown): string {
@@ -850,19 +1166,27 @@ export class WorkflowPageComponent {
     });
   }
 
-  private loadProtectionMechanisms(): void {
+  loadProtectionMechanisms(): void {
     this.loading = true;
+    this.error = '';
     this.api.get<ProtectionMechanism[]>('/protection-mechanisms').subscribe({
       next: (mechanisms) => {
         this.protectionMechanisms = mechanisms;
+        if (this.isNewDisclosure && this.workflowProtectionCode) {
+          const mechanism = mechanisms.find((item) => item.code === this.workflowProtectionCode);
+          this.selectedProtectionMechanismId = mechanism?.id ?? null;
+          if (!mechanism) this.error = 'The protection type for this workflow is unavailable. Contact an administrator or retry.';
+        }
         this.loaded = true;
         this.loading = false;
+        this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
         console.error('Protection mechanisms could not be loaded', error);
         this.error = 'Could not load protection mechanisms. Please retry.';
         this.loaded = true;
         this.loading = false;
+        this.changeDetector.markForCheck();
       }
     });
   }
@@ -886,23 +1210,28 @@ export class WorkflowPageComponent {
   }
 
   signOff(): void {
-    if (!this.recordId || !this.decision) return;
+    if (!this.recordId || !this.decision || !this.decisionComments.trim() || !this.hasRequiredComments
+      || this.assessmentStatus !== 'SUBMITTED' || this.loading) return;
     this.loading = true;
     this.assessments.signOff(this.recordId, {
       decision: this.decision,
       comments: this.decisionComments
     }).subscribe({
-      next: () => this.loading = false,
+      next: () => { this.loading = false; this.load(); },
       error: (error: unknown) => {
         console.error('Assessment sign-off failed', error);
-        this.error = 'Could not record this decision.';
+        const detail: unknown = error instanceof HttpErrorResponse ? error.error : null;
+        const message = detail && typeof detail === 'object' && 'error' in detail
+          ? (detail as { error?: { message?: unknown } }).error?.message : null;
+        this.error = typeof message === 'string' && !message.includes('Required comments are missing for:')
+          ? message : 'Could not record the decision. Check that the assessment is submitted and all required comments in every assessment section are complete.';
         this.loading = false;
       }
     });
   }
 
   savePbr(): void {
-    if (!this.recordId) return;
+    if (!this.recordId || !this.assessmentEditable || this.loading) return;
     this.loading = true;
     this.api.put(`/assessments/${this.recordId}/pbr`, this.pbr).subscribe({
       next: () => this.loading = false,

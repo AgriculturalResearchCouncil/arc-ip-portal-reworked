@@ -9,18 +9,48 @@ import { HttpError } from "../errors";
 
 const router = Router();
 
+const eventDetails = `
+  SELECT a.id,a.userId,u.displayName AS userName,u.email,a.action,a.resourceType,a.resourceId,
+    a.detailsJson,a.createdAt,
+    COALESCE(directDisclosure.title,assessmentDisclosure.title,caseRecord.title,renewalCase.title,
+      pbrDisclosure.title,strategyDisclosure.title,documentRecord.fileName,targetUser.displayName,notification.title) AS resourceName
+  FROM audit_page a
+  JOIN dbo.users u ON u.id=a.userId
+  LEFT JOIN dbo.disclosures directDisclosure ON a.resourceType='disclosure' AND directDisclosure.id=a.resourceId
+  LEFT JOIN dbo.assessments assessment ON a.resourceType IN ('assessment','pbr_assessment') AND assessment.id=a.resourceId
+  LEFT JOIN dbo.disclosures assessmentDisclosure ON assessmentDisclosure.id=assessment.disclosureId
+  LEFT JOIN dbo.patent_cases caseRecord ON a.resourceType='patent_case' AND caseRecord.id=a.resourceId
+  LEFT JOIN dbo.patent_renewals renewal ON a.resourceType='patent_renewal' AND renewal.id=a.resourceId
+  LEFT JOIN dbo.patent_cases renewalCase ON renewalCase.id=renewal.patentCaseId
+  LEFT JOIN dbo.patent_strategies patentStrategy ON a.resourceType='patent_strategy' AND patentStrategy.id=a.resourceId
+  LEFT JOIN dbo.assessments strategyAssessment ON strategyAssessment.id=patentStrategy.assessmentId
+  LEFT JOIN dbo.disclosures strategyDisclosure ON strategyDisclosure.id=strategyAssessment.disclosureId
+  LEFT JOIN dbo.pbr_strategies pbrStrategy ON a.resourceType='pbr_strategy' AND pbrStrategy.id=a.resourceId
+  LEFT JOIN dbo.pbr_applications pbrApplication ON a.resourceType='pbr_application' AND pbrApplication.id=a.resourceId
+  LEFT JOIN dbo.pbrs pbr ON pbr.id=CASE WHEN a.resourceType='pbr' THEN a.resourceId
+    ELSE COALESCE(pbrStrategy.pbrId,pbrApplication.pbrId) END
+  LEFT JOIN dbo.disclosures pbrDisclosure ON pbrDisclosure.id=pbr.disclosureId
+  LEFT JOIN dbo.documents documentRecord ON a.resourceType='document' AND documentRecord.id=a.resourceId
+  LEFT JOIN dbo.users targetUser ON a.resourceType='user' AND targetUser.id=a.resourceId
+  LEFT JOIN dbo.notifications notification ON a.resourceType='notification' AND notification.id=a.resourceId`;
+
 router.get("/", requireRoles("ADMIN", "SENIOR_MANAGER"), asyncHandler(async (req, res) => {
   const page = parseBody(z.coerce.number().int().min(1).max(1000).default(1), req.query.page);
   const pageSize = parseBody(z.coerce.number().int().min(1).max(100).default(50), req.query.pageSize);
   const result = await query(
-    "SELECT a.id,a.userId,u.email,a.action,a.resourceType,a.resourceId,a.detailsJson,a.createdAt FROM dbo.audit_events a JOIN dbo.users u ON u.id=a.userId ORDER BY a.createdAt DESC OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY",
-    (request) => request.input("offset", sql.Int, (page - 1) * pageSize).input("pageSize", sql.Int, pageSize));
-  res.json({ events: result.recordset, page, pageSize });
+    `WITH audit_page AS (
+      SELECT * FROM dbo.audit_events ORDER BY createdAt DESC,id DESC
+      OFFSET @offset ROWS FETCH NEXT @fetchSize ROWS ONLY
+    ) ${eventDetails}
+    ORDER BY a.createdAt DESC,a.id DESC`,
+    (request) => request.input("offset", sql.Int, (page - 1) * pageSize).input("fetchSize", sql.Int, pageSize + 1));
+  res.json({ events: result.recordset.slice(0, pageSize), page, pageSize, hasMore: page < 1000 && result.recordset.length > pageSize });
 }));
 
 router.get("/:id", requireRoles("ADMIN", "SENIOR_MANAGER"), asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
-  const result = await query("SELECT a.id,a.userId,u.email,a.action,a.resourceType,a.resourceId,a.detailsJson,a.createdAt FROM dbo.audit_events a JOIN dbo.users u ON u.id=a.userId WHERE a.id=@id",
+  const result = await query(`WITH audit_page AS (SELECT * FROM dbo.audit_events WHERE id=@id)
+    ${eventDetails}`,
     (request) => request.input("id", sql.Int, id));
   if (!result.recordset[0]) throw new HttpError(404, "Audit event not found", "not_found");
   res.json({ event: result.recordset[0] });

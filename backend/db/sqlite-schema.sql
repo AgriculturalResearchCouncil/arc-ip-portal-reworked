@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS disclosures (
   declarationPlace TEXT,
   declarationConfirmed INTEGER NOT NULL DEFAULT 0 CHECK(declarationConfirmed IN (0,1)),
   technicalDetailsJson TEXT CHECK(technicalDetailsJson IS NULL OR json_valid(technicalDetailsJson)),
+  requestedProtectionMechanismId INTEGER REFERENCES ProtectionMechanisms(id),
   status TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','APPROVED','REJECTED','CLOSED')),
   createdBy INTEGER NOT NULL REFERENCES users(id),
   submittedAt TEXT,

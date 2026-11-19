@@ -1,6 +1,24 @@
 import { query } from "./db/query";
 import { sql } from "./db/pool";
 import type { UserRole } from "./types";
+import { config } from "./config";
+
+export async function createNotification(recipientId: number, title: string, message: string, resourceType: string | null, resourceId: number | null): Promise<number> {
+  const result = await query<{ id: number }>(
+    `SET XACT_ABORT ON;
+     BEGIN TRANSACTION;
+     INSERT dbo.notifications(recipientId,title,message,resourceType,resourceId)
+     VALUES(@recipientId,@title,@message,@resourceType,@resourceId);
+     DECLARE @notificationId INT = SCOPE_IDENTITY();
+     IF @sendEmail=1 INSERT dbo.notification_email_outbox(notificationId) VALUES(@notificationId);
+     COMMIT TRANSACTION;
+     SELECT @notificationId AS id;`,
+    (request) => request.input("recipientId", sql.Int, recipientId)
+      .input("title", sql.NVarChar(250), title).input("message", sql.NVarChar(sql.MAX), message)
+      .input("resourceType", sql.NVarChar(50), resourceType).input("resourceId", sql.Int, resourceId)
+      .input("sendEmail", sql.Bit, config.SMTP_ENABLED));
+  return result.recordset[0].id;
+}
 
 export async function notifyUsers(
   userIds: Array<number | null | undefined>,
@@ -11,12 +29,7 @@ export async function notifyUsers(
 ): Promise<void> {
   const recipients = [...new Set(userIds.filter((id): id is number => typeof id === "number" && id > 0))];
   for (const recipientId of recipients) {
-    await query(
-      "INSERT dbo.notifications(recipientId,title,message,resourceType,resourceId) VALUES(@recipientId,@title,@message,@resourceType,@resourceId)",
-      (request) => request.input("recipientId", sql.Int, recipientId)
-        .input("title", sql.NVarChar(250), title).input("message", sql.NVarChar(sql.MAX), message)
-        .input("resourceType", sql.NVarChar(50), resourceType).input("resourceId", sql.Int, resourceId)
-    );
+    await createNotification(recipientId, title, message, resourceType, resourceId);
   }
 }
 

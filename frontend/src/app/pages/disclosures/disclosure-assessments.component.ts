@@ -17,9 +17,9 @@ interface DisclosureAssessment {
   template: `
     <section class="assessment-section">
       <h2>Protection assessments</h2>
-      <p>One disclosure can have separate assessments for multiple protection types.</p>
+      <p>The requested protection type is the creator's indication, not an assessment. One disclosure can have separate assessments for multiple protection types.</p>
       <ion-button *ngIf="canStart" fill="outline" size="small" [routerLink]="['/disclosures', disclosureId, 'assessments', 'new']">
-        Start another assessment
+        Start an assessment
       </ion-button>
       <p *ngIf="disclosureStatus && !canStart">The disclosure must be submitted before starting an assessment.</p>
       <p *ngIf="loading" role="status">Loading assessments...</p>
@@ -27,7 +27,8 @@ interface DisclosureAssessment {
       <p *ngIf="!loading && !error && !assessments.length">No assessments have been started for this disclosure.</p>
       <ul *ngIf="!loading && !error && assessments.length">
         <li *ngFor="let assessment of assessments">
-          <span>{{ assessment.mechanismName || 'Protection type not selected' }} · Assessment #{{ assessment.id }} · {{ assessment.status }}</span>
+          <span>{{ assessment.mechanismName || 'Protection type not selected' }} · Assessment #{{ assessment.id }}</span>
+          <small class="completion-status">{{ assessment.status === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}</small>
           <ion-button fill="clear" size="small" [routerLink]="['/assessments', assessment.id]">Open</ion-button>
         </li>
       </ul>
@@ -39,6 +40,7 @@ interface DisclosureAssessment {
     .assessment-section p, li { color:var(--app-text-secondary); font-size:13px; }
     ul { padding-left:20px; }
     li { margin:8px 0; }
+    .completion-status { display:block; color:var(--app-text-muted); font-size:12px; }
   `]
 })
 export class DisclosureAssessmentsComponent implements OnChanges {

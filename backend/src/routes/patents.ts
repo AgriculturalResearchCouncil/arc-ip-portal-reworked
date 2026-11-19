@@ -113,7 +113,7 @@ router.put("/cases/:id", requireRoles(...attorneys), asyncHandler(async (req, re
     (request) => request.input("id", sql.Int, id).input("title", sql.NVarChar(250), body.title ?? null)
       .input("setNumber", sql.Bit, body.applicationNumber !== undefined).input("number", sql.NVarChar(100), body.applicationNumber ?? null));
   if (!result.recordset[0]) throw new HttpError(404, "Patent case not found or is not editable", "not_found");
-  await auditMutation(req.user!, "patent.case.update", "patent_case", id);
+  await auditMutation(req.user!, "patent.case.update", "patent_case", id, { fieldsSubmitted: Object.keys(body) });
   await notifyPatentCase(id, "Patent case updated", `Patent case ${id} was updated.`);
   res.json({ patentCase: result.recordset[0] });
 }));
@@ -165,6 +165,18 @@ router.get("/renewals", requireRoles(...caseReaders), asyncHandler(async (_req, 
      JOIN dbo.patent_grants g ON g.patentCaseId=c.id JOIN dbo.disclosures d ON d.id=c.disclosureId
      ORDER BY r.renewalYear,c.id`);
   res.json(result.recordset);
+}));
+
+router.get("/renewals/:id", requireRoles(...caseReaders), asyncHandler(async (req, res) => {
+  const id = parseBody(idSchema, req.params.id);
+  const result = await query(
+    `SELECT r.*,c.title AS caseTitle,c.applicationNumber,g.grantNumber,g.grantedAt,d.title AS disclosureTitle
+     FROM dbo.patent_renewals r JOIN dbo.patent_cases c ON c.id=r.patentCaseId
+     JOIN dbo.patent_grants g ON g.patentCaseId=c.id JOIN dbo.disclosures d ON d.id=c.disclosureId
+     WHERE r.id=@id`,
+    (request) => request.input("id", sql.Int, id));
+  if (!result.recordset[0]) throw new HttpError(404, "Renewal not found", "not_found");
+  res.json({ renewal: result.recordset[0] });
 }));
 
 router.get("/renewals/:id/instruct-attorney", requireRoles(...caseReaders), asyncHandler(async (req, res) => {

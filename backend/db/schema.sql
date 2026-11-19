@@ -117,6 +117,7 @@ CREATE TABLE dbo.disclosures (
   declarationPlace NVARCHAR(250) NULL,
   declarationConfirmed BIT NOT NULL CONSTRAINT DF_disclosures_declaration_confirmed DEFAULT 0,
   technicalDetailsJson NVARCHAR(MAX) NULL,
+  requestedProtectionMechanismId INT NULL,
   status NVARCHAR(30) NOT NULL CONSTRAINT DF_disclosures_status DEFAULT 'DRAFT',
   createdBy INT NOT NULL,
   submittedAt DATETIME2(3) NULL,
@@ -125,6 +126,7 @@ CREATE TABLE dbo.disclosures (
   CONSTRAINT FK_disclosures_user FOREIGN KEY(createdBy) REFERENCES dbo.users(id),
   CONSTRAINT FK_disclosures_senior_manager FOREIGN KEY(seniorResearchManagerId) REFERENCES dbo.users(id),
   CONSTRAINT FK_disclosures_campus FOREIGN KEY(campusId) REFERENCES dbo.Campuses(id),
+  CONSTRAINT FK_disclosures_requested_mechanism FOREIGN KEY(requestedProtectionMechanismId) REFERENCES dbo.ProtectionMechanisms(id),
   CONSTRAINT CK_disclosures_status CHECK(status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','APPROVED','REJECTED','CLOSED'))
 );
 GO
@@ -146,6 +148,12 @@ IF COL_LENGTH('dbo.disclosures','declarationConfirmed') IS NULL
 GO
 IF COL_LENGTH('dbo.disclosures','technicalDetailsJson') IS NULL
   ALTER TABLE dbo.disclosures ADD technicalDetailsJson NVARCHAR(MAX) NULL;
+GO
+IF COL_LENGTH('dbo.disclosures','requestedProtectionMechanismId') IS NULL
+  ALTER TABLE dbo.disclosures ADD requestedProtectionMechanismId INT NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.disclosures') AND name='FK_disclosures_requested_mechanism')
+  ALTER TABLE dbo.disclosures ADD CONSTRAINT FK_disclosures_requested_mechanism FOREIGN KEY(requestedProtectionMechanismId) REFERENCES dbo.ProtectionMechanisms(id);
 GO
 
 IF OBJECT_ID('dbo.disclosure_inventors','U') IS NULL
@@ -205,6 +213,44 @@ GO
 IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.assessments') AND name='FK_assessments_protection_mechanism')
   ALTER TABLE dbo.assessments ADD CONSTRAINT FK_assessments_protection_mechanism
     FOREIGN KEY(protectionMechanismId) REFERENCES dbo.ProtectionMechanisms(id);
+GO
+
+IF OBJECT_ID('dbo.disclosure_section_reviews','U') IS NULL
+CREATE TABLE dbo.disclosure_section_reviews (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_disclosure_section_reviews PRIMARY KEY,
+  assessmentId INT NOT NULL,
+  sectionKey NVARCHAR(40) NOT NULL,
+  status NVARCHAR(30) NOT NULL CONSTRAINT DF_disclosure_section_review_status DEFAULT 'PENDING',
+  comments NVARCHAR(4000) NULL,
+  reviewedBy INT NULL,
+  updatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_disclosure_section_review_updated DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_disclosure_section_review_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id),
+  CONSTRAINT FK_disclosure_section_review_user FOREIGN KEY(reviewedBy) REFERENCES dbo.users(id),
+  CONSTRAINT UQ_disclosure_section_review UNIQUE(assessmentId,sectionKey),
+  CONSTRAINT CK_disclosure_section_review_key CHECK(sectionKey IN
+    ('PROJECT','INVENTORS','EXTERNAL_PARTIES','TECHNICAL','DISCLOSURE_USE','DECLARATION')),
+  CONSTRAINT CK_disclosure_section_review_status CHECK(status IN
+    ('PENDING','APPROVED','CORRECTION_REQUESTED','CORRECTED')),
+  CONSTRAINT CK_disclosure_section_review_comments CHECK(status<>'CORRECTION_REQUESTED' OR
+    (comments IS NOT NULL AND LEN(LTRIM(RTRIM(comments)))>0))
+);
+GO
+
+IF OBJECT_ID('dbo.disclosure_section_review_events','U') IS NULL
+CREATE TABLE dbo.disclosure_section_review_events (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_disclosure_section_review_events PRIMARY KEY,
+  reviewId INT NOT NULL,
+  status NVARCHAR(30) NOT NULL,
+  comments NVARCHAR(4000) NULL,
+  actorId INT NOT NULL,
+  createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_disclosure_section_review_event_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_disclosure_section_review_event_review FOREIGN KEY(reviewId) REFERENCES dbo.disclosure_section_reviews(id),
+  CONSTRAINT FK_disclosure_section_review_event_user FOREIGN KEY(actorId) REFERENCES dbo.users(id),
+  CONSTRAINT CK_disclosure_section_review_event_status CHECK(status IN
+    ('PENDING','APPROVED','CORRECTION_REQUESTED','CORRECTED')),
+  CONSTRAINT CK_disclosure_section_review_event_comments CHECK(status<>'CORRECTION_REQUESTED' OR
+    (comments IS NOT NULL AND LEN(LTRIM(RTRIM(comments)))>0))
+);
 GO
 
 IF OBJECT_ID('dbo.assessment_comments','U') IS NULL

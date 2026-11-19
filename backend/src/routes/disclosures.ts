@@ -35,7 +35,9 @@ const technicalDetailsSchema = z.object({
 router.get("/", asyncHandler(async (req, res) => {
   const canReadAll = !hasRole(req.user!, "USER") || req.user!.roles.length > 1;
   const result = await query(
-    `SELECT d.*,u.displayName AS createdByName FROM dbo.disclosures d JOIN dbo.users u ON u.id=d.createdBy
+    `SELECT d.*,u.displayName AS createdByName,pm.name AS requestedProtectionMechanismName,pm.code AS requestedProtectionMechanismCode
+     FROM dbo.disclosures d JOIN dbo.users u ON u.id=d.createdBy
+     LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=d.requestedProtectionMechanismId
      WHERE @canReadAll=1 OR d.createdBy=@userId OR EXISTS(
        SELECT 1 FROM dbo.disclosure_inventors i WHERE i.disclosureId=d.id AND i.userId=@userId
      ) ORDER BY d.createdAt DESC`,
@@ -60,13 +62,19 @@ router.post("/", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_AT
     projectCode: z.string().max(100).optional(),
     broadDescription: z.string().max(10000).optional(),
     summaryNewIP: z.string().max(4000).optional(),
+    requestedProtectionMechanismId: idSchema.optional(),
     technicalDetails: technicalDetailsSchema.optional()
   }).refine((value) => Boolean(value.title || value.projectName), "Project name is required"), req.body);
   const title = body.title ?? body.projectName!;
   const abstract = body.summaryNewIP ?? body.abstract ?? "";
   const description = body.broadDescription ?? body.description ?? null;
+  if (body.requestedProtectionMechanismId !== undefined) {
+    const mechanism = await query("SELECT id FROM dbo.ProtectionMechanisms WHERE id=@id AND isActive=1",
+      (request) => request.input("id", sql.Int, body.requestedProtectionMechanismId));
+    if (!mechanism.recordset[0]) throw new HttpError(422, "Select an active protection type", "invalid_protection_mechanism");
+  }
   const result = await query(
-    "INSERT dbo.disclosures(title,abstract,description,disclosureDate,campusId,seniorResearchManagerId,projectName,projectCode,broadDescription,summaryNewIP,campusName,seniorResearchManagerName,declarationDate,declarationPlace,declarationConfirmed,technicalDetailsJson,createdBy,status) OUTPUT inserted.* VALUES(@title,@abstract,@description,@date,@campusId,@managerId,@projectName,@projectCode,@broadDescription,@summaryNewIP,@campusName,@managerName,@declarationDate,@declarationPlace,@declarationConfirmed,@technicalDetailsJson,@userId,'DRAFT')",
+    "INSERT dbo.disclosures(title,abstract,description,disclosureDate,campusId,seniorResearchManagerId,projectName,projectCode,broadDescription,summaryNewIP,campusName,seniorResearchManagerName,declarationDate,declarationPlace,declarationConfirmed,technicalDetailsJson,requestedProtectionMechanismId,createdBy,status) OUTPUT inserted.* VALUES(@title,@abstract,@description,@date,@campusId,@managerId,@projectName,@projectCode,@broadDescription,@summaryNewIP,@campusName,@managerName,@declarationDate,@declarationPlace,@declarationConfirmed,@technicalDetailsJson,@requestedProtectionMechanismId,@userId,'DRAFT')",
     (request) => request.input("title", sql.NVarChar(250), title).input("abstract", sql.NVarChar(sql.MAX), abstract)
       .input("description", sql.NVarChar(sql.MAX), description).input("date", sql.Date, body.date ?? null)
       .input("campusId", sql.Int, body.campusId ?? null).input("managerId", sql.Int, body.seniorResearchManagerId ?? null)
@@ -79,6 +87,7 @@ router.post("/", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_AT
       .input("declarationPlace", sql.NVarChar(250), body.declarationPlace ?? null)
       .input("declarationConfirmed", sql.Bit, body.declarationConfirmed ?? false)
       .input("technicalDetailsJson", sql.NVarChar(sql.MAX), JSON.stringify(body.technicalDetails ?? {}))
+      .input("requestedProtectionMechanismId", sql.Int, body.requestedProtectionMechanismId ?? null)
       .input("userId", sql.Int, req.user!.id)
   );
   const disclosure = result.recordset[0] as { id: number };
@@ -88,7 +97,9 @@ router.post("/", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_AT
 
 router.get("/:id", asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
-  const result = await query<{ createdBy: number }>("SELECT * FROM dbo.disclosures WHERE id=@id", (request) => request.input("id", sql.Int, id));
+  const result = await query<{ createdBy: number }>(`SELECT d.*,pm.name AS requestedProtectionMechanismName,pm.code AS requestedProtectionMechanismCode
+    FROM dbo.disclosures d LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=d.requestedProtectionMechanismId WHERE d.id=@id`,
+    (request) => request.input("id", sql.Int, id));
   if (!result.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
   if (hasRole(req.user!, "USER") && req.user!.roles.length === 1 && result.recordset[0].createdBy !== req.user!.id) {
     const inventor = await query("SELECT 1 FROM dbo.disclosure_inventors WHERE disclosureId=@id AND userId=@userId",
@@ -251,7 +262,7 @@ router.put("/:id", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_
       .input("abstract", sql.NVarChar(sql.MAX), body.abstract ?? null).input("descriptionSet", sql.Bit, body.description !== undefined)
       .input("description", sql.NVarChar(sql.MAX), body.description ?? null)
   );
-  await auditMutation(req.user!, "disclosure.update", "disclosure", id);
+  await auditMutation(req.user!, "disclosure.update", "disclosure", id, { fieldsSubmitted: Object.keys(body) });
   res.json({ disclosure: result.recordset[0] });
 }));
 

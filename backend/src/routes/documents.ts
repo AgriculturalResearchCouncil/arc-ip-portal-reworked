@@ -72,8 +72,8 @@ router.get("/parents", requireRoles(...uploaderRoles), asyncHandler(async (req, 
 
 router.get("/", asyncHandler(async (req, res) => {
   const { scope } = parseBody(z.object({ scope: z.enum(["mine"]).optional() }), req.query);
-  const result = await query(`SELECT d.id,d.disclosureId,d.assessmentId,d.patentCaseId,d.uploadedBy,d.fileName,d.description,d.mimeType,d.fileSize,d.createdAt
-    FROM dbo.documents d WHERE ${documentAccessPredicate}
+  const result = await query(`SELECT d.id,d.disclosureId,d.assessmentId,d.patentCaseId,d.uploadedBy,u.displayName AS uploadedByName,d.fileName,d.description,d.mimeType,d.fileSize,d.createdAt
+    FROM dbo.documents d JOIN dbo.users u ON u.id=d.uploadedBy WHERE ${documentAccessPredicate}
     AND (@mine=0 OR ${documentOwnRecordPredicate}) ORDER BY d.createdAt DESC`,
   (request) => bindDocumentAccess(request, req.user!).input("mine", sql.Bit, scope === "mine"));
   res.json(result.recordset);
@@ -82,9 +82,9 @@ router.get("/", asyncHandler(async (req, res) => {
 router.get("/:id", asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
   const result = await query(
-    `SELECT d.id,d.disclosureId,d.assessmentId,d.patentCaseId,d.uploadedBy,d.fileName,d.description,d.mimeType,d.fileSize,d.createdAt,
+    `SELECT d.id,d.disclosureId,d.assessmentId,d.patentCaseId,d.uploadedBy,u.displayName AS uploadedByName,d.fileName,d.description,d.mimeType,d.fileSize,d.createdAt,
       CASE WHEN ${documentAccessPredicate} THEN 1 ELSE 0 END AS canRead
-     FROM dbo.documents d WHERE d.id=@id`,
+     FROM dbo.documents d JOIN dbo.users u ON u.id=d.uploadedBy WHERE d.id=@id`,
     (request) => bindDocumentAccess(request.input("id", sql.Int, id), req.user!));
   if (!result.recordset[0]) throw new HttpError(404, "Document not found", "not_found");
   if (!(result.recordset[0] as { canRead: boolean }).canRead) throw new HttpError(403, "You do not have access to this document", "forbidden");

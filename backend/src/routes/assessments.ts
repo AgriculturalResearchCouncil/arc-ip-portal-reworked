@@ -18,13 +18,22 @@ const commentWindows = {
 };
 
 router.get("/", requireRoles(...managerRoles), asyncHandler(async (_req, res) => {
-  const assessments = await query("SELECT a.*,u.displayName AS assessorName FROM dbo.assessments a JOIN dbo.users u ON u.id=a.assessorId ORDER BY a.createdAt DESC");
+  const assessments = await query(`SELECT a.*,u.displayName AS assessorName,d.title AS disclosureTitle,
+    mechanism.code AS mechanismCode,mechanism.name AS mechanismName
+    FROM dbo.assessments a JOIN dbo.users u ON u.id=a.assessorId
+    JOIN dbo.disclosures d ON d.id=a.disclosureId
+    LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+    ORDER BY a.createdAt DESC`);
   res.json(assessments.recordset);
 }));
 
 router.get("/:id", requireRoles(...managerRoles), asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
-  const result = await query("SELECT * FROM dbo.assessments WHERE id=@id", (request) => request.input("id", sql.Int, id));
+  const result = await query(`SELECT a.*,d.title AS disclosureTitle,
+    mechanism.code AS mechanismCode,mechanism.name AS mechanismName
+    FROM dbo.assessments a JOIN dbo.disclosures d ON d.id=a.disclosureId
+    LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId WHERE a.id=@id`,
+    (request) => request.input("id", sql.Int, id));
   if (!result.recordset[0]) throw new HttpError(404, "Assessment not found", "not_found");
   res.json(result.recordset[0]);
 }));

@@ -18,13 +18,21 @@ interface NotificationItem {
     <ion-content>
       <main class="page-content">
         <ion-card>
-          <ion-card-header>
-            <ion-card-title>Notifications</ion-card-title>
-            <ion-card-subtitle>Updates and actions related to your IP records</ion-card-subtitle>
+          <ion-card-header class="page-card-header">
+            <div class="page-card-heading resource-heading">
+              <span class="resource-eyebrow">Resources</span>
+              <ion-card-title>Notifications</ion-card-title>
+              <ion-card-subtitle>Updates and actions related to your IP records</ion-card-subtitle>
+            </div>
           </ion-card-header>
           <ion-card-content>
             <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-            <section class="notification-list" *ngIf="notifications.length; else emptyNotifications">
+            <section class="notification-section" *ngIf="notifications.length; else emptyNotifications" aria-labelledby="notification-heading">
+              <div class="section-heading">
+                <h2 id="notification-heading">Your updates</h2>
+                <p>Review notifications and mark them as read.</p>
+              </div>
+              <div class="notification-list">
               <article class="notification-card" *ngFor="let notification of notifications"
                 [class.unread]="!notification.isRead">
                 <span class="notification-indicator" aria-hidden="true"></span>
@@ -37,6 +45,7 @@ interface NotificationItem {
                   (click)="markRead(notification)">Mark read</ion-button>
                 <ion-badge *ngIf="notification.isRead" color="light">Read</ion-badge>
               </article>
+              </div>
             </section>
             <ng-template #emptyNotifications>
               <div class="empty-state" *ngIf="loaded && !error">
@@ -51,10 +60,12 @@ interface NotificationItem {
     </ion-content>
   `,
   styles: [`
-    .notification-list { display:grid; gap:12px; }
-    .notification-card { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--app-border-light); background:var(--app-surface); box-shadow:var(--app-shadow-sm); }
-    .notification-card.unread { border-left:3px solid var(--ion-color-primary); background:#fbfdfb; }
-    .notification-indicator { width:8px; height:8px; flex:none; background:var(--ion-color-primary); }
+    .section-heading h2 { margin:0; color:var(--app-text); font-size:15px; font-weight:650; }
+    .section-heading p { margin:5px 0 0; color:var(--app-text-muted); font-size:12px; }
+    .notification-list { display:grid; gap:10px; margin-top:16px; }
+    .notification-card { display:flex; align-items:center; gap:14px; padding:16px; border:1px solid var(--app-border-light); border-radius:8px; background:var(--app-background-secondary); }
+    .notification-card.unread { background:#fbfdfb; }
+    .notification-indicator { width:8px; height:8px; flex:none; border-radius:50%; background:var(--ion-color-primary); }
     .notification-card:not(.unread) .notification-indicator { background:#c5cec7; }
     .notification-copy { flex:1; min-width:0; }
     .notification-copy h2 { margin:0; color:var(--app-text); font-size:14px; font-weight:650; }

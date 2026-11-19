@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { IonicModule } from '@ionic/angular';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
@@ -64,6 +64,7 @@ export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
     password: ['', Validators.required]
@@ -77,7 +78,11 @@ export class LoginComponent {
     this.message = '';
     const { username, password } = this.form.getRawValue();
     this.auth.login(username, password).pipe(finalize(() => this.loading = false)).subscribe({
-      next: () => void this.router.navigate(['/']),
+      next: () => {
+        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+        const destination = returnUrl && /^\/(?![\/\\])/.test(returnUrl) ? returnUrl : '/';
+        void this.router.navigateByUrl(destination);
+      },
       error: (error: unknown) => this.message = this.loginError(error)
     });
   }

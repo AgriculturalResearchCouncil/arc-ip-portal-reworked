@@ -145,3 +145,21 @@ test("one disclosure can have assessments for different protection types", () =>
     db.close();
   }
 });
+
+test("requested protection type is stored independently of assessments", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(demoSchema);
+    db.exec(demoSeed);
+    const patent = db.prepare("SELECT id FROM ProtectionMechanisms WHERE code='PATENT'").get();
+    db.prepare("UPDATE disclosures SET requestedProtectionMechanismId=? WHERE id=9001").run(patent.id);
+    assert.equal(db.prepare(`SELECT pm.code FROM disclosures d JOIN ProtectionMechanisms pm
+      ON pm.id=d.requestedProtectionMechanismId WHERE d.id=9001`).get().code, "PATENT");
+    const assessmentCount = db.prepare("SELECT COUNT(*) AS count FROM assessments WHERE disclosureId=9001").get().count;
+    assert.equal(assessmentCount, 1);
+    assert.throws(() => db.prepare("UPDATE disclosures SET requestedProtectionMechanismId=99999 WHERE id=9001").run(), /FOREIGN KEY constraint failed/);
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
+  } finally {
+    db.close();
+  }
+});

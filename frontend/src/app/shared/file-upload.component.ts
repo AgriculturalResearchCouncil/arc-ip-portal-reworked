@@ -20,9 +20,11 @@ import { DocumentService } from '../core/services/document.service';
     <ion-textarea label="Document description (optional)" labelPlacement="stacked"
       [(ngModel)]="description" [maxlength]="2000" [disabled]="uploading" [autoGrow]="true"
       placeholder="Describe this document and its purpose"></ion-textarea>
-    <ion-textarea *ngIf="showAdditionalFields" label="Additional fields (JSON)" labelPlacement="stacked"
-      [(ngModel)]="additionalFieldsText" placeholder='{"summary":"...","responseDueAt":"YYYY-MM-DD"}'>
-    </ion-textarea>
+    <ng-container *ngIf="isOfficeAction">
+      <ion-input type="date" label="Response due date" labelPlacement="stacked" [(ngModel)]="dueDate"></ion-input>
+      <ion-textarea label="Office action description" labelPlacement="stacked"
+        [(ngModel)]="officeActionDescription" [autoGrow]="true"></ion-textarea>
+    </ng-container>
     <div class="upload-footer">
       <span *ngIf="file" class="selected-file">{{ file.name }} · {{ formatFileSize(file.size) }}</span>
       <ion-button *ngIf="file" (click)="upload()" [disabled]="uploading">
@@ -48,7 +50,6 @@ export class FileUploadComponent {
   @ViewChild('fileInput') private fileInput?: ElementRef<HTMLInputElement>;
   @Input() endpointMetadata: Record<string, string | number> = {};
   @Input() uploadPath = '/documents';
-  @Input() showAdditionalFields = false;
   @Input() allowedMimeTypes: string[] = [
     'application/pdf',
     'application/msword',
@@ -61,8 +62,13 @@ export class FileUploadComponent {
   file: File | null = null;
   error = '';
   uploading = false;
-  additionalFieldsText = '{}';
+  dueDate = '';
+  officeActionDescription = '';
   description = '';
+
+  get isOfficeAction(): boolean {
+    return /\/cases\/\d+\/office-actions$/.test(this.uploadPath);
+  }
 
   select(event: Event): void {
     this.error = '';
@@ -86,27 +92,15 @@ export class FileUploadComponent {
   upload(): void {
     if (!this.file || this.uploading) return;
     this.error = '';
-    let metadata = this.endpointMetadata;
-    try {
-      const additional = JSON.parse(this.additionalFieldsText) as unknown;
-      if (!additional || typeof additional !== 'object' || Array.isArray(additional)) {
-        this.error = 'Additional fields must be a JSON object.';
-        return;
-      }
-      const values = Object.entries(additional);
-      if (values.some(([, value]) => !['string', 'number', 'boolean'].includes(typeof value))) {
-        this.error = 'Additional field values must be strings, numbers, or booleans.';
-        return;
-      }
-      metadata = {
-        ...metadata,
-        ...Object.fromEntries(values.map(([key, value]) => [key, String(value)])),
-        documentDescription: this.description.trim()
-      };
-    } catch {
-      this.error = 'Additional fields must be valid JSON.';
+    if (this.isOfficeAction && (!this.dueDate || !this.officeActionDescription.trim())) {
+      this.error = 'Enter the response due date and office action description.';
       return;
     }
+    const metadata = {
+      ...this.endpointMetadata,
+      documentDescription: this.description.trim(),
+      ...(this.isOfficeAction ? { dueDate: this.dueDate, description: this.officeActionDescription.trim() } : {})
+    };
 
     this.uploading = true;
     this.uploadingChange.emit(true);
@@ -116,6 +110,8 @@ export class FileUploadComponent {
         this.uploadingChange.emit(false);
         this.file = null;
         this.description = '';
+        this.dueDate = '';
+        this.officeActionDescription = '';
         if (this.fileInput) this.fileInput.nativeElement.value = '';
         this.uploaded.emit(result);
         this.changeDetector.markForCheck();

@@ -221,7 +221,7 @@ router.patch("/:id", requireAdmin, asyncHandler(async (req, res) => {
       throw error;
     }
   }
-  await auditMutation(req.user!, "user.admin.update", "user", id, body);
+  await auditMutation(req.user!, "user.admin.update", "user", id, { ...body, fieldsSubmitted: Object.keys(body) });
   const updated = await query(`SELECT ${userProjection} ${userJoins} WHERE u.id=@id`,
     (request) => request.input("id", sql.Int, id));
   res.json({ user: normalizeUser(updated.recordset[0] as Record<string, unknown>) });
