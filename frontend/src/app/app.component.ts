@@ -8,11 +8,13 @@ import {
   notificationsOutline, personCircleOutline, logOutOutline,
   chevronForward, shieldCheckmarkOutline, documentsOutline,
   searchOutline, settingsOutline, menuOutline, createOutline,
+  arrowForwardOutline, documentOutline, leafOutline,
   refreshOutline, eyeOutline, downloadOutline, timeOutline
 } from 'ionicons/icons';
 import { AuthService } from './core/auth/auth.service';
 import { AppRole } from './core/auth/auth.models';
 import { NotificationBellComponent } from './shared/notification-bell.component';
+import { GlobalSearchComponent } from './shared/global-search.component';
 
 interface MenuItem {
   path: string;
@@ -24,7 +26,7 @@ interface MenuItem {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, IonicModule, NotificationBellComponent],
+  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, IonicModule, NotificationBellComponent, GlobalSearchComponent],
   template: `
     <ion-app>
       <ng-container *ngIf="auth.token; else publicContent">
@@ -65,10 +67,7 @@ interface MenuItem {
                   <span>Intellectual Property Management</span>
                 </div>
                 <ion-buttons slot="end">
-                  <div class="header-search">
-                    <ion-icon name="search-outline"></ion-icon>
-                    <span>Search IP portal</span>
-                  </div>
+                  <app-global-search></app-global-search>
                   <app-notification-bell></app-notification-bell>
                   <ion-button fill="clear" class="profile-button" (click)="logout()"
                     aria-label="Sign out">
@@ -116,14 +115,12 @@ interface MenuItem {
     .header-brand { display:flex; flex-direction:column; justify-content:center; min-width:190px; margin:0 20px 0 8px; color:#fff; line-height:1.25; }
     .header-brand strong { font-size:16px; font-weight:650; letter-spacing:.2px; }
     .header-brand span { margin-top:3px; color:rgba(255,255,255,.82); font-size:11px; }
-    .header-search { display:flex; align-items:center; gap:8px; width:min(300px,24vw); min-width:150px; margin-right:8px; padding:8px 14px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.1); color:rgba(255,255,255,.85); font-size:13px; }
-    .header-search ion-icon { font-size:18px; }
     .profile-button { --padding-start:8px; --padding-end:8px; --color:#ffffff; --color-hover:rgba(255,255,255,.9); --background-hover:rgba(255,255,255,.12); }
     .sign-out-label { margin-left:8px; color:rgba(255,255,255,.95); font-size:13px; }
     .header-avatar { display:flex; align-items:center; justify-content:center; width:38px; height:38px; background:#fff; color:var(--ion-color-primary); font-size:12px; font-weight:700; }
     .main-content-wrapper { flex:1; min-width:0; min-height:0; padding:24px; overflow-y:auto; background:var(--app-background); }
     .app-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:48px; padding:8px 24px; background:#26352b; color:#c0c9c2; font-size:12px; }
-    @media (max-width:768px) { ion-split-pane.sidebar-collapsed { --side-width:270px; --side-min-width:270px; --side-max-width:320px; } ion-menu.sidebar-collapsed { display:block; } .app-header ion-toolbar { --padding-start:12px; --padding-end:12px; } .header-brand { min-width:0; margin:0 8px; } .header-brand strong { font-size:14px; } .header-brand span { display:none; } .header-search { display:none; } .main-content-wrapper { padding:16px; } .sign-out-label { display:none; } .app-footer { justify-content:center; text-align:center; flex-wrap:wrap; gap:4px 12px; padding:10px 16px; } }
+    @media (max-width:768px) { ion-split-pane.sidebar-collapsed { --side-width:270px; --side-min-width:270px; --side-max-width:320px; } ion-menu.sidebar-collapsed { display:block; } .app-header ion-toolbar { --padding-start:12px; --padding-end:12px; } .header-brand { min-width:0; margin:0 8px; } .header-brand strong { font-size:14px; } .header-brand span { display:none; } .main-content-wrapper { padding:16px; } .sign-out-label { display:none; } .app-footer { justify-content:center; text-align:center; flex-wrap:wrap; gap:4px 12px; padding:10px 16px; } }
   `]
 })
 export class AppComponent {
@@ -150,6 +147,7 @@ export class AppComponent {
       gridOutline, documentTextOutline, folderOpenOutline, ribbonOutline,
       notificationsOutline, personCircleOutline, logOutOutline,
       chevronForward, shieldCheckmarkOutline, documentsOutline, searchOutline, settingsOutline, menuOutline,
+      arrowForwardOutline, documentOutline, leafOutline,
       createOutline, refreshOutline, eyeOutline, downloadOutline, timeOutline
     });
   }

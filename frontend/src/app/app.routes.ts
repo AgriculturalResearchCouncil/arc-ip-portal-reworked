@@ -6,6 +6,7 @@ import { SessionExpiredComponent } from './pages/auth/session-expired.component'
 import { WorkflowPageComponent } from './pages/workflow-page.component';
 import { DocumentViewerComponent } from './pages/documents/document-viewer.component';
 import { NotificationListComponent } from './pages/notifications/notification-list.component';
+import { SearchResultsComponent } from './pages/search/search-results.component';
 
 const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER'];
 const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER'];
@@ -19,6 +20,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       { path: '', component: WorkflowPageComponent, data: { title: 'Dashboard', endpoint: '/dashboard', dashboard: true } },
+      { path: 'search', component: SearchResultsComponent },
       { path: 'disclosures', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosures', endpoint: '/disclosures', roles: userRoles } },
       { path: 'disclosures/new', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create disclosure', endpoint: '/disclosures', method: 'POST', roles: userRoles } },
       { path: 'disclosures/:id/edit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Edit disclosure', endpoint: '/disclosures/:id', appendId: false, method: 'PUT', roles: userRoles } },
