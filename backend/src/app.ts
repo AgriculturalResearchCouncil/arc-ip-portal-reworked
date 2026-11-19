@@ -19,6 +19,7 @@ import auditRouter from "./routes/audit";
 import countriesRouter from "./routes/countries";
 import protectionMechanismsRouter from "./routes/protectionMechanisms";
 import dashboardRouter from "./routes/dashboard";
+import searchRouter from "./routes/search";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -36,6 +37,7 @@ const api = express.Router();
 api.use("/auth", rateLimit({ windowMs: 15 * 60_000, limit: 100, standardHeaders: true, legacyHeaders: false }), authRouter);
 api.use(authenticate);
 api.use("/dashboard", dashboardRouter);
+api.use("/search", searchRouter);
 api.use("/countries", countriesRouter);
 api.use("/protection-mechanisms", protectionMechanismsRouter);
 api.use("/users", usersRouter);
