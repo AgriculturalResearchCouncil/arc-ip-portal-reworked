@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { SearchResponse } from './search.models';
 
@@ -8,6 +8,6 @@ export class SearchService {
   private readonly api = inject(ApiService);
 
   search(query: string, limit = 10): Observable<SearchResponse> {
-    return this.api.get<SearchResponse>('/search', { q: query, limit });
+    return this.api.get<SearchResponse>('/search', { q: query, limit }).pipe(timeout(15000));
   }
 }
