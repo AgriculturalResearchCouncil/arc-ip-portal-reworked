@@ -40,6 +40,8 @@ const actionLabels: Record<string, string> = {
   'disclosure.sign': 'Signed disclosure',
   'disclosure.submit': 'Submitted disclosure',
   'disclosure.status.update': 'Updated disclosure status',
+  'disclosure.assignment.update': 'Assigned disclosure manager',
+  'disclosure.assignment.accept': 'Accepted disclosure assignment',
   'document.upload': 'Uploaded document',
   'document.delete': 'Deleted document',
   'notification.create': 'Created notification',
@@ -92,7 +94,7 @@ const numericDetails: Record<string, string> = {
   inventorId: 'Inventor ID', partyId: 'External party ID', documentId: 'Document ID',
   disclosureId: 'Disclosure ID', assessmentId: 'Assessment ID', strategyId: 'Strategy ID',
   patentCaseId: 'Patent case ID', attorneyUserId: 'Attorney user ID', parentId: 'Parent case ID',
-  actionId: 'Office action ID', pbrId: 'PBR ID', applicationId: 'Application ID',
+  actionId: 'Office action ID', pbrId: 'PBR ID', applicationId: 'Application ID', managerId: 'Manager user ID',
   inventorCount: 'Inventor count', count: 'Strategy count', year: 'Year',
   selectionMask: 'Selection mask', fileSize: 'File size (bytes)'
 };
