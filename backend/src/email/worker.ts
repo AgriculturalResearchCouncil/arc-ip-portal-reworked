@@ -53,7 +53,8 @@ export function startEmailWorker(): () => Promise<void> {
     if (!job) return;
     try {
       let creator: DisclosureCreatorContact | undefined;
-      if (job.title === "Disclosure submitted" && job.resourceType === "disclosure" && job.resourceId !== null) {
+      let assignmentMessage: string | undefined;
+      if ((job.title === "Disclosure submitted" || job.title === "Disclosure assigned") && job.resourceType === "disclosure" && job.resourceId !== null) {
         const contact = await query<DisclosureCreatorContact>(
           `SELECT creator.displayName,creator.email
            FROM dbo.notification_email_outbox o
@@ -61,13 +62,22 @@ export function startEmailWorker(): () => Promise<void> {
            JOIN dbo.disclosures d ON d.id=n.resourceId
            JOIN dbo.users creator ON creator.id=d.createdBy
            JOIN dbo.users recipient ON recipient.id=n.recipientId AND recipient.isActive=1
-           WHERE o.id=@id AND n.title='Disclosure submitted' AND n.resourceType='disclosure'
+           WHERE o.id=@id AND n.title IN ('Disclosure submitted','Disclosure assigned') AND n.resourceType='disclosure'
              AND EXISTS (SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
                WHERE ur.userId=recipient.id AND r.name='MANAGER_IP')`,
           (request) => request.input("id", sql.Int, job.id));
         creator = contact.recordset[0];
       }
-      const content = notificationEmail(job, config.PORTAL_BASE_URL, creator);
+      if (job.title === "Disclosure assignment accepted" && job.resourceType === "disclosure") {
+        const contact = await query<{ message: string }>(`
+          SELECT n.message FROM dbo.notification_email_outbox o JOIN dbo.notifications n ON n.id=o.notificationId
+          JOIN dbo.disclosures d ON d.id=n.resourceId AND d.createdBy=n.recipientId
+          JOIN dbo.users u ON u.id=n.recipientId AND u.isActive=1
+          WHERE o.id=@id AND n.title='Disclosure assignment accepted' AND n.resourceType='disclosure'`,
+          (request) => request.input("id", sql.Int, job.id));
+        assignmentMessage = contact.recordset[0]?.message;
+      }
+      const content = notificationEmail(job, config.PORTAL_BASE_URL, creator, assignmentMessage);
       await transporter.sendMail({
         from: config.EMAIL_USER,
         to: job.email,
