@@ -8,11 +8,48 @@ function installMock(modulePath, exports) {
   return () => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; };
 }
 
+test("me returns the identity validated by authentication middleware", async () => {
+  const express = require("express");
+  const user = { id: 8, email: "user@arc.agric.za", name: "User", roles: ["USER"] };
+  const restores = [
+    installMock("../dist/auth/middleware.js", { authenticate: (req, _res, next) => { req.user = user; next(); } }),
+    installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
+      me: async () => { throw new Error("Unvalidated identity must not be used"); }
+    } }),
+    installMock("../dist/auth/userRepository.js", {
+      provisionIdentity: async () => { throw new Error("Must not provision an unvalidated identity"); }
+    })
+  ];
+  const routePath = require.resolve("../dist/routes/auth.js");
+  delete require.cache[routePath];
+  const app = express();
+  app.use("/auth", require(routePath).default);
+  app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.message }));
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/auth/me`, {
+      headers: { authorization: "Bearer example" }
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.user.id, user.id);
+    assert.equal(body.user.email, user.email);
+    assert.deepEqual(body.roles, user.roles);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    delete require.cache[routePath];
+    restores.reverse().forEach((restore) => restore());
+  }
+});
+
 for (const matching of [true, false]) {
   test(`login ${matching ? "synchronizes matching phone" : "rejects mismatched login email"}`, async () => {
     const express = require("express");
     const statements = [];
     const inputs = {};
+    let provisions = 0;
     const identity = { subject: "subject-1", email: "user@arc.agric.za", name: "User", roles: [], groups: [] };
     const user = { ...identity, id: 8, isActive: true, roles: ["USER"] };
     const restores = [
@@ -22,7 +59,7 @@ for (const matching of [true, false]) {
         } }),
         validate: async () => identity
       } }),
-      installMock("../dist/auth/userRepository.js", { provisionIdentity: async () => user }),
+      installMock("../dist/auth/userRepository.js", { provisionIdentity: async () => { provisions++; return user; } }),
       installMock("../dist/db/query.js", { query: async (statement, bind) => {
         statements.push(statement);
         const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
@@ -47,6 +84,7 @@ for (const matching of [true, false]) {
         body: JSON.stringify({ username: "test", password: "example" })
       });
       assert.equal(response.status, matching ? 200 : 502, await response.clone().text());
+      assert.equal(provisions, matching ? 1 : 0);
       assert.equal(statements.length, matching ? 1 : 0);
       if (matching) {
         assert.match(statements[0], /id=@id AND arcSubject=@subject AND isActive=1/);
