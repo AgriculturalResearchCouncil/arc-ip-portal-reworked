@@ -5,7 +5,9 @@ import { authenticate } from "../auth/middleware";
 import { provisionIdentity } from "../auth/userRepository";
 import { asyncHandler } from "../asyncHandler";
 import { config } from "../config";
-import { getPool } from "../db/pool";
+import { getPool, sql } from "../db/pool";
+import { query } from "../db/query";
+import { loginPhone } from "../auth/loginContact";
 import { HttpError } from "../errors";
 import { parseBody } from "../validation";
 import type { AuthenticatedUser } from "../types";
@@ -33,6 +35,18 @@ router.post("/login", asyncHandler(async (req, res) => {
   }
   const identity = await arcAuthClient.validate(response.token);
   const user = await provisionIdentity(identity);
+  let phone: string | null;
+  try {
+    phone = loginPhone(response, user.email);
+  } catch (error) {
+    console.error("ARC Auth contact could not be verified", error instanceof Error ? error.message : "Invalid contact");
+    throw new HttpError(502, "ARC Auth returned inconsistent contact information", "arc_auth_error");
+  }
+  const updated = await query(
+    "UPDATE dbo.users SET phone=@phone WHERE id=@id AND arcSubject=@subject AND isActive=1",
+    (request) => request.input("phone", sql.NVarChar(100), phone).input("id", sql.Int, user.id)
+      .input("subject", sql.NVarChar(255), identity.subject));
+  if (!updated.rowsAffected[0]) throw new HttpError(502, "ARC Auth identity could not be matched to the user account", "arc_auth_error");
   res.json({ token: response.token, expiresIn: response.expiresIn, user: authUser(user), roles: user.roles });
 }));
 
