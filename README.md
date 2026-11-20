@@ -224,6 +224,8 @@ flowchart TD
 | Reminders and escalation | New submissions are tracked; older submissions are not backfilled. Unassigned disclosures trigger reminders to IP managers; assigned but unaccepted disclosures trigger reminders to the assigned manager every two business days, with escalation to senior managers after five. Business days are Monday–Friday in South African time, excluding weekends only. Reminders continue until acceptance. Email-delivery retries are separate from acceptance tracking. |
 | Inventor invitations | ARC email verification through an invitation, individual drawn signatures after login, and external-inventor approval per assessment are not implemented. The current disclosure form permits signatures to be drawn at creation. |
 
+Portal accounts are bound to their validated ARC subject. A login whose email is already associated with a different subject is rejected for administrator investigation rather than automatically taking over the existing account. Confirm the deployed ARC Auth validation response and its subject stability before relying on identity-based invitation matching.
+
 Assignment tracking requires the new `disclosure_assignments` table from the SQL Server schema, a running backend worker and, for emails, an enabled and operational SMTP relay. Existing queued emails may still arrive after an assignment is changed or accepted. See [backend setup and limitations](backend/README.md) before deploying schema changes.
 
 ---
