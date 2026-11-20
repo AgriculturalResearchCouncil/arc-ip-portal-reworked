@@ -102,8 +102,10 @@ for (const shouldFail of [false, true]) {
       delete require.cache[workerPath];
       restores.reverse().forEach((restore) => restore());
     }
+  });
+}
 
-    test("accepted assignment email uses contact data only for the disclosure creator", async () => {
+test("accepted assignment email uses contact data only for the disclosure creator", async () => {
       const calls = [];
       let resolveFinished;
       const finished = new Promise((resolve) => { resolveFinished = resolve; });
@@ -144,6 +146,4 @@ for (const shouldFail of [false, true]) {
         delete require.cache[workerPath];
         restores.reverse().forEach((restore) => restore());
       }
-    });
-  });
-}
+});
