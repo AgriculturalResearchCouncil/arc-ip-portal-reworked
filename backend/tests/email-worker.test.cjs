@@ -8,6 +8,55 @@ function installMock(modulePath, exports) {
   return () => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; };
 }
 
+for (const authorized of [true, false]) {
+  test(`submission email ${authorized ? "includes creator details for an IP manager" : "is not sent without authorized contact lookup"}`, async () => {
+    const calls = [];
+    let resolveFinished;
+    const finished = new Promise((resolve) => { resolveFinished = resolve; });
+    const sender = { sendMail: async (message) => { calls.push({ message }); }, close() {} };
+    const mockQuery = async (statement) => {
+      calls.push({ statement });
+      if (statement.includes("OUTPUT inserted.id")) return { recordset: [{ id: 8, email: "manager@example.test", attempts: 1, title: "Disclosure submitted", resourceType: "disclosure", resourceId: 7 }] };
+      if (statement.includes("SELECT creator.displayName")) {
+        return { recordset: authorized ? [{ displayName: "Creator", email: "creator@example.test" }] : [] };
+      }
+      resolveFinished();
+      return { recordset: [] };
+    };
+    const restores = [
+      installMock("nodemailer", { createTransport: () => sender }),
+      installMock("../dist/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25, SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
+      installMock("../dist/db/query.js", { query: mockQuery })
+    ];
+    const workerPath = require.resolve("../dist/email/worker.js");
+    delete require.cache[workerPath];
+    const previousError = console.error;
+    console.error = () => {};
+    let stop;
+    try {
+      stop = require(workerPath).startEmailWorker();
+      await finished;
+      await stop();
+      const lookup = calls.find((item) => item.statement && item.statement.includes("SELECT creator.displayName"));
+      assert.match(lookup.statement, /recipient\.isActive=1/);
+      assert.match(lookup.statement, /r\.name='MANAGER_IP'/);
+      const sent = calls.find((item) => item.message);
+      if (authorized) {
+        assert.match(sent.message.text, /Creator: Creator\nEmail: creator@example\.test\nPhone: Not available/);
+      } else {
+        assert.equal(sent, undefined);
+      }
+      const update = calls.find((item) => item.statement && item.statement.includes("WHERE id=@id AND leaseToken=@lease"));
+      assert.match(update.statement, authorized ? /status='SENT'/ : /FAILED/);
+    } finally {
+      console.error = previousError;
+      if (stop) await stop();
+      delete require.cache[workerPath];
+      restores.reverse().forEach((restore) => restore());
+    }
+  });
+}
+
 for (const shouldFail of [false, true]) {
   test(`email worker ${shouldFail ? "records delivery failures" : "sends generic email and records acceptance"}`, async () => {
     const calls = [];
