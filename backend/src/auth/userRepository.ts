@@ -23,15 +23,18 @@ export async function provisionIdentity(identity: ArcIdentity): Promise<Authenti
       "DECLARE @lockResult int; EXEC @lockResult = sys.sp_getapplock @Resource=@lockName, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; IF @lockResult < 0 THROW 51000, 'Could not acquire provisioning lock', 1;"
     );
     const current = await new sql.Request(transaction).input("subject", sql.NVarChar(255), identity.subject).input("email", sql.NVarChar(320), identity.email)
-      .query<{ id: number; email: string; displayName: string; firstName: string | null; lastName: string | null; department: string | null; title: string | null; isActive: boolean }>(
-        "SELECT TOP 1 id,email,displayName,firstName,lastName,department,title,isActive FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE arcSubject=@subject OR email=@email ORDER BY CASE WHEN arcSubject=@subject THEN 0 ELSE 1 END"
+      .query<{ id: number; arcSubject: string; email: string; displayName: string; firstName: string | null; lastName: string | null; department: string | null; title: string | null; isActive: boolean }>(
+        "SELECT id,arcSubject,email,displayName,firstName,lastName,department,title,isActive FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE arcSubject=@subject OR email=@email"
       );
+    if (current.recordset.some((row) => row.arcSubject !== identity.subject)) {
+      throw new HttpError(403, "ARC identity conflicts with an existing user account", "identity_conflict");
+    }
     let user = current.recordset[0];
     if (user && !user.isActive) throw new HttpError(403, "User account is disabled", "user_disabled");
     if (user) {
       if (user.email !== identity.email || user.displayName !== identity.name || user.firstName !== identity.firstName ||
           user.lastName !== identity.lastName || user.department !== identity.department || user.title !== identity.title) {
-        await new sql.Request(transaction)
+        const updated = await new sql.Request(transaction)
           .input("subject", sql.NVarChar(255), identity.subject)
           .input("email", sql.NVarChar(320), identity.email)
           .input("displayName", sql.NVarChar(200), identity.name)
@@ -39,7 +42,8 @@ export async function provisionIdentity(identity: ArcIdentity): Promise<Authenti
           .input("lastName", sql.NVarChar(100), identity.lastName ?? null)
           .input("department", sql.NVarChar(150), identity.department ?? null)
           .input("title", sql.NVarChar(150), identity.title ?? null)
-          .query("UPDATE dbo.users SET email=@email,displayName=@displayName,firstName=@firstName,lastName=@lastName,department=@department,title=@title,updatedAt=SYSUTCDATETIME() WHERE arcSubject=@subject");
+          .query<typeof user>("UPDATE dbo.users SET email=@email,displayName=@displayName,firstName=@firstName,lastName=@lastName,department=@department,title=@title,updatedAt=SYSUTCDATETIME() OUTPUT inserted.id,inserted.arcSubject,inserted.email,inserted.displayName,inserted.firstName,inserted.lastName,inserted.department,inserted.title,inserted.isActive WHERE arcSubject=@subject");
+        user = updated.recordset[0];
         await new sql.Request(transaction)
           .input("userId", sql.Int, user.id)
           .input("details", sql.NVarChar(sql.MAX), JSON.stringify({ email: identity.email }))
@@ -54,8 +58,8 @@ export async function provisionIdentity(identity: ArcIdentity): Promise<Authenti
         .input("lastName", sql.NVarChar(100), identity.lastName ?? null)
         .input("department", sql.NVarChar(150), identity.department ?? null)
         .input("title", sql.NVarChar(150), identity.title ?? null)
-        .query<{ id: number; email: string; displayName: string; firstName: string | null; lastName: string | null; department: string | null; title: string | null; isActive: boolean }>(
-          "INSERT dbo.users(arcSubject,email,displayName,firstName,lastName,department,title,isActive) OUTPUT inserted.id,inserted.email,inserted.displayName,inserted.firstName,inserted.lastName,inserted.department,inserted.title,inserted.isActive VALUES(@subject,@email,@displayName,@firstName,@lastName,@department,@title,1)"
+        .query<{ id: number; arcSubject: string; email: string; displayName: string; firstName: string | null; lastName: string | null; department: string | null; title: string | null; isActive: boolean }>(
+          "INSERT dbo.users(arcSubject,email,displayName,firstName,lastName,department,title,isActive) OUTPUT inserted.id,inserted.arcSubject,inserted.email,inserted.displayName,inserted.firstName,inserted.lastName,inserted.department,inserted.title,inserted.isActive VALUES(@subject,@email,@displayName,@firstName,@lastName,@department,@title,1)"
         );
       user = inserted.recordset[0];
       await assignRole(transaction, user.id, "USER", null);
