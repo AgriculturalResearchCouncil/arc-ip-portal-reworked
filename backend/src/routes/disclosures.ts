@@ -11,7 +11,7 @@ import { parseBody, nonEmptyString, idSchema } from "../validation";
 import { parseDocumentDescription, storeDocument } from "../documents/storage";
 import { upload } from "../middleware/upload";
 import { hasRole } from "../types";
-import { notifyRoles } from "../notifications";
+import { addBusinessDays, assignmentNotification, roleRecipients } from "../workflow/assignment";
 
 const router = Router();
 
@@ -332,13 +332,21 @@ router.post("/:id/submit", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY",
     const updated = await new sql.Request(transaction).input("id", sql.Int, id)
       .query("UPDATE dbo.disclosures SET status='SUBMITTED',submittedAt=SYSUTCDATETIME(),updatedAt=SYSUTCDATETIME() OUTPUT inserted.* WHERE id=@id");
     disclosure = updated.recordset[0] as Record<string, unknown>;
+    const now = new Date();
+    await new sql.Request(transaction).input("id", sql.Int, id).input("now", sql.DateTime2, now)
+      .input("reminder", sql.DateTime2, addBusinessDays(now, 2)).input("escalate", sql.DateTime2, addBusinessDays(now, 5))
+      .query(`UPDATE dbo.disclosure_assignments SET managerId=NULL,assignedBy=NULL,assignedAt=NULL,acceptedAt=NULL,
+        cycleStartedAt=@now,nextReminderAt=@reminder,escalateAt=@escalate,escalatedAt=NULL WHERE disclosureId=@id;
+        IF @@ROWCOUNT=0 INSERT dbo.disclosure_assignments(disclosureId,cycleStartedAt,nextReminderAt,escalateAt)
+        VALUES(@id,@now,@reminder,@escalate)`);
+    await assignmentNotification(transaction, await roleRecipients(transaction, "MANAGER_IP"),
+      "Disclosure submitted", `Disclosure ${id} is ready for IP management review and assignment.`, id);
     await transaction.commit();
   } catch (error) {
     await transaction.rollback();
     throw error;
   }
   await auditMutation(req.user!, "disclosure.submit", "disclosure", id);
-  await notifyRoles(["MANAGER_IP"], "Disclosure submitted", `Disclosure ${id} is ready for IP management review.`, "disclosure", id);
   res.json({ disclosure });
 }));
 
