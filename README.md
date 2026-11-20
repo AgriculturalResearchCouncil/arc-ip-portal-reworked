@@ -97,6 +97,7 @@ The browser communicates with the portal API, not directly with ARC Auth. The ba
 - Upload and retrieve documents associated with disclosures, assessments, and patent cases.
 - Manage users and roles, notifications, dashboard summaries, and audit records.
 - Store documents in SQL Server or use the configured filesystem storage option.
+- Navigate between portal pages and related records using breadcrumbs.
 
 ---
 
@@ -217,9 +218,11 @@ flowchart TD
 |---|---|
 | Registered Design, Trademark and Copyright | Visible but disabled in the sidebar pending business processes; direct routes and protection-type selections are not comprehensively disabled. |
 | Documents | Users can upload and view documents linked to permitted records; access and storage are handled by the backend. |
-| Notifications | Portal notifications exist for selected actions, not every gateway. Email is optional and queued; relay authorization and end-to-end delivery require deployment verification. |
+| Notifications | Portal notifications exist for selected actions, not every gateway. When enabled, submission emails to active IP managers include the disclosure creator's current portal name and email and a direct link when configured. The phone number is shown as “Not available” until a documented ARC Auth source is integrated. Emails are queued; relay authorization and end-to-end delivery require deployment verification. |
 | Audit | The log shows recorded events and available details, but does not capture every action, guarantee transactional audit writes, or preserve historical record names. |
-| Reminders and escalation | Automatic overdue warnings and escalation are not implemented. |
+| Assignment and acceptance | A separate disclosure assignment and acceptance workflow, including notification of the creator about the responsible manager, is not implemented. Assessments record the user who created them, but this is not disclosure acceptance. |
+| Reminders and escalation | Automatic acceptance reminders, overdue warnings and escalation are not implemented. Email-delivery retries do not indicate whether a manager accepted a disclosure. |
+| Inventor invitations | ARC email verification through an invitation, individual drawn signatures after login, and external-inventor approval per assessment are not implemented. The current disclosure form permits signatures to be drawn at creation. |
 
 ---
 
