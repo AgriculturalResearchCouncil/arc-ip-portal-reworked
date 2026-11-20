@@ -339,7 +339,9 @@ router.post("/:id/submit", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY",
         cycleStartedAt=@now,nextReminderAt=@reminder,escalateAt=@escalate,escalatedAt=NULL WHERE disclosureId=@id;
         IF @@ROWCOUNT=0 INSERT dbo.disclosure_assignments(disclosureId,cycleStartedAt,nextReminderAt,escalateAt)
         VALUES(@id,@now,@reminder,@escalate)`);
-    await assignmentNotification(transaction, await roleRecipients(transaction, "MANAGER_IP"),
+    const managers = await roleRecipients(transaction, "MANAGER_IP");
+    if (!managers.length) console.error("No active IP manager available for disclosure submission notification", { disclosureId: id });
+    await assignmentNotification(transaction, managers,
       "Disclosure submitted", `Disclosure ${id} is ready for IP management review and assignment.`, id);
     await transaction.commit();
   } catch (error) {
