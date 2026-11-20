@@ -20,6 +20,7 @@ import countriesRouter from "./routes/countries";
 import protectionMechanismsRouter from "./routes/protectionMechanisms";
 import dashboardRouter from "./routes/dashboard";
 import searchRouter from "./routes/search";
+import assignmentsRouter from "./routes/assignments";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -42,6 +43,7 @@ api.use("/countries", countriesRouter);
 api.use("/protection-mechanisms", protectionMechanismsRouter);
 api.use("/users", usersRouter);
 api.use("/disclosures", disclosuresRouter);
+api.use("/assignments", assignmentsRouter);
 api.use("/assessments", assessmentsRouter);
 api.use("/assessments", pbrAssessmentRouter);
 api.use("/assessments", patentAssessmentRouter);
