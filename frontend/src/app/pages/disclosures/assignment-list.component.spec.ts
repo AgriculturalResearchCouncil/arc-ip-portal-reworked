@@ -1,0 +1,51 @@
+import '@angular/compiler';
+import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiService } from '../../core/api/api.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { AssignmentListComponent } from './assignment-list.component';
+
+vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
+
+function setup() {
+  const assignment = { disclosureId: 7, title: 'Disclosure', status: 'SUBMITTED', managerId: 4,
+    managerName: 'Manager', acceptedAt: null, nextReminderAt: '', escalatedAt: null };
+  const get = vi.fn().mockReturnValue(of({ assignments: [assignment], managers: [{ id: 4, displayName: 'Manager', email: 'm@example.test' }] }));
+  const put = vi.fn().mockReturnValue(of({ assigned: true }));
+  const post = vi.fn().mockReturnValue(of({ accepted: true }));
+  const injector = Injector.create({ providers: [
+    { provide: ApiService, useValue: { get, put, post } },
+    { provide: AuthService, useValue: { user: { id: 4, roles: ['MANAGER_IP'] } } },
+    { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
+  ] });
+  const component = runInInjectionContext(injector, () => new AssignmentListComponent());
+  component.ngOnInit();
+  return { component, assignment, get, put, post };
+}
+
+describe('disclosure assignments', () => {
+  it('assigns and accepts the current manager assignment, then reloads', () => {
+    const { component, assignment, get, put, post } = setup();
+    component.selected[7] = 5;
+    component.assign(assignment);
+    expect(put).toHaveBeenCalledWith('/assignments/7', { managerId: 5 });
+    expect(component.canAccept(assignment)).toBe(true);
+    component.accept(assignment);
+    expect(post).toHaveBeenCalledWith('/assignments/7/accept', {});
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(component.canAccept({ ...assignment, managerId: 5 })).toBe(false);
+    expect(component.canAccept({ ...assignment, status: 'CLOSED' })).toBe(false);
+  });
+
+  it('reports a failed assignment without claiming success', () => {
+    const { component, assignment, put } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    put.mockReturnValue(throwError(() => new Error('conflict')));
+    component.selected[7] = 5;
+    component.assign(assignment);
+    expect(component.error).toContain('Could not update');
+    expect(component.busyId).toBeNull();
+    vi.restoreAllMocks();
+  });
+});
