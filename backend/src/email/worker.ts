@@ -56,7 +56,7 @@ export function startEmailWorker(): () => Promise<void> {
       let assignmentMessage: string | undefined;
       if ((job.title === "Disclosure submitted" || job.title === "Disclosure assigned") && job.resourceType === "disclosure" && job.resourceId !== null) {
         const contact = await query<DisclosureCreatorContact>(
-          `SELECT creator.displayName,creator.email
+          `SELECT creator.displayName,creator.email,creator.phone
            FROM dbo.notification_email_outbox o
            JOIN dbo.notifications n ON n.id=o.notificationId
            JOIN dbo.disclosures d ON d.id=n.resourceId
