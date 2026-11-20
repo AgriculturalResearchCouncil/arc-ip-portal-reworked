@@ -14,6 +14,10 @@ CREATE TABLE dbo.users (
 );
 GO
 
+IF COL_LENGTH('dbo.users','phone') IS NULL
+  ALTER TABLE dbo.users ADD phone NVARCHAR(100) NULL;
+GO
+
 IF OBJECT_ID('dbo.Roles','U') IS NULL
 CREATE TABLE dbo.Roles (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_Roles PRIMARY KEY,
