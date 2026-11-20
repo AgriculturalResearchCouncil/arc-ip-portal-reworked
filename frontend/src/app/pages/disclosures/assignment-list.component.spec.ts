@@ -35,7 +35,7 @@ describe('disclosure assignments', () => {
     expect(post).toHaveBeenCalledWith('/assignments/7/accept', {});
     expect(get).toHaveBeenCalledTimes(3);
     expect(component.canAccept({ ...assignment, managerId: 5 })).toBe(false);
-    expect(component.canAccept({ ...assignment, status: 'CLOSED' })).toBe(false);
+    expect(component.canAccept({ ...assignment, acceptedAt: '2026-01-01' })).toBe(false);
   });
 
   it('reports a failed assignment without claiming success', () => {
