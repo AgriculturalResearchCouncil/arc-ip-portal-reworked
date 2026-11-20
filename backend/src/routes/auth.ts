@@ -34,14 +34,14 @@ router.post("/login", asyncHandler(async (req, res) => {
     throw new HttpError(502, "ARC Auth returned an invalid login response", "arc_auth_error");
   }
   const identity = await arcAuthClient.validate(response.token);
-  const user = await provisionIdentity(identity);
   let phone: string | null;
   try {
-    phone = loginPhone(response, user.email);
+    phone = loginPhone(response, identity.email);
   } catch (error) {
     console.error("ARC Auth contact could not be verified", error instanceof Error ? error.message : "Invalid contact");
     throw new HttpError(502, "ARC Auth returned inconsistent contact information", "arc_auth_error");
   }
+  const user = await provisionIdentity(identity);
   const updated = await query(
     "UPDATE dbo.users SET phone=@phone WHERE id=@id AND arcSubject=@subject AND isActive=1",
     (request) => request.input("phone", sql.NVarChar(100), phone).input("id", sql.Int, user.id)
@@ -51,10 +51,7 @@ router.post("/login", asyncHandler(async (req, res) => {
 }));
 
 router.get("/me", authenticate, asyncHandler(async (req, res) => {
-  const token = req.header("authorization")!.slice(7).trim();
-  const identity = arcAuthClient.identity(await arcAuthClient.me(token));
-  const localUser = await provisionIdentity(identity);
-  const user = authUser(localUser);
+  const user = authUser(req.user!);
   res.json({ user, roles: user.roles });
 }));
 
