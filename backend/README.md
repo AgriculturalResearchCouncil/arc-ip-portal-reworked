@@ -126,7 +126,7 @@ flowchart LR
   N --> L[Action and authenticated record link]
 ```
 
-The diagram above is a target configuration, not a workflow engine currently in the database. Existing notification delivery is not transactional with every workflow transition; recipients and actions for all gateways have not yet been wired. Automatic overdue reminders remain deferred.
+The diagram above is a target configuration, not a workflow engine currently in the database. Existing notification delivery is not transactional with every workflow transition; recipients and actions for all gateways have not yet been wired. Automatic overdue reminders beyond disclosure assignment and acceptance remain deferred.
 
 Uploads can include an optional `documentDescription` multipart field (up to 2,000 characters), displayed in the document library and searchable. Existing documents may have no description. Run `npm run db:migrate` before using this feature on an existing SQL Server database; it adds the nullable column if needed.
 
