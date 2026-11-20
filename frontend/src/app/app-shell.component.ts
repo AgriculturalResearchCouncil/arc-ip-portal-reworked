@@ -168,6 +168,7 @@ export class AppShellComponent {
     { path: '/', label: 'Dashboard', icon: 'grid-outline' },
     { path: '/disclosures', label: 'IP disclosures', icon: 'document-text-outline', group: 'Common intake' },
     { path: '/assessments', label: 'Assessments', icon: 'shield-checkmark-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/assignments', label: 'Disclosure assignments', icon: 'person-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
     { path: '/workflows/patent', label: 'Patent', icon: 'folder-open-outline', group: 'Protection workflows' },
     { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', icon: 'ribbon-outline' },
     { path: '/workflows/registered-design', label: 'Registered Design', icon: 'document-outline', unavailable: true },
