@@ -3,7 +3,7 @@ import nodemailer from "nodemailer";
 import { config } from "../config";
 import { query } from "../db/query";
 import { sql } from "../db/pool";
-import { notificationEmail } from "./content";
+import { notificationEmail, type DisclosureCreatorContact } from "./content";
 
 interface EmailJob {
   id: number;
@@ -52,7 +52,22 @@ export function startEmailWorker(): () => Promise<void> {
     const job = result.recordset[0];
     if (!job) return;
     try {
-      const content = notificationEmail(job, config.PORTAL_BASE_URL);
+      let creator: DisclosureCreatorContact | undefined;
+      if (job.title === "Disclosure submitted" && job.resourceType === "disclosure" && job.resourceId !== null) {
+        const contact = await query<DisclosureCreatorContact>(
+          `SELECT creator.displayName,creator.email
+           FROM dbo.notification_email_outbox o
+           JOIN dbo.notifications n ON n.id=o.notificationId
+           JOIN dbo.disclosures d ON d.id=n.resourceId
+           JOIN dbo.users creator ON creator.id=d.createdBy
+           JOIN dbo.users recipient ON recipient.id=n.recipientId AND recipient.isActive=1
+           WHERE o.id=@id AND n.title='Disclosure submitted' AND n.resourceType='disclosure'
+             AND EXISTS (SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+               WHERE ur.userId=recipient.id AND r.name='MANAGER_IP')`,
+          (request) => request.input("id", sql.Int, job.id));
+        creator = contact.recordset[0];
+      }
+      const content = notificationEmail(job, config.PORTAL_BASE_URL, creator);
       await transporter.sendMail({
         from: config.EMAIL_USER,
         to: job.email,
