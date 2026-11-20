@@ -25,6 +25,9 @@ test("assignment emails provide the requested action and contacts", () => {
   assert.match(accepted.text, /Manager: Manager/);
   assert.match(accepted.text, /https:\/\/portal\.example\.test\/disclosures\/23/);
   assert.throws(() => notificationEmail({ title: "Disclosure assignment accepted", resourceType: "disclosure", resourceId: 23 }), /unavailable/);
+  const withPhone = notificationEmail({ title: "Disclosure submitted", resourceType: "disclosure", resourceId: 23 },
+    undefined, { displayName: "Creator", email: "creator@example.test", phone: "(012) 123-4567" });
+  assert.match(withPhone.text, /Phone: \(012\) 123-4567/);
 });
 
 test("unknown and mismatched notifications use a generic safe link", () => {
