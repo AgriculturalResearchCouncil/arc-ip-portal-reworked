@@ -14,7 +14,7 @@ import { IonicModule } from '@ionic/angular';
     </div>
     <div class="signature-actions">
       <ion-button size="small" fill="clear" color="medium" (click)="clear()">Clear</ion-button>
-      <ion-button size="small" (click)="emitSignature()">Use signature</ion-button>
+      <ion-button size="small" (click)="emitSignature()" [disabled]="!hasStrokes">Use signature</ion-button>
     </div>
   `,
   styles: [`
@@ -30,6 +30,7 @@ export class SignaturePadComponent {
   @ViewChild('canvas', { static: true }) private canvasRef!: ElementRef<HTMLCanvasElement>;
   @Output() readonly signature = new EventEmitter<string>();
   private drawing = false;
+  hasStrokes = false;
 
   start(event: PointerEvent): void {
     this.drawing = true;
@@ -49,6 +50,7 @@ export class SignaturePadComponent {
     context.strokeStyle = '#172d26';
     context.lineTo(point.x, point.y);
     context.stroke();
+    this.hasStrokes = true;
   }
 
   stop(): void { this.drawing = false; }
@@ -56,10 +58,12 @@ export class SignaturePadComponent {
   clear(): void {
     const canvas = this.canvasRef.nativeElement;
     this.context().clearRect(0, 0, canvas.width, canvas.height);
+    this.hasStrokes = false;
     this.signature.emit('');
   }
 
   emitSignature(): void {
+    if (!this.hasStrokes) return;
     this.signature.emit(this.canvasRef.nativeElement.toDataURL('image/png'));
   }
 
