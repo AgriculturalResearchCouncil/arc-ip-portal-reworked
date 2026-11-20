@@ -175,6 +175,23 @@ CREATE TABLE dbo.disclosure_inventors (
 );
 GO
 
+IF OBJECT_ID('dbo.disclosure_assignments','U') IS NULL
+CREATE TABLE dbo.disclosure_assignments (
+  disclosureId INT NOT NULL CONSTRAINT PK_disclosure_assignments PRIMARY KEY,
+  managerId INT NULL,
+  assignedBy INT NULL,
+  assignedAt DATETIME2(3) NULL,
+  acceptedAt DATETIME2(3) NULL,
+  cycleStartedAt DATETIME2(3) NOT NULL,
+  nextReminderAt DATETIME2(3) NOT NULL,
+  escalateAt DATETIME2(3) NOT NULL,
+  escalatedAt DATETIME2(3) NULL,
+  CONSTRAINT FK_assignment_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id),
+  CONSTRAINT FK_assignment_manager FOREIGN KEY(managerId) REFERENCES dbo.users(id),
+  CONSTRAINT FK_assignment_assigner FOREIGN KEY(assignedBy) REFERENCES dbo.users(id)
+);
+GO
+
 IF OBJECT_ID('dbo.disclosure_external_parties','U') IS NULL
 CREATE TABLE dbo.disclosure_external_parties (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_disclosure_external_parties PRIMARY KEY,
