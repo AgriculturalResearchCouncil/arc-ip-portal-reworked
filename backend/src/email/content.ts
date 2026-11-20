@@ -7,6 +7,7 @@ interface EmailNotification {
 export interface DisclosureCreatorContact {
   displayName: string;
   email: string;
+  phone?: string | null;
 }
 
 export function notificationEmail(notification: EmailNotification, portalBaseUrl?: string, creator?: DisclosureCreatorContact, assignmentMessage?: string): { subject: string; text: string } {
@@ -21,7 +22,7 @@ export function notificationEmail(notification: EmailNotification, portalBaseUrl
       action = title === "Disclosure assigned"
         ? `Disclosure #${resourceId} has been assigned to you. Sign in to accept it.`
         : `Disclosure #${resourceId} is ready for IP management review. Sign in to review the disclosure and start the appropriate assessment.`;
-      action += `\n\nCreator: ${creator.displayName}\nEmail: ${creator.email}\nPhone: Not available`;
+      action += `\n\nCreator: ${creator.displayName}\nEmail: ${creator.email}\nPhone: ${creator.phone?.trim() || "Not available"}`;
       path = title === "Disclosure assigned" ? "/assignments" : `/disclosures/${resourceId}`;
     } else if (title === "Disclosure assignment accepted" && resourceType === "disclosure") {
       if (!assignmentMessage) throw new Error("Assignment contact information is unavailable");
