@@ -64,7 +64,9 @@ router.post("/:id/accept", requireRoles("MANAGER_IP"), asyncHandler(async (req, 
       SELECT d.createdBy,u.displayName,u.email FROM dbo.disclosure_assignments a WITH (UPDLOCK,HOLDLOCK)
       JOIN dbo.disclosures d ON d.id=a.disclosureId
       JOIN dbo.users u ON u.id=a.managerId AND u.isActive=1
-      WHERE a.disclosureId=@id AND a.managerId=@user AND a.acceptedAt IS NULL`);
+      WHERE a.disclosureId=@id AND a.managerId=@user AND a.acceptedAt IS NULL
+        AND EXISTS (SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+          WHERE ur.userId=u.id AND r.name='MANAGER_IP')`);
     if (!result.recordset[0]) throw new HttpError(409, "This disclosure is not awaiting your acceptance", "workflow_conflict");
     await new sql.Request(tx).input("id", sql.Int, id).query("UPDATE dbo.disclosure_assignments SET acceptedAt=SYSUTCDATETIME() WHERE disclosureId=@id");
     await assignmentNotification(tx, [result.recordset[0].createdBy], "Disclosure assignment accepted",
