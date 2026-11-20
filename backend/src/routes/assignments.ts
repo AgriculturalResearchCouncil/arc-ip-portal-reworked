@@ -60,8 +60,8 @@ router.post("/:id/accept", requireRoles("MANAGER_IP"), asyncHandler(async (req, 
   const tx = new sql.Transaction(await getPool());
   await tx.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
-    const result = await new sql.Request(tx).input("id", sql.Int, id).input("user", sql.Int, req.user!.id).query<{ createdBy: number; displayName: string; email: string }>(`
-      SELECT d.createdBy,u.displayName,u.email FROM dbo.disclosure_assignments a WITH (UPDLOCK,HOLDLOCK)
+    const result = await new sql.Request(tx).input("id", sql.Int, id).input("user", sql.Int, req.user!.id).query<{ createdBy: number; displayName: string; email: string; phone: string | null }>(`
+      SELECT d.createdBy,u.displayName,u.email,u.phone FROM dbo.disclosure_assignments a WITH (UPDLOCK,HOLDLOCK)
       JOIN dbo.disclosures d ON d.id=a.disclosureId
       JOIN dbo.users u ON u.id=a.managerId AND u.isActive=1
       WHERE a.disclosureId=@id AND a.managerId=@user AND a.acceptedAt IS NULL
@@ -70,7 +70,7 @@ router.post("/:id/accept", requireRoles("MANAGER_IP"), asyncHandler(async (req, 
     if (!result.recordset[0]) throw new HttpError(409, "This disclosure is not awaiting your acceptance", "workflow_conflict");
     await new sql.Request(tx).input("id", sql.Int, id).query("UPDATE dbo.disclosure_assignments SET acceptedAt=SYSUTCDATETIME() WHERE disclosureId=@id");
     await assignmentNotification(tx, [result.recordset[0].createdBy], "Disclosure assignment accepted",
-      `An IP manager accepted disclosure ${id}.\nManager: ${result.recordset[0].displayName}\nEmail: ${result.recordset[0].email}\nPhone: Not available`, id);
+      `An IP manager accepted disclosure ${id}.\nManager: ${result.recordset[0].displayName}\nEmail: ${result.recordset[0].email}\nPhone: ${result.recordset[0].phone?.trim() || "Not available"}`, id);
     await new sql.Request(tx).input("actor", sql.Int, req.user!.id).input("id", sql.Int, id)
       .query("INSERT dbo.audit_events(userId,action,resourceType,resourceId) VALUES(@actor,'disclosure.assignment.accept','disclosure',@id)");
     await tx.commit();
