@@ -44,12 +44,12 @@ interface Manager { id: number; displayName: string; email: string; }
                     <small *ngIf="item.escalatedAt && !item.acceptedAt">Escalated to senior managers</small>
                   </td>
                   <td><ion-select aria-label="Select IP manager" placeholder="Select manager"
-                    [(ngModel)]="selected[item.disclosureId]" [disabled]="busyId !== null || !active(item)">
+                    [(ngModel)]="selected[item.disclosureId]" [disabled]="busyId !== null">
                     <ion-select-option *ngFor="let manager of managers" [value]="manager.id">{{ manager.displayName }} ({{ manager.email }})</ion-select-option>
                   </ion-select></td>
                   <td><div class="actions">
                     <ion-button size="small" fill="outline" (click)="assign(item)"
-                      [disabled]="busyId !== null || !active(item) || !selected[item.disclosureId] || selected[item.disclosureId] === item.managerId">Assign</ion-button>
+                      [disabled]="busyId !== null || !selected[item.disclosureId] || selected[item.disclosureId] === item.managerId">Assign</ion-button>
                     <ion-button *ngIf="canAccept(item)" size="small" (click)="accept(item)" [disabled]="busyId !== null">Accept</ion-button>
                   </div></td>
                 </tr></tbody>
@@ -83,9 +83,8 @@ export class AssignmentListComponent implements OnInit {
   error = '';
 
   ngOnInit(): void { this.load(); }
-  active(item: Assignment): boolean { return item.status === 'SUBMITTED' || item.status === 'UNDER_REVIEW'; }
   canAccept(item: Assignment): boolean {
-    return this.active(item) && !item.acceptedAt && item.managerId === this.auth.user?.id
+    return !item.acceptedAt && item.managerId === this.auth.user?.id
       && !!this.auth.user?.roles.includes('MANAGER_IP');
   }
   load(): void {
