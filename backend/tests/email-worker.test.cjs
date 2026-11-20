@@ -102,5 +102,48 @@ for (const shouldFail of [false, true]) {
       delete require.cache[workerPath];
       restores.reverse().forEach((restore) => restore());
     }
+
+    test("accepted assignment email uses contact data only for the disclosure creator", async () => {
+      const calls = [];
+      let resolveFinished;
+      const finished = new Promise((resolve) => { resolveFinished = resolve; });
+      const sender = { sendMail: async (message) => { calls.push({ message }); }, close() {} };
+      const mockQuery = async (statement) => {
+        calls.push({ statement });
+        if (statement.includes("OUTPUT inserted.id")) return { recordset: [{
+          id: 8, email: "creator@example.test", attempts: 1, title: "Disclosure assignment accepted",
+          resourceType: "disclosure", resourceId: 7
+        }] };
+        if (statement.includes("SELECT n.message")) return { recordset: [{
+          message: "An IP manager accepted disclosure 7.\nManager: Manager\nEmail: manager@example.test\nPhone: Not available"
+        }] };
+        resolveFinished();
+        return { recordset: [] };
+      };
+      const restores = [
+        installMock("nodemailer", { createTransport: () => sender }),
+        installMock("../dist/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25,
+          SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
+        installMock("../dist/db/query.js", { query: mockQuery })
+      ];
+      const workerPath = require.resolve("../dist/email/worker.js");
+      delete require.cache[workerPath];
+      let stop;
+      try {
+        stop = require(workerPath).startEmailWorker();
+        await finished;
+        await stop();
+        const lookup = calls.find((item) => item.statement && item.statement.includes("SELECT n.message"));
+        assert.match(lookup.statement, /d\.createdBy=n\.recipientId/);
+        const email = calls.find((item) => item.message).message;
+        assert.equal(email.to, "creator@example.test");
+        assert.match(email.text, /Manager: Manager\nEmail: manager@example\.test\nPhone: Not available/);
+        assert.match(email.text, /https:\/\/portal\.example\.test\/disclosures\/7/);
+      } finally {
+        if (stop) await stop();
+        delete require.cache[workerPath];
+        restores.reverse().forEach((restore) => restore());
+      }
+    });
   });
 }
