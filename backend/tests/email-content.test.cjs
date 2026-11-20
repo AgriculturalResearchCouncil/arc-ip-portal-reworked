@@ -15,6 +15,18 @@ test("disclosure submission email fails if creator contact is unavailable", () =
     /creator contact information is unavailable/);
 });
 
+test("assignment emails provide the requested action and contacts", () => {
+  const assigned = notificationEmail({ title: "Disclosure assigned", resourceType: "disclosure", resourceId: 23 },
+    "https://portal.example.test", { displayName: "Creator", email: "creator@example.test" });
+  assert.match(assigned.text, /Creator: Creator\nEmail: creator@example\.test\nPhone: Not available/);
+  assert.match(assigned.text, /https:\/\/portal\.example\.test\/assignments/);
+  const accepted = notificationEmail({ title: "Disclosure assignment accepted", resourceType: "disclosure", resourceId: 23 },
+    "https://portal.example.test", undefined, "Manager: Manager\nEmail: manager@example.test\nPhone: Not available");
+  assert.match(accepted.text, /Manager: Manager/);
+  assert.match(accepted.text, /https:\/\/portal\.example\.test\/disclosures\/23/);
+  assert.throws(() => notificationEmail({ title: "Disclosure assignment accepted", resourceType: "disclosure", resourceId: 23 }), /unavailable/);
+});
+
 test("unknown and mismatched notifications use a generic safe link", () => {
   for (const notification of [
     { title: "Confidential invention name", resourceType: "assessment", resourceId: 8 },
