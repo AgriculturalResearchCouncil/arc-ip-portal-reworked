@@ -13,6 +13,7 @@ import { UserRolesComponent } from './pages/admin/user-roles.component';
 import { protectionTypes } from './pages/protection-types';
 import { AuditLogComponent } from './pages/audit/audit-log.component';
 import { AssetRecordDetailComponent } from './pages/asset-record-detail.component';
+import { AssignmentListComponent } from './pages/disclosures/assignment-list.component';
 
 const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'];
 const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'];
@@ -28,6 +29,7 @@ export const routes: Routes = [
       { path: '', component: WorkflowPageComponent, data: { title: 'Dashboard', endpoint: '/dashboard', dashboard: true } },
       { path: 'forbidden', component: WorkflowPageComponent, data: { title: 'Access denied', description: 'Your account does not have permission to view this page.' } },
       { path: 'search', component: SearchResultsComponent },
+      { path: 'assignments', component: AssignmentListComponent, canActivate: [roleGuard], data: { title: 'Disclosure assignments', roles: managerRoles } },
       ...Object.keys(protectionTypes).map((workflow) => ({
         path: `workflows/${workflow}/disclosures/new`, component: WorkflowPageComponent,
         canActivate: [roleGuard], data: { title: 'Create disclosure', endpoint: '/disclosures', method: 'POST', roles: userRoles, workflow }
