@@ -1,0 +1,64 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+function installMock(modulePath, exports) {
+  const resolved = require.resolve(modulePath);
+  const previous = require.cache[resolved];
+  require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
+  return () => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; };
+}
+
+for (const matching of [true, false]) {
+  test(`login ${matching ? "synchronizes matching phone" : "rejects mismatched login email"}`, async () => {
+    const express = require("express");
+    const statements = [];
+    const inputs = {};
+    const identity = { subject: "subject-1", email: "user@arc.agric.za", name: "User", roles: [], groups: [] };
+    const user = { ...identity, id: 8, isActive: true, roles: ["USER"] };
+    const restores = [
+      installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
+        login: async () => ({ token: "test-token", expiresIn: "8h", user: {
+          email: matching ? "user@arc.agric.za" : "other@arc.agric.za", phone: "(012) 123-4567"
+        } }),
+        validate: async () => identity
+      } }),
+      installMock("../dist/auth/userRepository.js", { provisionIdentity: async () => user }),
+      installMock("../dist/db/query.js", { query: async (statement, bind) => {
+        statements.push(statement);
+        const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
+        bind(request);
+        return { rowsAffected: [1] };
+      } })
+    ];
+    const routePath = require.resolve("../dist/routes/auth.js");
+    delete require.cache[routePath];
+    const app = express();
+    app.use(express.json());
+    app.use("/auth", require(routePath).default);
+    app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.message }));
+    const server = await new Promise((resolve) => {
+      const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+    });
+    const previousError = console.error;
+    console.error = () => {};
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/auth/login`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: "test", password: "example" })
+      });
+      assert.equal(response.status, matching ? 200 : 502, await response.clone().text());
+      assert.equal(statements.length, matching ? 1 : 0);
+      if (matching) {
+        assert.match(statements[0], /id=@id AND arcSubject=@subject AND isActive=1/);
+        assert.equal(inputs.phone, "(012) 123-4567");
+        assert.equal(inputs.subject, "subject-1");
+        assert.equal(inputs.id, 8);
+      }
+    } finally {
+      console.error = previousError;
+      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      delete require.cache[routePath];
+      restores.reverse().forEach((restore) => restore());
+    }
+  });
+}
