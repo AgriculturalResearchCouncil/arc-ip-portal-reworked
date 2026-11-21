@@ -17,12 +17,14 @@ const router = Router();
 function authUser(user: AuthenticatedUser) {
   return {
     id: user.id,
+    username: user.subject,
     email: user.email,
     displayName: user.name,
     firstName: user.firstName ?? null,
     lastName: user.lastName ?? null,
     department: user.department ?? null,
     title: user.title ?? null,
+    campus: user.campus ?? null,
     roles: user.roles
   };
 }
