@@ -8,6 +8,7 @@ import { HttpError } from "../errors";
 import { parseBody, idSchema } from "../validation";
 import { getPool, sql } from "../db/pool";
 import type { UserRole } from "../types";
+import { arcAuthClient } from "../auth/arcAuthClient";
 
 const router = Router();
 const roleSchema = z.enum(["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]);
@@ -45,6 +46,13 @@ router.get("/me", asyncHandler(async (req, res) => {
     firstName: req.user!.firstName ?? null, lastName: req.user!.lastName ?? null,
     department: req.user!.department ?? null, title: req.user!.title ?? null, roles: req.user!.roles
   });
+}));
+
+router.get("/directory/search", asyncHandler(async (req, res) => {
+  const search = parseBody(z.string().trim().min(2).max(100), req.query.search);
+  const authorization = req.header("authorization");
+  if (!authorization) throw new HttpError(401, "Bearer token required", "unauthorized");
+  res.json(await arcAuthClient.searchUsers(search, authorization));
 }));
 
 router.get("/", requireAdmin, asyncHandler(async (req, res) => {
