@@ -9,6 +9,7 @@ import { AuthService } from '../core/auth/auth.service';
 import { AssessmentService } from '../core/services/assessment.service';
 import { FileUploadComponent } from '../shared/file-upload.component';
 import { SignaturePadComponent } from '../shared/signature-pad.component';
+import { ArcUserPickerComponent } from '../shared/arc-user-picker.component';
 import { CountryPickerComponent } from '../shared/country-picker.component';
 import { commentWindowLabels, WindowCommenterComponent } from '../shared/window-commenter.component';
 import { DocumentService } from '../core/services/document.service';
@@ -16,6 +17,7 @@ import { DocumentUploadComponent } from './documents/document-upload.component';
 import { DisclosureAssessmentsComponent } from './disclosures/disclosure-assessments.component';
 import { DisclosureContextComponent } from './disclosures/disclosure-context.component';
 import { firstValueFrom, Observable } from 'rxjs';
+import { iso31661 } from 'iso-3166';
 import { isProtectionWorkflow, protectionTypes } from './protection-types';
 
 interface WorkflowPage {
@@ -31,10 +33,31 @@ interface ProtectionMechanism {
   description: string | null;
 }
 
+interface DisclosureInventor {
+  fullName: string;
+  arcUsername?: string;
+  campusCompany: string;
+  idPassport?: string;
+  nationality: string;
+  contributionPercent: number;
+  signatureDataUrl: string;
+  signatureDate?: string;
+  signaturePlace?: string;
+}
+
 interface RecordTableColumn {
   key: string;
   label: string;
   format?: 'date' | 'status';
+}
+
+interface DisclosureExternalParty {
+  fullName: string;
+  company: string;
+  capacity: string;
+  idPassport: string;
+  nationality: string;
+  contributionPercent: number;
 }
 
 const recordTableColumns: Record<string, RecordTableColumn[]> = {
@@ -82,7 +105,7 @@ interface PortalDocument {
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink, IonicModule, FileUploadComponent,
-    SignaturePadComponent, CountryPickerComponent, WindowCommenterComponent, DocumentUploadComponent,
+    SignaturePadComponent, ArcUserPickerComponent, CountryPickerComponent, WindowCommenterComponent, DocumentUploadComponent,
     DisclosureAssessmentsComponent, DisclosureContextComponent
   ],
   template: `
@@ -263,6 +286,7 @@ interface PortalDocument {
                 <ion-card-header><ion-card-title>{{ disclosureFormTitle }}</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <p class="form-intro">Select the primary protection type you are requesting. The IP team can assess this disclosure for additional types after submission.</p>
+                  <p class="form-intro">Scroll through the form for project details, contributors, the attachment, declaration and technical specification questions 2.1–2.14.</p>
                   <ion-item>
                     <ion-select label="Requested protection type" labelPlacement="stacked" placeholder="Select a protection type"
                       [disabled]="!!workflowProtectionCode"
@@ -281,29 +305,48 @@ interface PortalDocument {
                     <div class="form-grid">
                       <ion-item><ion-input type="date" label="Disclosure date" labelPlacement="stacked" [(ngModel)]="disclosure.date"></ion-input></ion-item>
                       <ion-item><ion-input label="Campus" labelPlacement="stacked" [(ngModel)]="disclosure.campusName"></ion-input></ion-item>
-                      <ion-item><ion-input label="Senior research manager / equivalent" labelPlacement="stacked" [(ngModel)]="disclosure.seniorResearchManagerName"></ion-input></ion-item>
-                      <ion-item><ion-input label="Invention title" labelPlacement="stacked" [(ngModel)]="disclosure.title" required></ion-input></ion-item>
-                      <ion-item><ion-input label="Project name" labelPlacement="stacked" [(ngModel)]="disclosure.projectName" required></ion-input></ion-item>
-                      <ion-item><ion-input label="Project code" labelPlacement="stacked" [(ngModel)]="disclosure.projectCode"></ion-input></ion-item>
+                      <app-arc-user-picker label="Senior research manager / equivalent" [(value)]="disclosure.seniorResearchManagerName"></app-arc-user-picker>
+                      <ion-item><ion-input label="1. Title of the invention" labelPlacement="stacked" [(ngModel)]="disclosure.title" required></ion-input></ion-item>
+                      <ion-item><ion-input label="Name of research project" labelPlacement="stacked" [(ngModel)]="disclosure.projectName" required></ion-input></ion-item>
+                      <ion-item><ion-input label="Research project code" labelPlacement="stacked" [(ngModel)]="disclosure.projectCode"></ion-input></ion-item>
                     </div>
                     <ion-item><ion-textarea label="Broad project description" labelPlacement="stacked" [(ngModel)]="disclosure.broadDescription" [autoGrow]="true"></ion-textarea></ion-item>
                     <ion-item><ion-textarea label="Summary of new IP" labelPlacement="stacked" [(ngModel)]="disclosure.summaryNewIP" [autoGrow]="true"></ion-textarea></ion-item>
                   </section>
                   <section class="form-section">
                   <div class="section-heading">
-                    <div><h3>Inventors and enablers</h3><p>Add each contributor and their share of the work.</p></div>
+                    <div><h3>Inventors and enablers</h3><p>Add each contributor and their share of the work. Select your own ARC account from the suggestions to sign here; other ARC inventors sign after the draft is saved.</p></div>
                     <ion-button fill="outline" size="small" (click)="addInventor()">Add inventor</ion-button>
                   </div>
                   <ion-card *ngFor="let inventor of inventors; let i = index" class="contributor-card">
                     <ion-card-content>
                       <div class="form-grid">
-                        <ion-item><ion-input label="Full name" labelPlacement="stacked" [(ngModel)]="inventor.fullName"></ion-input></ion-item>
+                        <app-arc-user-picker label="Full name" [value]="inventor.fullName"
+                          (valueChange)="setInventorName(i, $event)" (selected)="setInventorAccount(i, $event?.username)"></app-arc-user-picker>
                         <ion-item><ion-input label="Campus / company" labelPlacement="stacked" [(ngModel)]="inventor.campusCompany"></ion-input></ion-item>
-                        <ion-item><ion-input label="Nationality" labelPlacement="stacked" [(ngModel)]="inventor.nationality"></ion-input></ion-item>
+                        <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="inventor.idPassport"></ion-input></ion-item>
+                        <ion-item>
+                          <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality"
+                            [(ngModel)]="inventor.nationality">
+                            <ion-select-option value="">Not specified</ion-select-option>
+                            <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
+                              {{ country.name }} ({{ country.alpha2 }})
+                            </ion-select-option>
+                          </ion-select>
+                        </ion-item>
                         <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
-                          [(ngModel)]="inventor.contributionPercent" min="0" max="100"></ion-input></ion-item>
+                          [(ngModel)]="inventor.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
                       </div>
-                      <app-signature-pad (signature)="setInventorSignature(i, $event)"></app-signature-pad>
+                      <ion-note *ngIf="inventor.arcUsername && !isOwnInventor(inventor)">After saving the draft, this ARC inventor must log in and sign on the disclosure details page.</ion-note>
+                      <ion-note *ngIf="isOwnInventor(inventor)">You can sign your own entry now, or save the draft and sign later.</ion-note>
+                      <ion-note *ngIf="!inventor.arcUsername">For a contributor without an ARC account, collect their signature in person.</ion-note>
+                      <ng-container *ngIf="!inventor.arcUsername || isOwnInventor(inventor)">
+                        <div class="form-grid">
+                          <ion-item><ion-input type="date" label="Signature date" labelPlacement="stacked" [(ngModel)]="inventor.signatureDate"></ion-input></ion-item>
+                          <ion-item><ion-input label="Signature place" labelPlacement="stacked" maxlength="250" [(ngModel)]="inventor.signaturePlace"></ion-input></ion-item>
+                        </div>
+                        <app-signature-pad (signature)="setInventorSignature(i, $event)"></app-signature-pad>
+                      </ng-container>
                       <div class="contributor-actions" *ngIf="inventors.length > 1">
                         <ion-button size="small" color="medium" fill="clear" (click)="removeInventor(i)">Remove inventor</ion-button>
                       </div>
@@ -312,7 +355,7 @@ interface PortalDocument {
                   </section>
                   <section class="form-section">
                   <div class="section-heading">
-                    <div><h3>External parties</h3><p>Include any external collaborators, if applicable.</p></div>
+                    <div><h3>External parties</h3><p>Include external collaborators and their share of the same 100% contribution total.</p></div>
                     <ion-button fill="outline" size="small" (click)="addExternalParty()">Add external party</ion-button>
                   </div>
                   <ion-card *ngFor="let party of externalParties; let i = index" class="contributor-card">
@@ -321,39 +364,37 @@ interface PortalDocument {
                         <ion-item><ion-input label="Name" labelPlacement="stacked" [(ngModel)]="party.fullName"></ion-input></ion-item>
                         <ion-item><ion-input label="Company" labelPlacement="stacked" [(ngModel)]="party.company"></ion-input></ion-item>
                         <ion-item><ion-input label="Capacity" labelPlacement="stacked" [(ngModel)]="party.capacity"></ion-input></ion-item>
+                        <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="party.idPassport"></ion-input></ion-item>
+                        <ion-item>
+                          <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality" [(ngModel)]="party.nationality">
+                            <ion-select-option value="">Not specified</ion-select-option>
+                            <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
+                              {{ country.name }} ({{ country.alpha2 }})
+                            </ion-select-option>
+                          </ion-select>
+                        </ion-item>
+                        <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
+                          [(ngModel)]="party.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
                       </div>
                       <div class="contributor-actions">
                         <ion-button size="small" color="medium" fill="clear" (click)="removeExternalParty(i)">Remove party</ion-button>
                       </div>
                     </ion-card-content>
                   </ion-card>
+                  <ion-note>Combined contribution total: {{ contributionTotal }}% (must equal 100%).</ion-note>
                   </section>
                   <section class="form-section">
-                    <h3>Technical description</h3>
-                    <p class="section-description">Describe the invention in enough detail for the IP team and a patent or PBR specialist to assess it. Attach diagrams and supporting documents after saving the draft.</p>
-                    <ion-item><ion-textarea label="Prior art and its limitations" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorArtDescription" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Purpose of the invention and advantages over prior art" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.purposeOfInvention" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Detailed description of the invention, process, method or system" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.inventionDescription" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Examples and experimental data" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.examples" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Drawings, diagrams or schematics to include" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.drawingsDiagrams" [autoGrow]="true"></ion-textarea></ion-item>
-                    <div class="form-grid">
-                      <ion-item><ion-textarea label="Estimated South African market size (R)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.marketSize" [autoGrow]="true"></ion-textarea></ion-item>
-                      <ion-item><ion-textarea label="Potential users or customers" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.potentialUsers" [autoGrow]="true"></ion-textarea></ion-item>
-                    </div>
-                    <ion-item><ion-textarea label="Further work required to prove the invention" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.furtherWork" [autoGrow]="true"></ion-textarea></ion-item>
-                  </section>
-                  <section class="form-section">
-                    <h3>Disclosure, use and related work</h3>
-                    <ion-item><ion-textarea label="Previous disclosure (type, date and supporting copy, if available)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Planned publication or disclosure in the next six months (type and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.plannedDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Public use or sale, including tests or experiments (describe and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.publicUseOrSale" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Related developments by others (include citations)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relatedDevelopments" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Other persons or companies who may claim to have supported the research" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.otherResearchSupport" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Agreements that may affect commercial use (research, material transfer, NDA or funding)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relevantAgreements" [autoGrow]="true"></ion-textarea></ion-item>
+                    <h3>Attach detailed IP description</h3>
+                    <p class="section-description">Optional: select a PDF, Word document, PNG or JPEG (up to 25 MB). It will be attached when the draft is saved. You can also attach files to the saved draft.</p>
+                    <app-file-upload [deferred]="true" [disabled]="loading" [allowedMimeTypes]="uploadMimeTypes"
+                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                      (selectionChange)="setDisclosureAttachment($event)"
+                      (descriptionChange)="disclosureAttachmentDescription = $event"></app-file-upload>
                   </section>
                   <section class="form-section declaration-section">
-                    <h3>Declaration</h3>
+                    <h3>Declaration and signatures</h3>
                     <p class="section-description">By confirming, the inventors and enablers declare that this is a full and complete disclosure of the IP developed in the project in the course and scope of their ARC employment.</p>
+                    <p class="section-description">Each inventor's signature, date and place are entered in the Inventors and enablers section above. Other ARC inventors sign their own entries after the draft is saved.</p>
                     <div class="form-grid">
                       <ion-item><ion-input type="date" label="Declaration date" labelPlacement="stacked" [(ngModel)]="disclosure.declarationDate"></ion-input></ion-item>
                       <ion-item><ion-input label="Place" labelPlacement="stacked" [(ngModel)]="disclosure.declarationPlace"></ion-input></ion-item>
@@ -363,8 +404,30 @@ interface PortalDocument {
                       <ion-label>I confirm the declaration on behalf of the listed inventors and enablers.</ion-label>
                     </ion-item>
                   </section>
+                  <section class="form-section">
+                    <h3>2. Technical specification guideline</h3>
+                    <p class="section-description">Describe the invention for the IP team and a patent or PBR specialist. The invention title is in Project details above; use these questions for the technical description.</p>
+                    <ion-item><ion-textarea label="2.1 Prior art description and its limitations" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorArtDescription" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.2 Purpose of the invention and advantages over prior art" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.purposeOfInvention" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.3 Description of the invention, process, method or system" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.inventionDescription" [autoGrow]="true"></ion-textarea></ion-item>
+                    <p class="section-description">Include novel aspects, alternative forms and possible modifications.</p>
+                    <ion-item><ion-textarea label="2.4 Examples and experimental data" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.examples" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.5 Drawings, diagrams or schematics to include" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.drawingsDiagrams" [autoGrow]="true"></ion-textarea></ion-item>
+                    <p class="section-description">Select a supporting file above or add more files to the saved draft.</p>
+                    <div class="form-grid">
+                      <ion-item><ion-textarea label="2.6 Estimated South African market size (R)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.marketSize" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.7 Who needs the invention? Include potential customers, five companies with similar products and why they need it" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.potentialUsers" [autoGrow]="true"></ion-textarea></ion-item>
+                    </div>
+                    <ion-item><ion-textarea label="2.8 Further work required to prove the invention" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.furtherWork" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.9 Previous disclosure (type, date and supporting copy, if available)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.10 Planned publication or disclosure in the next six months (type and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.plannedDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.11 Public use or sale, including tests or experiments (describe and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.publicUseOrSale" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.12 Related developments by others (include citations)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relatedDevelopments" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.13 Other persons or companies who may claim to have supported the research" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.otherResearchSupport" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="2.14 Agreements that may affect commercial use (research, material transfer, NDA or funding)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relevantAgreements" [autoGrow]="true"></ion-textarea></ion-item>
+                  </section>
                   <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-                  <ion-note color="warning" *ngIf="!disclosureFormValid">Select a protection type, add an invention title and project name, complete the declaration, and ensure inventor signatures and contributions total 100%.</ion-note>
+                  <ion-note color="warning" *ngIf="!disclosureFormValid">Select a protection type, add an invention title and project name, complete the declaration, and ensure each ARC inventor is unique, manual contributors have signatures, external parties have names, and all contributions total 100% with at most two decimal places.</ion-note>
                   <div class="form-actions">
                     <ion-button class="primary-form-action" (click)="createDisclosure()" [disabled]="loading || !disclosureFormValid">
                       {{ loading ? 'Saving…' : 'Save draft' }}
@@ -372,8 +435,10 @@ interface PortalDocument {
                   </div>
                 </ion-card-content>
               </ion-card>
+              <h3 *ngIf="recordId">Attach detailed IP description or drawings</h3>
               <app-file-upload *ngIf="recordId" [endpointMetadata]="uploadMetadata"
-                [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
+                [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"
+                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></app-file-upload>
             </section>
             <section *ngIf="isAssessment && recordId">
               <p *ngIf="routePath === 'assessments/' + recordId && assessmentStatus" class="assessment-completion">
@@ -386,9 +451,31 @@ interface PortalDocument {
                 <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
                 <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
                 <ion-button *ngIf="assessmentMechanism === 'PBR'" fill="outline" [routerLink]="['/pbr/assessment', recordId]">Open PBR assessment</ion-button>
-                <ion-button *ngIf="assessmentMechanism === 'PATENT'" fill="outline" [routerLink]="['/patents/assessment', recordId]">Open prior-art assessment</ion-button>
                 <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" [routerLink]="['/assessments', recordId, 'submit']">Submit for senior review</ion-button>
               </div>
+              <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
+                <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
+                <ion-card-content>
+                  <p>Record the search, relevant prior art and its implications for the invention.</p>
+                  <p *ngIf="priorArtLoading">Loading prior-art assessment…</p>
+                  <ion-text color="danger" *ngIf="priorArtError"><p role="alert">{{ priorArtError }}</p></ion-text>
+                  <ion-textarea *ngIf="priorArtReady" label="Written prior-art review" labelPlacement="stacked"
+                    [(ngModel)]="priorArtReview" [maxlength]="10000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea>
+                  <div *ngIf="priorArtLegacyFields">
+                    <h3>Previously recorded prior-art information</h3>
+                    <pre>{{ priorArtLegacyFields | json }}</pre>
+                  </div>
+                  <ion-button *ngIf="assessmentEditable && priorArtReady" (click)="savePriorArt()"
+                    [disabled]="loading || !priorArtReview.trim()">Save prior-art review</ion-button>
+                  <p *ngIf="priorArtSaved">Prior-art review saved.</p>
+                  <h3>Supporting document (optional)</h3>
+                  <app-file-upload *ngIf="assessmentEditable" [uploadPath]="'/assessments/' + recordId + '/patent/priorart-doc'"
+                    [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="['application/pdf']" accept=".pdf"></app-file-upload>
+                  <app-window-commenter *ngFor="let window of patentWindows"
+                    [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
+                    (commentAdded)="markCommented($event)"></app-window-commenter>
+                </ion-card-content>
+              </ion-card>
               <ion-card *ngIf="assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
                 <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
@@ -645,7 +732,13 @@ export class WorkflowPageComponent {
   readonly uploadMimeTypes = this.uploadPath.includes('priorart-doc')
     || this.routePath.includes('office-actions')
     ? ['application/pdf']
-    : [
+    : this.isDisclosure ? [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'image/png',
+        'image/jpeg'
+      ] : [
         'application/pdf',
         'application/msword',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -654,6 +747,7 @@ export class WorkflowPageComponent {
   decisionComments = '';
   protectionMechanisms: ProtectionMechanism[] = [];
   selectedProtectionMechanismId: number | null = null;
+  readonly nationalities = [...iso31661].sort((a, b) => a.name.localeCompare(b.name));
   private readonly commentedWindowKeys = new Set<string>();
   signatureData = '';
   selectedCountryIds: number[] = [];
@@ -675,7 +769,7 @@ export class WorkflowPageComponent {
     date: new Date().toISOString().slice(0, 10),
     campusId: '',
     seniorResearchManagerId: '',
-    campusName: '',
+    campusName: this.auth.user?.campus ?? '',
     seniorResearchManagerName: '',
     title: '',
     projectName: '',
@@ -702,14 +796,11 @@ export class WorkflowPageComponent {
       relevantAgreements: ''
     }
   };
-  inventors: Array<{
-    fullName: string;
-    campusCompany: string;
-    nationality: string;
-    contributionPercent: number;
-    signatureDataUrl: string;
-  }> = [this.newInventor()];
-  externalParties: Array<{ fullName: string; company: string; capacity: string }> = [];
+  inventors: DisclosureInventor[] = [this.newInventor()];
+  externalParties: DisclosureExternalParty[] = [];
+  disclosureAttachment: File | null = null;
+  disclosureAttachmentDescription = '';
+  disclosureAttachmentError = '';
   readonly links = [
     { path: '/disclosures', label: 'Disclosures', description: 'View and manage submitted IP disclosures.', icon: 'document-text-outline' },
     { path: '/disclosures/new', label: 'Create disclosure', description: 'Record a new invention or research output.', icon: 'create-outline' },
@@ -726,6 +817,12 @@ export class WorkflowPageComponent {
   patentAssessmentStatus = '';
   assessmentDisclosureTitle = '';
   assessmentMechanismName = '';
+  priorArtReview = '';
+  priorArtLegacyFields: Record<string, unknown> | null = null;
+  priorArtLoading = false;
+  priorArtReady = false;
+  priorArtSaved = false;
+  priorArtError = '';
   payloadText = '{}';
   downloadingId: number | null = null;
 
@@ -804,28 +901,47 @@ export class WorkflowPageComponent {
     return typeof name === 'string' ? name : '';
   }
 
+  get contributionTotal(): number {
+    return [...this.inventors, ...this.externalParties]
+      .reduce((sum, person) => sum + Number(person.contributionPercent), 0);
+  }
+
+  private validContribution(value: number): boolean {
+    if (value === null || value === undefined || String(value).trim() === '') return false;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0 && number <= 100
+      && Math.abs(number * 100 - Math.round(number * 100)) < 1e-8;
+  }
+
   get disclosureFormValid(): boolean {
-    const contributionTotal = this.inventors.reduce(
-      (sum, inventor) => sum + Number(inventor.contributionPercent),
-      0
-    );
+    const usernames = this.inventors.flatMap((inventor) => inventor.arcUsername ? [inventor.arcUsername.toLowerCase()] : []);
     return Boolean(this.protectionMechanisms.find((item) => item.id === this.selectedProtectionMechanismId
       && (!this.workflowProtectionCode || item.code === this.workflowProtectionCode)))
       && this.disclosure.projectName.trim().length > 0
       && this.disclosure.title.trim().length > 0
       && this.disclosure.declarationConfirmed
       && this.disclosure.declarationPlace.trim().length > 0
+      && !this.disclosureAttachmentError
       && this.inventors.length > 0
+      && new Set(usernames).size === usernames.length
       && this.inventors.every((inventor) =>
         inventor.fullName.trim().length > 0
-        && Boolean(inventor.signatureDataUrl)
-        && Number(inventor.contributionPercent) >= 0
+        && Boolean(inventor.arcUsername || inventor.signatureDataUrl)
+        && (!inventor.arcUsername || !inventor.signatureDataUrl || this.isOwnInventor(inventor))
+        && this.validContribution(inventor.contributionPercent)
       )
-      && Math.abs(contributionTotal - 100) < 0.001;
+      && this.externalParties.every((party) => party.fullName.trim().length > 0 && this.validContribution(party.contributionPercent))
+      && Math.abs(this.contributionTotal - 100) < 0.001;
   }
 
   addInventor(): void {
     this.inventors.push(this.newInventor());
+  }
+
+  isOwnInventor(inventor: DisclosureInventor): boolean {
+    const username = this.auth.user?.username;
+    return Boolean(username && inventor.arcUsername
+      && username.toLowerCase() === inventor.arcUsername.toLowerCase());
   }
 
   removeInventor(index: number): void {
@@ -837,12 +953,37 @@ export class WorkflowPageComponent {
     if (inventor) inventor.signatureDataUrl = signatureDataUrl;
   }
 
+  setInventorName(index: number, name: string): void {
+    const inventor = this.inventors[index];
+    if (inventor && inventor.fullName !== name) {
+      inventor.fullName = name;
+      inventor.signatureDataUrl = '';
+      inventor.signatureDate = '';
+      inventor.signaturePlace = '';
+    }
+  }
+
+  setInventorAccount(index: number, username?: string): void {
+    const inventor = this.inventors[index];
+    if (inventor) {
+      inventor.arcUsername = username;
+      inventor.signatureDataUrl = '';
+      inventor.signatureDate = '';
+      inventor.signaturePlace = '';
+    }
+  }
+
   addExternalParty(): void {
-    this.externalParties.push({ fullName: '', company: '', capacity: '' });
+    this.externalParties.push({ fullName: '', company: '', capacity: '', idPassport: '', nationality: '', contributionPercent: 0 });
   }
 
   removeExternalParty(index: number): void {
     this.externalParties.splice(index, 1);
+  }
+
+  setDisclosureAttachment(selection: { file: File | null; error: string }): void {
+    this.disclosureAttachment = selection.file;
+    this.disclosureAttachmentError = selection.error;
   }
 
   async createDisclosure(): Promise<void> {
@@ -860,23 +1001,51 @@ export class WorkflowPageComponent {
       const disclosureId = response.disclosure?.id ?? response.id;
       if (!disclosureId) throw new Error('The backend did not return the disclosure identifier.');
 
+      const ownSignatures: Array<{ inventorId: number; inventor: DisclosureInventor }> = [];
       for (const inventor of this.inventors) {
-        await firstValueFrom(this.api.post(`/disclosures/${disclosureId}/inventors`, {
+        const added = await firstValueFrom(this.api.post<{ inventor?: { id: number } }>(`/disclosures/${disclosureId}/inventors`, {
           fullName: inventor.fullName,
           campusCompany: inventor.campusCompany,
+          idPassport: inventor.idPassport ?? '',
           nationality: inventor.nationality,
           contributionPercent: Number(inventor.contributionPercent),
-          signatureBase64: inventor.signatureDataUrl.replace(/^data:image\/png;base64,/, ''),
-          signatureContentType: 'image/png'
+          ...(inventor.arcUsername ? { arcUsername: inventor.arcUsername } : {
+            signatureBase64: inventor.signatureDataUrl.replace(/^data:image\/png;base64,/, ''),
+            signatureContentType: 'image/png',
+            ...(inventor.signatureDate ? { signatureDate: inventor.signatureDate } : {}),
+            ...(inventor.signaturePlace?.trim() ? { signaturePlace: inventor.signaturePlace.trim() } : {})
+          })
+        }));
+        if (inventor.arcUsername && inventor.signatureDataUrl) {
+          const inventorId = added.inventor?.id;
+          if (!Number.isInteger(inventorId) || !inventorId || inventorId < 1) {
+            throw new Error('The backend did not return the inventor identifier.');
+          }
+          ownSignatures.push({ inventorId, inventor });
+        }
+      }
+      for (const party of this.externalParties) {
+        await firstValueFrom(this.api.post(`/disclosures/${disclosureId}/external-parties`, {
+          ...party, contributionPercent: Number(party.contributionPercent)
         }));
       }
-      for (const party of this.externalParties.filter((item) => item.fullName.trim())) {
-        await firstValueFrom(this.api.post(`/disclosures/${disclosureId}/external-parties`, party));
+      if (this.disclosureAttachment) {
+        await firstValueFrom(this.documents.upload(this.disclosureAttachment, {
+          documentDescription: this.disclosureAttachmentDescription.trim()
+        }, `/disclosures/${disclosureId}/attach-description`));
+      }
+      for (const { inventorId, inventor } of ownSignatures) {
+        await firstValueFrom(this.api.post(`/disclosures/${disclosureId}/inventors/${inventorId}/sign`, {
+          signatureBase64: inventor.signatureDataUrl.replace(/^data:image\/png;base64,/, ''),
+          signatureContentType: 'image/png',
+          ...(inventor.signatureDate ? { signatureDate: inventor.signatureDate } : {}),
+          ...(inventor.signaturePlace?.trim() ? { signaturePlace: inventor.signaturePlace.trim() } : {})
+        }));
       }
       await this.router.navigate(['/disclosures', disclosureId]);
     } catch (error: unknown) {
       console.error('Disclosure draft could not be saved', error);
-      this.error = 'The draft or one of its related records could not be saved. Check the disclosure list before retrying.';
+      this.error = 'The draft, a contributor or the selected attachment could not be saved. A partial draft may exist; check the disclosure list before retrying.';
     } finally {
       this.loading = false;
     }
@@ -886,6 +1055,7 @@ export class WorkflowPageComponent {
     return {
       fullName: '',
       campusCompany: '',
+      idPassport: '',
       nationality: '',
       contributionPercent: 100,
       signatureDataUrl: ''
@@ -951,6 +1121,7 @@ export class WorkflowPageComponent {
           ?? (this.isDisclosure && this.recordId && result['disclosure'] ? [result['disclosure']] : [result]);
         this.loaded = true;
         this.loading = false;
+        if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') this.loadPriorArt();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -985,6 +1156,67 @@ export class WorkflowPageComponent {
   get assessmentStatus(): string {
     const status = this.asRecord(this.rows[0])['status'];
     return typeof status === 'string' ? status : '';
+  }
+
+  private loadPriorArt(): void {
+    this.priorArtLoading = true;
+    this.priorArtReady = false;
+    this.priorArtSaved = false;
+    this.priorArtError = '';
+    this.api.get<{ assessment: { priorArtJson: string | null } }>(`/assessments/${this.recordId}/patent`).subscribe({
+      next: (response) => {
+        try {
+          const raw = response.assessment.priorArtJson;
+          const value: unknown = raw === null ? {} : JSON.parse(raw);
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid prior-art record');
+          const record = value as Record<string, unknown>;
+          if (record['writtenPriorArtReview'] !== undefined && typeof record['writtenPriorArtReview'] !== 'string') {
+            throw new Error('Invalid prior-art review');
+          }
+          this.priorArtReview = typeof record['writtenPriorArtReview'] === 'string' ? record['writtenPriorArtReview'] : '';
+          const legacy = Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'writtenPriorArtReview'));
+          this.priorArtLegacyFields = Object.keys(legacy).length ? legacy : null;
+          this.priorArtReady = true;
+        } catch (error: unknown) {
+          console.error('Prior-art assessment data is invalid', error);
+          this.priorArtError = 'The saved prior-art data could not be displayed. Contact an administrator.';
+        }
+        this.priorArtLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          this.priorArtReview = '';
+          this.priorArtLegacyFields = null;
+          this.priorArtReady = true;
+        } else {
+          console.error('Prior-art assessment could not be loaded', error);
+          this.priorArtError = 'Could not load the prior-art assessment. Retry before editing.';
+        }
+        this.priorArtLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  savePriorArt(): void {
+    if (!this.recordId || !this.priorArtReady || !this.assessmentEditable || !this.priorArtReview.trim() || this.loading) return;
+    this.loading = true;
+    this.priorArtSaved = false;
+    this.priorArtError = '';
+    this.api.patch(`/assessments/${this.recordId}/patent/prior-art`, { review: this.priorArtReview.trim() }).subscribe({
+      next: () => {
+        this.loading = false;
+        this.priorArtSaved = true;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Prior-art assessment could not be saved', error);
+        this.priorArtError = 'Could not save the prior-art review. Check that the assessment is still editable and retry.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   submitDisclosure(): void {
