@@ -540,6 +540,7 @@ interface PortalDocument {
                   <ion-button *ngIf="assessmentEditable" (click)="savePbr()" [disabled]="loading || !pbrValid">Save PBR assessment</ion-button>
                 </ion-card-content>
               </ion-card>
+              <p>Record a written review of relevant prior varieties or developments, including sources and their implications. Supporting documents are optional.</p>
               <app-window-commenter *ngFor="let window of pbrWindows"
                 [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
@@ -705,7 +706,7 @@ export class WorkflowPageComponent {
   get canManageAssessments(): boolean {
     return this.auth.user?.roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role)) ?? false;
   }
-  readonly pbrWindows = ['PBR_OVERVIEW', 'PBR_INNOVATION', 'PBR_COMMERCIAL', 'PBR_ALIGNMENT', 'PBR_OWNERSHIP', 'PBR_COLLABORATORS', 'PBR_AGREEMENTS'];
+  readonly pbrWindows = ['PBR_PRIOR_VARIETY', 'PBR_OVERVIEW', 'PBR_INNOVATION', 'PBR_COMMERCIAL', 'PBR_ALIGNMENT', 'PBR_OWNERSHIP', 'PBR_COLLABORATORS', 'PBR_AGREEMENTS'];
   readonly assessmentWindows = ['ASSESSMENT_SUMMARY', 'PROTECTION_MECHANISM'];
   readonly patentWindows = ['PATENT_PRIORART_SUMMARY', 'PATENT_FILING_RECOMMENDATION', 'PATENT_OA_SUMMARY'];
   readonly pbrProperties: Array<{ key: 'isClarity' | 'isUniformity' | 'isStability' | 'isNovelty'; label: string }> = [
@@ -1070,8 +1071,9 @@ export class WorkflowPageComponent {
   get missingCommentLabels(): string[] {
     const required = this.routePath === `assessments/${this.recordId}`
       ? [...this.assessmentWindows, ...(this.assessmentMechanism === 'PBR' ? this.pbrWindows
-        : this.assessmentMechanism === 'PATENT' ? this.patentWindows : [])]
-      : this.isPbrAssessment ? this.pbrWindows : this.isPatent ? this.patentWindows : this.assessmentWindows;
+        : this.assessmentMechanism === 'PATENT' ? this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY') : [])]
+      : this.isPbrAssessment ? this.pbrWindows : this.isPatent
+        ? this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY') : this.assessmentWindows;
     return required.filter((window) => !this.commentedWindowKeys.has(window))
       .map((window) => commentWindowLabels[window] ?? window);
   }
@@ -1294,9 +1296,10 @@ export class WorkflowPageComponent {
       },
       error: (error: unknown) => {
         console.error('Assessment submission failed', error);
-        this.error = error instanceof HttpErrorResponse && error.status === 409
-          ? 'The assessment cannot be submitted in its current state.'
-          : 'Could not submit the assessment. Please retry.';
+        const detail: unknown = error instanceof HttpErrorResponse ? error.error : null;
+        const message = detail && typeof detail === 'object' && 'error' in detail
+          ? (detail as { error?: { message?: unknown } }).error?.message : null;
+        this.error = typeof message === 'string' ? message : 'Could not submit the assessment. Please retry.';
         this.loading = false;
         this.changeDetector.markForCheck();
       }
