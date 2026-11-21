@@ -450,7 +450,7 @@ interface PortalDocument {
                 <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
                 <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
                 <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
-                <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" [routerLink]="['/assessments', recordId, 'submit']">Submit for senior review</ion-button>
+                <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
               </div>
               <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
                 <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
@@ -1281,11 +1281,17 @@ export class WorkflowPageComponent {
   }
 
   submitAssessment(): void {
-    if (!this.isAssessmentSubmit || this.loading) return;
+    const inline = this.routePath === `assessments/${this.recordId}`;
+    if ((!this.isAssessmentSubmit && !inline) || !this.recordId || this.loading
+      || (inline && this.assessmentStatus !== 'IN_PROGRESS')) return;
     this.loading = true;
     this.error = '';
-    this.api.post(this.apiEndpoint, {}).subscribe({
-      next: () => { this.loading = false; void this.router.navigate(['/assessments', this.recordId]); },
+    this.api.post(`/assessments/${this.recordId}/submit`, {}).subscribe({
+      next: () => {
+        this.loading = false;
+        if (inline) this.load();
+        else void this.router.navigate(['/assessments', this.recordId]);
+      },
       error: (error: unknown) => {
         console.error('Assessment submission failed', error);
         this.error = error instanceof HttpErrorResponse && error.status === 409
