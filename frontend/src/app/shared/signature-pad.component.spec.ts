@@ -28,6 +28,8 @@ describe('SignaturePadComponent', () => {
     Object.defineProperty(component, 'canvasRef', { value: { nativeElement: canvas } });
     const emit = vi.spyOn(component.signature, 'emit');
 
+    component.emitSignature();
+    expect(emit).not.toHaveBeenCalled();
     component.start({ pointerId: 1, clientX: 170, clientY: 90 } as PointerEvent);
     component.draw({ clientX: 330, clientY: 160 } as PointerEvent);
     component.stop();
@@ -41,5 +43,7 @@ describe('SignaturePadComponent', () => {
     component.clear();
     expect(context.clearRect).toHaveBeenCalledWith(0, 0, 640, 180);
     expect(emit).toHaveBeenLastCalledWith('');
+    component.emitSignature();
+    expect(emit).toHaveBeenCalledTimes(2);
   });
 });
