@@ -50,7 +50,7 @@ test("SQLite test fixture only allows signed disclosure submissions totaling 100
     addInventor.run(disclosure.lastInsertRowid, "Inventor Two", 39.99, Buffer.from("signature"), "2026-01-01T00:00:00Z");
     assert.throws(() => submit.run(disclosure.lastInsertRowid), /requires signed inventors totaling 100 percent/);
 
-    addInventor.run(disclosure.lastInsertRowid, "Inventor Three", 0.01, Buffer.from("signature"), "2026-01-01T00:00:00Z");
+    db.prepare("INSERT INTO disclosure_external_parties(disclosureId,contribution) VALUES(?,?)").run(disclosure.lastInsertRowid, 0.01);
     assert.equal(submit.run(disclosure.lastInsertRowid).changes, 1);
     assert.equal(
       db.prepare("SELECT status FROM disclosures WHERE id=?").get(disclosure.lastInsertRowid).status,
