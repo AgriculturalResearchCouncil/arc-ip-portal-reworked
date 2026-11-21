@@ -88,7 +88,7 @@ assessmentRouter.get("/:id/pbr/strategy", requireRoles(...editRoles), asyncHandl
   res.json(result.recordset);
 }));
 
-assessmentRouter.put("/:id/pbr", requireRoles(...editRoles), asyncHandler(async (req, res) => {
+assessmentRouter.put("/:id/pbr", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), asyncHandler(async (req, res) => {
   const assessmentId = parseBody(idSchema, req.params.id);
   const body = parseBody(z.object({
     varietyOverview: z.string().max(4000).default(""),
@@ -99,10 +99,10 @@ assessmentRouter.put("/:id/pbr", requireRoles(...editRoles), asyncHandler(async 
     collaboratorRights: z.string().max(1500).default(""),
     fundingAgreements: z.string().max(1500).default(""),
     conclusion: z.enum(["Suitable", "AdditionalData", "NotRecommended"]),
-    isClarity: z.boolean().default(false),
-    isUniformity: z.boolean().default(false),
-    isStability: z.boolean().default(false),
-    isNovelty: z.boolean().default(false)
+    isClarity: z.boolean(),
+    isUniformity: z.boolean(),
+    isStability: z.boolean(),
+    isNovelty: z.boolean()
   }), req.body);
   const words = (value: string) => value.trim().split(/\s+/).filter(Boolean).length;
   if (words(body.varietyOverview) > 200 || [body.innovationNovelty, body.commercialPotential, body.strategicAlignment].some((value) => words(value) > 150)) {
