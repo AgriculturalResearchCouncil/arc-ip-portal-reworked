@@ -374,6 +374,26 @@ describe('shared disclosure navigation', () => {
     log.mockRestore();
   });
 
+  it('loads saved PBR details for the unified assessment, including unanswered legacy flags', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const assessment = { status: 'SIGNED_OFF', mechanismCode: 'PBR' };
+    const { component, get } = page('/assessments/2', '/assessments', assessment);
+    get.mockImplementation((path: string) => path === '/assessments/2/pbr'
+      ? of({ assessment: {
+          varietyOverview: 'Saved variety', innovationNovelty: 'Novelty', commercialPotential: null,
+          strategicAlignment: '', ownershipConfirmation: '', collaboratorRights: '', fundingAgreements: '',
+          conclusion: 'NotRecommended', isClarity: null, isUniformity: false, isStability: true, isNovelty: true
+        } })
+      : of(assessment));
+    component.load();
+    expect(component.pbrReady).toBe(true);
+    expect(component.assessmentEditable).toBe(false);
+    expect(component.pbr.varietyOverview).toBe('Saved variety');
+    expect(component.pbr.conclusion).toBe('NotRecommended');
+    expect(component.pbrMissingAnswers).toEqual(['Clarity']);
+    log.mockRestore();
+  });
+
   it('keeps the normal heading and reports a failure when the linked name cannot load', () => {
     const { component } = page('/assessments/2/submit', '/assessments/:id/submit', { status: 'IN_PROGRESS' },
       'Submit assessment for sign-off', 'POST');
