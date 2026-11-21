@@ -89,6 +89,9 @@ export async function provisionIdentity(identity: ArcIdentity): Promise<Authenti
     const rolesResult = await new sql.Request(transaction).input("userId", sql.Int, user.id)
       .query<{ name: string }>("SELECT r.name FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@userId ORDER BY r.name");
     const roles = rolesResult.recordset.map((row) => row.name).filter((role): role is UserRole => allowedRoles.has(role as UserRole));
+    await new sql.Request(transaction).input("userId", sql.Int, user.id)
+      .input("subject", sql.NVarChar(255), identity.subject)
+      .query("UPDATE dbo.disclosure_inventors SET userId=@userId WHERE userId IS NULL AND arcUsername=@subject");
     await transaction.commit();
     return {
       ...identity, email: user.email, name: user.displayName,
