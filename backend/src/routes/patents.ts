@@ -34,11 +34,38 @@ assessmentRouter.put("/:id/patent", requireRoles(...caseReaders), asyncHandler(a
   if (!assessment.recordset[0]) throw new HttpError(404, "Assessment not found", "not_found");
   const result = await query(
     `MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
-     USING (SELECT @assessmentId AS assessmentId) AS source ON target.assessmentId=source.assessmentId
+     USING (SELECT id AS assessmentId FROM dbo.assessments WITH (UPDLOCK,HOLDLOCK)
+       WHERE id=@assessmentId AND status IN ('IN_PROGRESS','SUBMITTED') AND seniorSignedAt IS NULL) AS source
+       ON target.assessmentId=source.assessmentId
      WHEN MATCHED THEN UPDATE SET priorArtJson=@report,updatedAt=SYSUTCDATETIME()
-     WHEN NOT MATCHED THEN INSERT(assessmentId,priorArtJson) VALUES(@assessmentId,@report)
+     WHEN NOT MATCHED THEN INSERT(assessmentId,priorArtJson) VALUES(source.assessmentId,@report)
      OUTPUT inserted.*;`,
     (request) => request.input("assessmentId", sql.Int, assessmentId).input("report", sql.NVarChar(sql.MAX), JSON.stringify(report)));
+  if (!result.recordset[0]) throw new HttpError(409, "Signed-off assessments cannot be changed", "workflow_conflict");
+  await auditMutation(req.user!, "patent.assessment.save", "assessment", assessmentId);
+  res.json({ assessment: result.recordset[0] });
+}));
+
+assessmentRouter.patch("/:id/patent/prior-art", requireRoles(...caseReaders), asyncHandler(async (req, res) => {
+  const assessmentId = parseBody(idSchema, req.params.id);
+  const { review } = parseBody(z.object({ review: nonEmptyString.max(10000) }), req.body);
+  const result = await query(
+    `MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
+     USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
+       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
+         AND a.status IN ('IN_PROGRESS','SUBMITTED') AND a.seniorSignedAt IS NULL) AS source
+       ON target.assessmentId=source.assessmentId
+     WHEN MATCHED AND (target.priorArtJson IS NULL OR
+       (ISJSON(target.priorArtJson)=1 AND LEFT(LTRIM(target.priorArtJson),1)='{'))
+       THEN UPDATE SET priorArtJson=JSON_MODIFY(COALESCE(target.priorArtJson,'{}'),'$.writtenPriorArtReview',@review),updatedAt=SYSUTCDATETIME()
+     WHEN NOT MATCHED THEN INSERT(assessmentId,priorArtJson)
+       VALUES(source.assessmentId,JSON_MODIFY('{}','$.writtenPriorArtReview',@review))
+     OUTPUT inserted.*;`,
+    (request) => request.input("assessmentId", sql.Int, assessmentId).input("review", sql.NVarChar(sql.MAX), review));
+  if (!result.recordset[0]) {
+    throw new HttpError(409, "Assessment is not editable or its prior-art data is invalid", "workflow_conflict");
+  }
   await auditMutation(req.user!, "patent.assessment.save", "assessment", assessmentId);
   res.json({ assessment: result.recordset[0] });
 }));
