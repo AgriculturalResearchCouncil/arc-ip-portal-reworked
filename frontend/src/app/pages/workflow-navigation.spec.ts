@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -18,18 +19,19 @@ function page(url: string, endpoint: string, response: unknown, title?: string, 
   const get = vi.fn().mockReturnValue(of(response));
   const post = vi.fn().mockReturnValue(of({}));
   const patch = vi.fn().mockReturnValue(of({}));
+  const signOff = vi.fn().mockReturnValue(of({}));
   const upload = vi.fn().mockReturnValue(of({ document: { id: 4 } }));
   const navigate = vi.fn().mockResolvedValue(true);
   const injector = Injector.create({ providers: [
     { provide: ApiService, useValue: { get, post, patch } },
     { provide: AuthService, useValue: { user: { roles: ['USER'], campus, username } } },
-    { provide: AssessmentService, useValue: {} },
+    { provide: AssessmentService, useValue: { signOff } },
     { provide: DocumentService, useValue: { upload } },
     { provide: Router, useValue: { url, navigate } },
     { provide: ActivatedRoute, useValue: { snapshot: { data: { endpoint, title, method, workflow }, paramMap: convertToParamMap({ id: 2 }) } } },
     { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
   ] });
-  return { component: runInInjectionContext(injector, () => new WorkflowPageComponent()), get, post, patch, navigate, upload };
+  return { component: runInInjectionContext(injector, () => new WorkflowPageComponent()), get, post, patch, navigate, upload, signOff };
 }
 
 describe('shared disclosure navigation', () => {
@@ -336,7 +338,8 @@ describe('shared disclosure navigation', () => {
     const { component, post, get, navigate } = page('/assessments/2', '/assessments', { status: 'IN_PROGRESS' });
     component.submitAssessment();
     expect(post).toHaveBeenCalledWith('/assessments/2/submit', {});
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(get.mock.calls.filter(([path]) => path === '/assessments/2')).toHaveLength(2);
+    expect(get.mock.calls.filter(([path]) => path === '/assessments/2/decisions')).toHaveLength(2);
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -401,6 +404,46 @@ describe('shared disclosure navigation', () => {
     expect(component.pbrMissingAnswers).toEqual(['Clarity']);
     expect(component.missingCommentLabels).toContain('Assessment summary');
     expect(component.missingCommentLabels).toContain('Variety overview');
+    log.mockRestore();
+  });
+
+  it('requires explicit PBR protectability answers without forcing a positive recommendation', () => {
+    const { component } = page('/assessments/2', '/assessments', { status: 'IN_PROGRESS', mechanismCode: 'PBR' });
+    component.pbr.conclusion = 'NotRecommended';
+    expect(component.pbrMissingAnswers).toHaveLength(4);
+    expect(component.pbrValid).toBe(false);
+    component.pbr.isClarity = false;
+    component.pbr.isUniformity = false;
+    component.pbr.isStability = false;
+    component.pbr.isNovelty = false;
+    expect(component.pbrValid).toBe(true);
+    expect(component.pbrWindows).toContain('PBR_PRIOR_VARIETY');
+    component.pbr.conclusion = 'Suitable';
+    expect(component.pbrValid).toBe(false);
+  });
+
+  it('allows a senior manager to return an incomplete assessment and displays the reason', () => {
+    const { component, signOff } = page('/assessments/2', '/assessments', { status: 'SUBMITTED', mechanismCode: 'PBR' });
+    component.decision = 'AdditionalInfoRequired';
+    component.decisionComments = 'Review the prior varieties';
+    expect(component.hasRequiredComments).toBe(false);
+    component.signOff();
+    expect(signOff).toHaveBeenCalledWith(2, { decision: 'AdditionalInfoRequired', comments: 'Review the prior varieties' });
+
+    const returned = page('/assessments/2', '/assessments', {
+      status: 'IN_PROGRESS', decision: 'AdditionalInfoRequired', decisionComments: 'Review the prior varieties'
+    });
+    expect(returned.component.returnedAssessmentComments).toBe('Review the prior varieties');
+  });
+
+  it('shows the specific server reason when assessment submission is blocked', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { component, post } = page('/assessments/2', '/assessments', { status: 'IN_PROGRESS', mechanismCode: 'PBR' });
+    post.mockReturnValue(throwError(() => new HttpErrorResponse({
+      status: 409, error: { error: { message: 'Record a written prior-variety review' } }
+    })));
+    component.submitAssessment();
+    expect(component.error).toBe('Record a written prior-variety review');
     log.mockRestore();
   });
 
