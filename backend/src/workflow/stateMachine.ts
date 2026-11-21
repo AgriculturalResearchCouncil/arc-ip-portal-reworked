@@ -4,10 +4,10 @@ export type DisclosureStatus = "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVE
 export type PatentPhase = "PROVISIONAL" | "PCT" | "NATIONAL" | "CLOSED";
 export type PatentStatus = "DRAFT" | "FILED" | "OFFICE_ACTION" | "GRANTED" | "CLOSED";
 
-export function assertDisclosureCanSubmit(inventors: Array<{ contribution: number; signedAt: Date | null }>): void {
-  const contributionCents = inventors.reduce((sum, inventor) => sum + Math.round(inventor.contribution * 100), 0);
+export function assertDisclosureCanSubmit(inventors: Array<{ contribution: number; signedAt: Date | null }>, externalParties: Array<{ contribution: number }> = []): void {
+  const contributionCents = [...inventors, ...externalParties].reduce((sum, person) => sum + Math.round(person.contribution * 100), 0);
   if (!inventors.length || contributionCents !== 10000) {
-    throw new HttpError(409, "Inventor contributions must total exactly 100%", "workflow_conflict");
+    throw new HttpError(409, "Inventor and external party contributions must total exactly 100%", "workflow_conflict");
   }
   if (inventors.some((inventor) => !inventor.signedAt)) {
     throw new HttpError(409, "All inventors must sign before submission", "workflow_conflict");
