@@ -99,6 +99,12 @@ The browser communicates with the portal API, not directly with ARC Auth. The ba
 - Store documents in SQL Server or use the configured filesystem storage option.
 - Navigate between portal pages and related records using breadcrumbs.
 
+### Legacy asset import
+
+On 21 November 2026, 922 IP records from the supplied staging backup were copied into `dbo.legacy_ip_assets` in `arc_ip_portal_reworked`, preserving their original fields and IDs. The two existing native asset-register rows were removed and retained in `dbo.legacy_asset_replacement_archive`; portal accounts and roles were not changed.
+
+**These are legacy records, not native filing records.** They are not yet displayed in the portal or linked to its disclosure, patent or PBR workflows. Related legacy tables remain in the isolated import database; full support for their record types and relationships is still outstanding. See the [database import notes](backend/README.md#legacy-ip-asset-import).
+
 ---
 
 ## Workflows and BPMN-style diagrams
