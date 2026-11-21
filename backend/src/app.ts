@@ -21,6 +21,7 @@ import protectionMechanismsRouter from "./routes/protectionMechanisms";
 import dashboardRouter from "./routes/dashboard";
 import searchRouter from "./routes/search";
 import assignmentsRouter from "./routes/assignments";
+import legacyAssetsRouter from "./routes/legacyAssets";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -44,6 +45,7 @@ api.use("/protection-mechanisms", protectionMechanismsRouter);
 api.use("/users", usersRouter);
 api.use("/disclosures", disclosuresRouter);
 api.use("/assignments", assignmentsRouter);
+api.use("/legacy-assets", legacyAssetsRouter);
 api.use("/assessments", assessmentsRouter);
 api.use("/assessments", pbrAssessmentRouter);
 api.use("/assessments", patentAssessmentRouter);
