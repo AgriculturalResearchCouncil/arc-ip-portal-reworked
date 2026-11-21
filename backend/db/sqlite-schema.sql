@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS disclosure_inventors (
   userId INTEGER REFERENCES users(id),
   fullName TEXT NOT NULL,
   campusCompany TEXT,
+  idPassport TEXT,
   nationality TEXT,
   signatureData BLOB NOT NULL,
   signatureContentType TEXT NOT NULL DEFAULT 'image/png',
@@ -97,6 +98,9 @@ CREATE TABLE IF NOT EXISTS disclosure_external_parties (
   fullName TEXT NOT NULL,
   company TEXT,
   capacity TEXT,
+  idPassport TEXT,
+  nationality TEXT,
+  contribution REAL NOT NULL DEFAULT 0 CHECK(contribution BETWEEN 0 AND 100),
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS assessments (
