@@ -391,6 +391,8 @@ describe('shared disclosure navigation', () => {
     expect(component.pbr.varietyOverview).toBe('Saved variety');
     expect(component.pbr.conclusion).toBe('NotRecommended');
     expect(component.pbrMissingAnswers).toEqual(['Clarity']);
+    expect(component.missingCommentLabels).toContain('Assessment summary');
+    expect(component.missingCommentLabels).toContain('Variety overview');
     log.mockRestore();
   });
 
