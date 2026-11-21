@@ -14,20 +14,22 @@ import { routes } from '../app.routes';
 
 vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
-function page(url: string, endpoint: string, response: unknown, title?: string, method?: string, workflow?: string) {
+function page(url: string, endpoint: string, response: unknown, title?: string, method?: string, workflow?: string, campus?: string | null, username?: string) {
   const get = vi.fn().mockReturnValue(of(response));
   const post = vi.fn().mockReturnValue(of({}));
+  const patch = vi.fn().mockReturnValue(of({}));
+  const upload = vi.fn().mockReturnValue(of({ document: { id: 4 } }));
   const navigate = vi.fn().mockResolvedValue(true);
   const injector = Injector.create({ providers: [
-    { provide: ApiService, useValue: { get, post } },
-    { provide: AuthService, useValue: { user: { roles: ['USER'] } } },
+    { provide: ApiService, useValue: { get, post, patch } },
+    { provide: AuthService, useValue: { user: { roles: ['USER'], campus, username } } },
     { provide: AssessmentService, useValue: {} },
-    { provide: DocumentService, useValue: {} },
+    { provide: DocumentService, useValue: { upload } },
     { provide: Router, useValue: { url, navigate } },
     { provide: ActivatedRoute, useValue: { snapshot: { data: { endpoint, title, method, workflow }, paramMap: convertToParamMap({ id: 2 }) } } },
     { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
   ] });
-  return { component: runInInjectionContext(injector, () => new WorkflowPageComponent()), get, post, navigate };
+  return { component: runInInjectionContext(injector, () => new WorkflowPageComponent()), get, post, patch, navigate, upload };
 }
 
 describe('shared disclosure navigation', () => {
@@ -116,6 +118,175 @@ describe('shared disclosure navigation', () => {
     expect(component.disclosureFormTitle).toBe('Create Patent disclosure form');
   });
 
+  it('saves an ARC inventor unsigned for that inventor to sign later', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST');
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.inventors[0] = {
+      fullName: 'Inventor', arcUsername: 'inventor', campusCompany: '', nationality: '',
+      contributionPercent: 100, signatureDataUrl: ''
+    };
+    expect(component.disclosureFormValid).toBe(true);
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } })).mockReturnValue(of({}));
+    await component.createDisclosure();
+    expect(post).toHaveBeenNthCalledWith(2, '/disclosures/8/inventors', expect.objectContaining({ arcUsername: 'inventor' }));
+    expect(post.mock.calls[1][1]).not.toHaveProperty('signatureBase64');
+    component.inventors.push({ ...component.inventors[0], contributionPercent: 0, arcUsername: 'INVENTOR' });
+    expect(component.disclosureFormValid).toBe(false);
+    component.inventors.pop();
+    component.setInventorAccount(0, undefined);
+    expect(component.disclosureFormValid).toBe(false);
+  });
+
+  it('prefills the editable campus and retains each manual inventor’s signature date and place', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST', undefined, 'iscw');
+    expect(component.disclosure.campusName).toBe('iscw');
+    component.disclosure.campusName = 'Other campus';
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.disclosure.technicalDetails.potentialUsers = 'Customers and competing companies';
+    component.inventors[0] = {
+      fullName: 'External inventor', campusCompany: 'Company', nationality: 'ZA',
+      contributionPercent: 100, signatureDataUrl: 'data:image/png;base64,abc',
+      signatureDate: '2026-11-20', signaturePlace: 'Pretoria'
+    };
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } })).mockReturnValue(of({}));
+    await component.createDisclosure();
+    expect(post).toHaveBeenNthCalledWith(1, '/disclosures', expect.objectContaining({
+      campusName: 'Other campus', technicalDetails: expect.objectContaining({ potentialUsers: 'Customers and competing companies' })
+    }));
+    expect(post).toHaveBeenNthCalledWith(2, '/disclosures/8/inventors', expect.objectContaining({
+      signatureDate: '2026-11-20', signaturePlace: 'Pretoria'
+    }));
+    expect(post.mock.calls[1][1].nationality).toBe('ZA');
+    expect(component.nationalities.find((country) => country.alpha2 === 'ZA')?.name).toBe('South Africa');
+    expect(component.nationalities.find((country) => country.alpha2 === 'ZW')?.name).toBe('Zimbabwe');
+    expect(component.nationalities.find((country) => country.alpha2 === 'NA')?.name).toBe('Namibia');
+    expect(page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST').component.disclosure.campusName).toBe('');
+  });
+
+  it('lets only the signed-in inventor sign during draft creation', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST', undefined, undefined, 'Creator');
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.inventors[0] = {
+      fullName: 'Creator', arcUsername: 'creator', campusCompany: '', nationality: 'ZA',
+      contributionPercent: 100, signatureDataUrl: 'data:image/png;base64,abc',
+      signatureDate: '2026-11-20', signaturePlace: 'Pretoria'
+    };
+    expect(component.isOwnInventor(component.inventors[0])).toBe(true);
+    component.externalParties.push({ fullName: 'Partner', company: 'Company', capacity: 'Collaborator', idPassport: '', nationality: '', contributionPercent: 0 });
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } }))
+      .mockReturnValueOnce(of({ inventor: { id: 3 } }))
+      .mockReturnValue(of({}));
+    await component.createDisclosure();
+    expect(post).toHaveBeenNthCalledWith(3, '/disclosures/8/external-parties', expect.objectContaining({ fullName: 'Partner' }));
+    expect(post).toHaveBeenNthCalledWith(4, '/disclosures/8/inventors/3/sign', {
+      signatureBase64: 'abc', signatureContentType: 'image/png',
+      signatureDate: '2026-11-20', signaturePlace: 'Pretoria'
+    });
+    component.inventors[0].arcUsername = 'someone-else';
+    expect(component.isOwnInventor(component.inventors[0])).toBe(false);
+    expect(component.disclosureFormValid).toBe(false);
+  });
+
+  it('saves identity details and counts external shares in the combined contribution total', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST');
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.inventors[0] = {
+      fullName: 'Inventor', campusCompany: '', idPassport: 'ID-123', nationality: 'ZA',
+      contributionPercent: 60, signatureDataUrl: 'data:image/png;base64,abc'
+    };
+    component.addExternalParty();
+    component.externalParties[0] = {
+      fullName: 'Partner', company: 'Partner Co', capacity: 'Collaborator', idPassport: 'P-456',
+      nationality: 'ZW', contributionPercent: 40
+    };
+    expect(component.contributionTotal).toBe(100);
+    expect(component.disclosureFormValid).toBe(true);
+    component.externalParties[0].contributionPercent = 40.001;
+    expect(component.disclosureFormValid).toBe(false);
+    component.externalParties[0].contributionPercent = 41;
+    expect(component.disclosureFormValid).toBe(false);
+    component.externalParties[0].contributionPercent = 40;
+    component.externalParties[0].fullName = '';
+    expect(component.disclosureFormValid).toBe(false);
+    component.externalParties[0].fullName = 'Partner';
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } })).mockReturnValue(of({}));
+    await component.createDisclosure();
+    expect(post).toHaveBeenNthCalledWith(2, '/disclosures/8/inventors', expect.objectContaining({ idPassport: 'ID-123', contributionPercent: 60 }));
+    expect(post).toHaveBeenNthCalledWith(3, '/disclosures/8/external-parties', expect.objectContaining({
+      company: 'Partner Co', idPassport: 'P-456', nationality: 'ZW', contributionPercent: 40
+    }));
+  });
+
+  it('attaches a selected technical description before the creator signs', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post, upload, navigate } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST', undefined, undefined, 'Creator');
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.inventors[0] = {
+      fullName: 'Creator', arcUsername: 'creator', campusCompany: '', nationality: 'ZA',
+      contributionPercent: 100, signatureDataUrl: 'data:image/png;base64,abc'
+    };
+    const file = new File(['%PDF-'], 'technical.pdf', { type: 'application/pdf' });
+    component.setDisclosureAttachment({ file: null, error: 'Invalid file' });
+    expect(component.disclosureFormValid).toBe(false);
+    component.setDisclosureAttachment({ file, error: '' });
+    component.disclosureAttachmentDescription = '  Technical description  ';
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } }))
+      .mockReturnValueOnce(of({ inventor: { id: 3 } }))
+      .mockReturnValue(of({}));
+    await component.createDisclosure();
+    expect(upload).toHaveBeenCalledWith(file, { documentDescription: 'Technical description' }, '/disclosures/8/attach-description');
+    expect(upload.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[2]);
+    expect(post).toHaveBeenNthCalledWith(3, '/disclosures/8/inventors/3/sign', expect.any(Object));
+    expect(navigate).toHaveBeenCalledWith(['/disclosures', 8]);
+  });
+
+  it('reports an attachment failure without signing or navigating away', async () => {
+    const mechanisms = [{ id: 1, code: 'PATENT', name: 'Patent', description: null }];
+    const { component, post, upload, navigate } = page('/disclosures/new', '/disclosures', mechanisms, 'Create disclosure', 'POST', undefined, undefined, 'Creator');
+    component.selectedProtectionMechanismId = 1;
+    component.disclosure.title = 'New IP';
+    component.disclosure.projectName = 'Project';
+    component.disclosure.declarationConfirmed = true;
+    component.disclosure.declarationPlace = 'Pretoria';
+    component.inventors[0] = {
+      fullName: 'Creator', arcUsername: 'creator', campusCompany: '', nationality: 'ZA',
+      contributionPercent: 100, signatureDataUrl: 'data:image/png;base64,abc'
+    };
+    component.setDisclosureAttachment({ file: new File(['%PDF-'], 'technical.pdf', { type: 'application/pdf' }), error: '' });
+    post.mockReturnValueOnce(of({ disclosure: { id: 8 } })).mockReturnValueOnce(of({ inventor: { id: 3 } }));
+    upload.mockReturnValue(throwError(() => new Error('upload failed')));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await component.createDisclosure();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(component.error).toContain('partial draft');
+    log.mockRestore();
+  });
+
   it('shows the saved requested type while supporting older disclosures', () => {
     const typed = page('/disclosures/2', '/disclosures', { disclosure: { title: 'Crop', requestedProtectionMechanismCode: 'PBR', requestedProtectionMechanismName: 'Plant Breeders Rights' } }, 'Disclosure details');
     expect(typed.component.pageTitle).toBe('PBR disclosure details');
@@ -183,6 +354,24 @@ describe('shared disclosure navigation', () => {
     expect(disclosure.component.assetSubtitle).toBe('Crop innovation');
     const patentCase = page('/patents/cases/2', '/patent/cases', { patentCase: { title: 'Crop innovation' } });
     expect(patentCase.component.assetSubtitle).toBe('Patent · Crop innovation');
+  });
+
+  it('loads and saves the written prior-art review on the assessment page without replacing legacy data', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const assessment = { status: 'IN_PROGRESS', mechanismCode: 'PATENT' };
+    const { component, get, patch } = page('/assessments/2', '/assessments', assessment);
+    get.mockImplementation((path: string) => path === '/assessments/2/patent'
+      ? of({ assessment: { priorArtJson: JSON.stringify({ legacySource: 'Previous search', writtenPriorArtReview: 'Existing review' }) } })
+      : of(assessment));
+    component.load();
+    expect(component.priorArtReady).toBe(true);
+    expect(component.priorArtReview).toBe('Existing review');
+    expect(component.priorArtLegacyFields).toEqual({ legacySource: 'Previous search' });
+    component.priorArtReview = ' Revised review ';
+    component.savePriorArt();
+    expect(patch).toHaveBeenCalledWith('/assessments/2/patent/prior-art', { review: 'Revised review' });
+    expect(component.priorArtSaved).toBe(true);
+    log.mockRestore();
   });
 
   it('keeps the normal heading and reports a failure when the linked name cannot load', () => {
