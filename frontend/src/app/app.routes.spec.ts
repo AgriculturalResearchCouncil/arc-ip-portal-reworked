@@ -8,6 +8,7 @@ import { SessionExpiredComponent } from './pages/auth/session-expired.component'
 import { WorkflowPageComponent } from './pages/workflow-page.component';
 import { UserRolesComponent } from './pages/admin/user-roles.component';
 import { AuditLogComponent } from './pages/audit/audit-log.component';
+import { LegacyAssetsComponent } from './pages/legacy-assets.component';
 import { roleGuard } from './core/auth/role.guard';
 import { readFileSync } from 'node:fs';
 import { Injector, runInInjectionContext } from '@angular/core';
@@ -98,5 +99,22 @@ describe('application layout routes', () => {
     const route = shell?.children?.find((item) => item.path === 'audit');
     expect(route?.component).toBe(AuditLogComponent);
     expect(route?.data?.['roles']).toEqual(['ADMIN', 'SENIOR_MANAGER']);
+  });
+
+  it('restricts legacy assets in the route and sidebar to the roles allowed by the API', () => {
+    const route = shell?.children?.find((item) => item.path === 'legacy-assets');
+    expect(route?.component).toBe(LegacyAssetsComponent);
+    expect(route?.canActivate).toContain(roleGuard);
+    expect(route?.data?.['roles']).toEqual(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN']);
+    for (const role of ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN', 'USER', 'PATENT_ATTORNEY']) {
+      const injector = Injector.create({ providers: [
+        { provide: AuthService, useValue: { user: { roles: [role] } } },
+        { provide: Router, useValue: {} },
+        { provide: MenuController, useValue: {} }
+      ] });
+      const component = runInInjectionContext(injector, () => new AppShellComponent());
+      expect(!!component.visibleMenu.find((item) => item.path === '/legacy-assets'))
+        .toBe(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role));
+    }
   });
 });

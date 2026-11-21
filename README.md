@@ -103,7 +103,9 @@ The browser communicates with the portal API, not directly with ARC Auth. The ba
 
 On 21 November 2026, 922 IP records from the supplied staging backup were copied into `dbo.legacy_ip_assets` in `arc_ip_portal_reworked`, preserving their original fields and IDs. The two existing native asset-register rows were removed and retained in `dbo.legacy_asset_replacement_archive`; portal accounts and roles were not changed.
 
-**These are legacy records, not native filing records.** They are not yet displayed in the portal or linked to its disclosure, patent or PBR workflows. Related legacy tables remain in the isolated import database; full support for their record types and relationships is still outstanding. See the [database import notes](backend/README.md#legacy-ip-asset-import).
+The **Legacy IP assets** sidebar page lets IP managers, senior managers and administrators search, page through and view these records. It is read-only and separate from the native asset register. Source owner and institute IDs are not verified portal links. Access is enforced by both the page and the API.
+
+**These are legacy records, not native filing records.** They are not linked to the portal's disclosure, patent or PBR workflows or included in global search. Related legacy tables remain in the isolated import database; full support for their record types and relationships is still outstanding. The legacy page requires an environment containing the imported table. See the [database import notes](backend/README.md#legacy-ip-asset-import).
 
 ---
 

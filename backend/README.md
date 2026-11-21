@@ -42,7 +42,18 @@ On 21 November 2026, the supplied SQL Server backup was loaded into the isolated
 
 The approved one-time [asset import](db/migrations/20261121-import-legacy-ip-assets.sql) copied all 922 `ip_records` rows, including their original GUIDs and fields, into `dbo.legacy_ip_assets` in `arc_ip_portal_reworked`. It verified the staged data fingerprint before and after the copy. The two existing `dbo.asset_register` rows were removed and retained in `dbo.legacy_asset_replacement_archive`; users and roles were not modified. `dbo.legacy_asset_import` records the source database, file and asset fingerprints, counts and import time. The migration is deliberately guarded against repeat execution and must not be rerun as a normal schema deployment.
 
-These records do **not** appear in the existing portal asset or filing screens and do not have fabricated disclosure, owner or filing links. Related legacy data remains in the isolated import database and has not been migrated into the reworked workflows. Portal support, access rules, relationship mapping and full migration of the other record types remain to be implemented. Restrict access to both databases and plan retention for the staging copy and replacement archive; the archive of two rows is not a full database backup.
+The read-only **Legacy IP assets** page and `GET /api/legacy-assets` and `GET /api/legacy-assets/:id` endpoints are restricted to `MANAGER_IP`, `SENIOR_MANAGER` and `ADMIN`. The list supports pagination and literal text search across title, type and status. The previous system's reference fields remain preserved in the database but are not displayed. Original IDs are shown as source identifiers, not verified account or disclosure links. The endpoints require `dbo.legacy_ip_assets`, which was created by the one-time import in the destination database.
+
+These records do **not** appear in the existing native asset or filing screens or global search and do not have fabricated disclosure, owner or filing links. Related legacy data remains in the isolated import database and has not been migrated into the reworked workflows. Relationship mapping and full migration of the other record types remain to be implemented. Restrict access to both databases and plan retention for the staging copy and replacement archive; the archive of two rows is not a full database backup.
+
+To verify the imported records through the read-only API against the configured `arc_ip_portal_reworked` database, run from the backend directory in PowerShell:
+
+```powershell
+npm run build
+$env:RUN_LEGACY_ASSET_LIVE_READ_TEST='1'
+node --test tests\legacy-assets-live-sql-server.test.cjs
+Remove-Item Env:\RUN_LEGACY_ASSET_LIVE_READ_TEST
+```
 
 Automated tests also use an in-memory SQLite fixture (`npm run test:sqlite`). This exercises selected relational constraints and disclosure submission rules only; it is not the application database provider and does not execute the API's SQL Server queries. SQLite test data is temporary and is never migrated to SQL Server. Production and live API integration remain SQL Server-only.
 
