@@ -7,12 +7,14 @@ export type AppRole =
 
 export interface AuthUser {
   id: number;
+  username?: string;
   email: string;
   displayName: string;
   firstName?: string | null;
   lastName?: string | null;
   department?: string | null;
   title?: string | null;
+  campus?: string | null;
   roles: AppRole[];
 }
 
