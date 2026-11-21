@@ -69,6 +69,17 @@ router.post("/applications/:id/submit-form", requireRoles("USER"), asyncHandler(
   res.json({ application: result.recordset[0] });
 }));
 
+assessmentRouter.get("/:id/pbr", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), asyncHandler(async (req, res) => {
+  const assessmentId = parseBody(idSchema, req.params.id);
+  const result = await query(
+    `SELECT varietyOverview,innovationNovelty,commercialPotential,strategicAlignment,ownershipConfirmation,
+       collaboratorRights,fundingAgreements,conclusion,isClarity,isUniformity,isStability,isNovelty
+     FROM dbo.pbr_assessments WHERE assessmentId=@id`,
+    (request) => request.input("id", sql.Int, assessmentId));
+  if (!result.recordset[0]) throw new HttpError(404, "PBR assessment not found", "not_found");
+  res.json({ assessment: result.recordset[0] });
+}));
+
 assessmentRouter.get("/:id/pbr/strategy", requireRoles(...editRoles), asyncHandler(async (req, res) => {
   const assessmentId = parseBody(idSchema, req.params.id);
   const result = await query(
@@ -101,29 +112,43 @@ assessmentRouter.put("/:id/pbr", requireRoles(...editRoles), asyncHandler(async 
     throw new HttpError(400, "All four protectability answers are required for a suitable conclusion", "validation_error");
   }
   const selectionMask = Number(body.isClarity) | (Number(body.isUniformity) << 1) | (Number(body.isStability) << 2) | (Number(body.isNovelty) << 3);
-  if (selectionMask < 1 || selectionMask > 15) throw new HttpError(400, "Select at least one protectability answer", "validation_error");
-  const assessment = await query<{ disclosureId: number; status: string }>("SELECT disclosureId,status FROM dbo.assessments WHERE id=@id",
-    (request) => request.input("id", sql.Int, assessmentId));
-  if (!assessment.recordset[0]) throw new HttpError(404, "Assessment not found", "not_found");
-  if (assessment.recordset[0].status === "SIGNED_OFF") throw new HttpError(409, "Signed-off assessments are immutable", "workflow_conflict");
-  let pbr = await query<{ id: number; status: string }>("SELECT id,status FROM dbo.pbrs WHERE assessmentId=@id", (request) => request.input("id", sql.Int, assessmentId));
-  if (!pbr.recordset[0]) {
-    const available = await query<{ id: number; status: string }>(
-      "SELECT TOP 1 id,status FROM dbo.pbrs WHERE disclosureId=@disclosureId AND assessmentId IS NULL AND status<>'CLOSED' ORDER BY createdAt",
-      (request) => request.input("disclosureId", sql.Int, assessment.recordset[0].disclosureId));
-    if (available.recordset[0]) {
-      await query("UPDATE dbo.pbrs SET assessmentId=@assessmentId,updatedAt=SYSUTCDATETIME() WHERE id=@id",
-        (request) => request.input("id", sql.Int, available.recordset[0].id).input("assessmentId", sql.Int, assessmentId));
-      pbr = available;
-    } else {
-      pbr = await query<{ id: number; status: string }>(
-        "INSERT dbo.pbrs(disclosureId,assessmentId,createdBy) OUTPUT inserted.id,inserted.status VALUES(@disclosureId,@assessmentId,@userId)",
-        (request) => request.input("disclosureId", sql.Int, assessment.recordset[0].disclosureId)
-          .input("assessmentId", sql.Int, assessmentId).input("userId", sql.Int, req.user!.id));
+  const transaction = new sql.Transaction(await getPool());
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  let saved: Record<string, unknown> | undefined;
+  try {
+    const assessment = await new sql.Request(transaction).input("id", sql.Int, assessmentId)
+      .query<{ disclosureId: number; status: string; seniorSignedAt: Date | null }>(
+        "SELECT disclosureId,status,seniorSignedAt FROM dbo.assessments WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
+    if (!assessment.recordset[0]) throw new HttpError(404, "Assessment not found", "not_found");
+    if (assessment.recordset[0].status === "SIGNED_OFF" || assessment.recordset[0].seniorSignedAt) {
+      throw new HttpError(409, "Signed-off assessments are immutable", "workflow_conflict");
     }
-  }
-  if (pbr.recordset[0].status === "CLOSED") throw new HttpError(409, "Closed PBR assessments are immutable", "workflow_conflict");
-  const saved = await query(
+    let pbr = await new sql.Request(transaction).input("id", sql.Int, assessmentId)
+      .query<{ id: number; status: string }>("SELECT id,status FROM dbo.pbrs WHERE assessmentId=@id");
+    if (!pbr.recordset[0]) {
+      const available = await new sql.Request(transaction).input("disclosureId", sql.Int, assessment.recordset[0].disclosureId)
+        .query<{ id: number; status: string }>(
+          "SELECT TOP 1 id,status FROM dbo.pbrs WITH (UPDLOCK,HOLDLOCK) WHERE disclosureId=@disclosureId AND assessmentId IS NULL AND status<>'CLOSED' ORDER BY createdAt");
+      if (available.recordset[0]) {
+        await new sql.Request(transaction).input("id", sql.Int, available.recordset[0].id).input("assessmentId", sql.Int, assessmentId)
+          .query("UPDATE dbo.pbrs SET assessmentId=@assessmentId,updatedAt=SYSUTCDATETIME() WHERE id=@id");
+        pbr = available;
+      } else {
+        pbr = await new sql.Request(transaction).input("disclosureId", sql.Int, assessment.recordset[0].disclosureId)
+          .input("assessmentId", sql.Int, assessmentId).input("userId", sql.Int, req.user!.id)
+          .query<{ id: number; status: string }>(
+            "INSERT dbo.pbrs(disclosureId,assessmentId,createdBy) OUTPUT inserted.id,inserted.status VALUES(@disclosureId,@assessmentId,@userId)");
+      }
+    }
+    if (pbr.recordset[0].status === "CLOSED") throw new HttpError(409, "Closed PBR assessments are immutable", "workflow_conflict");
+    const result = await new sql.Request(transaction).input("assessmentId", sql.Int, assessmentId).input("pbrId", sql.Int, pbr.recordset[0].id)
+      .input("userId", sql.Int, req.user!.id).input("mask", sql.TinyInt, selectionMask)
+      .input("overview", sql.NVarChar(4000), body.varietyOverview).input("novelty", sql.NVarChar(3000), body.innovationNovelty)
+      .input("commercial", sql.NVarChar(3000), body.commercialPotential).input("alignment", sql.NVarChar(3000), body.strategicAlignment)
+      .input("ownership", sql.NVarChar(1500), body.ownershipConfirmation).input("collaborators", sql.NVarChar(1500), body.collaboratorRights)
+      .input("funding", sql.NVarChar(1500), body.fundingAgreements).input("conclusion", sql.NVarChar(40), body.conclusion)
+      .input("clarity", sql.Bit, body.isClarity).input("uniformity", sql.Bit, body.isUniformity)
+      .input("stability", sql.Bit, body.isStability).input("isNovelty", sql.Bit, body.isNovelty).query(
     `MERGE dbo.pbr_assessments WITH (HOLDLOCK) AS target
      USING (SELECT @assessmentId AS assessmentId) AS source ON target.assessmentId=source.assessmentId
      WHEN MATCHED THEN UPDATE SET pbrId=@pbrId,assessorId=@userId,selectionMask=@mask,varietyOverview=@overview,
@@ -132,20 +157,19 @@ assessmentRouter.put("/:id/pbr", requireRoles(...editRoles), asyncHandler(async 
        conclusion=@conclusion,isClarity=@clarity,isUniformity=@uniformity,isStability=@stability,isNovelty=@isNovelty
      WHEN NOT MATCHED THEN INSERT(pbrId,assessmentId,assessorId,selectionMask,varietyOverview,innovationNovelty,commercialPotential,strategicAlignment,ownershipConfirmation,collaboratorRights,fundingAgreements,conclusion,isClarity,isUniformity,isStability,isNovelty)
        VALUES(@pbrId,@assessmentId,@userId,@mask,@overview,@novelty,@commercial,@alignment,@ownership,@collaborators,@funding,@conclusion,@clarity,@uniformity,@stability,@isNovelty)
-     OUTPUT inserted.*;`,
-    (request) => request.input("assessmentId", sql.Int, assessmentId).input("pbrId", sql.Int, pbr.recordset[0].id)
-      .input("userId", sql.Int, req.user!.id).input("mask", sql.TinyInt, selectionMask)
-      .input("overview", sql.NVarChar(4000), body.varietyOverview).input("novelty", sql.NVarChar(3000), body.innovationNovelty)
-      .input("commercial", sql.NVarChar(3000), body.commercialPotential).input("alignment", sql.NVarChar(3000), body.strategicAlignment)
-      .input("ownership", sql.NVarChar(1500), body.ownershipConfirmation).input("collaborators", sql.NVarChar(1500), body.collaboratorRights)
-      .input("funding", sql.NVarChar(1500), body.fundingAgreements).input("conclusion", sql.NVarChar(40), body.conclusion)
-      .input("clarity", sql.Bit, body.isClarity).input("uniformity", sql.Bit, body.isUniformity)
-      .input("stability", sql.Bit, body.isStability).input("isNovelty", sql.Bit, body.isNovelty)
-  );
-  await query("UPDATE dbo.pbrs SET status='ASSESSED',updatedAt=SYSUTCDATETIME() WHERE id=@id AND status<>'CLOSED'",
-    (request) => request.input("id", sql.Int, pbr.recordset[0].id));
-  await auditMutation(req.user!, "pbr.assessment.save", "pbr_assessment", assessmentId, { conclusion: body.conclusion });
-  res.json({ assessment: saved.recordset[0] });
+     OUTPUT inserted.*;`);
+    saved = result.recordset[0] as Record<string, unknown>;
+    await new sql.Request(transaction).input("id", sql.Int, pbr.recordset[0].id)
+      .query("UPDATE dbo.pbrs SET status='ASSESSED',updatedAt=SYSUTCDATETIME() WHERE id=@id AND status<>'CLOSED'");
+    await new sql.Request(transaction).input("userId", sql.Int, req.user!.id).input("id", sql.Int, assessmentId)
+      .input("details", sql.NVarChar(sql.MAX), JSON.stringify({ conclusion: body.conclusion }))
+      .query("INSERT dbo.audit_events(userId,action,resourceType,resourceId,detailsJson) VALUES(@userId,'pbr.assessment.save','pbr_assessment',@id,@details)");
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+  res.json({ assessment: saved });
 }));
 
 assessmentRouter.post("/:id/pbr/strategy", requireRoles(...editRoles), asyncHandler(async (req, res) => {
