@@ -13,12 +13,12 @@ import { DocumentService } from '../core/services/document.service';
     <div class="upload-fields">
       <label class="file-input-label">
         Choose a document
-        <input #fileInput type="file" [attr.accept]="accept" [disabled]="uploading" (change)="select($event)">
+        <input #fileInput type="file" [attr.accept]="accept" [disabled]="uploading || disabled" (change)="select($event)">
       </label>
     </div>
     <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
     <ion-textarea label="Document description (optional)" labelPlacement="stacked"
-      [(ngModel)]="description" [maxlength]="2000" [disabled]="uploading" [autoGrow]="true"
+      [(ngModel)]="description" (ngModelChange)="descriptionChange.emit($event)" [maxlength]="2000" [disabled]="uploading || disabled" [autoGrow]="true"
       placeholder="Describe this document and its purpose"></ion-textarea>
     <ng-container *ngIf="isOfficeAction">
       <ion-input type="date" label="Response due date" labelPlacement="stacked" [(ngModel)]="dueDate"></ion-input>
@@ -27,7 +27,7 @@ import { DocumentService } from '../core/services/document.service';
     </ng-container>
     <div class="upload-footer">
       <span *ngIf="file" class="selected-file">{{ file.name }} · {{ formatFileSize(file.size) }}</span>
-      <ion-button *ngIf="file" (click)="upload()" [disabled]="uploading">
+      <ion-button *ngIf="file && !deferred" (click)="upload()" [disabled]="uploading || disabled">
         {{ uploading ? 'Uploading…' : 'Upload document' }}
       </ion-button>
     </div>
@@ -56,9 +56,13 @@ export class FileUploadComponent {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ];
   @Input() accept = '.pdf,.doc,.docx';
+  @Input() deferred = false;
+  @Input() disabled = false;
   @Output() readonly uploaded = new EventEmitter<unknown>();
   @Output() readonly uploadingChange = new EventEmitter<boolean>();
   @Output() readonly fileSelected = new EventEmitter<void>();
+  @Output() readonly selectionChange = new EventEmitter<{ file: File | null; error: string }>();
+  @Output() readonly descriptionChange = new EventEmitter<string>();
   file: File | null = null;
   error = '';
   uploading = false;
@@ -75,22 +79,29 @@ export class FileUploadComponent {
     this.fileSelected.emit();
     const input = event.target as HTMLInputElement;
     const selected = input.files?.[0] ?? null;
-    if (!selected) return;
+    this.file = null;
+    if (!selected) {
+      this.selectionChange.emit({ file: null, error: '' });
+      return;
+    }
     if (selected.size > 25 * 1024 * 1024) {
-      this.file = null;
       this.error = 'Files must be 25 MB or smaller.';
+      this.selectionChange.emit({ file: null, error: this.error });
       return;
     }
     if (!this.allowedMimeTypes.includes(selected.type)) {
-      this.file = null;
-      this.error = 'Choose a PDF or Word document.';
+      this.error = this.allowedMimeTypes.includes('image/png') || this.allowedMimeTypes.includes('image/jpeg')
+        ? 'Choose a PDF, Word document, PNG or JPEG image.'
+        : 'Choose a PDF or Word document.';
+      this.selectionChange.emit({ file: null, error: this.error });
       return;
     }
     this.file = selected;
+    this.selectionChange.emit({ file: selected, error: '' });
   }
 
   upload(): void {
-    if (!this.file || this.uploading) return;
+    if (!this.file || this.uploading || this.deferred || this.disabled) return;
     this.error = '';
     if (this.isOfficeAction && (!this.dueDate || !this.officeActionDescription.trim())) {
       this.error = 'Enter the response due date and office action description.';
