@@ -530,8 +530,10 @@ interface PortalDocument {
                     </ion-select>
                   </ion-item>
                   <ion-item *ngFor="let property of pbrProperties">
-                    <ion-label>{{ property.label }}</ion-label>
-                    <ion-toggle [(ngModel)]="pbr[property.key]" [disabled]="!assessmentEditable"></ion-toggle>
+                    <ion-select [label]="property.label" labelPlacement="stacked" [(ngModel)]="pbr[property.key]" [disabled]="!assessmentEditable">
+                      <ion-select-option [value]="true">Yes</ion-select-option>
+                      <ion-select-option [value]="false">No</ion-select-option>
+                    </ion-select>
                   </ion-item>
                   <p *ngIf="pbrMissingAnswers.length">No recorded answer: {{ pbrMissingAnswers.join(', ') }}.</p>
                   <ion-note color="warning" *ngIf="assessmentEditable && !pbrValid">
@@ -762,15 +764,14 @@ export class WorkflowPageComponent {
     ownershipConfirmation: '',
     collaboratorRights: '',
     fundingAgreements: '',
-    isClarity: false,
-    isUniformity: false,
-    isStability: false,
-    isNovelty: false
+    isClarity: null as boolean | null,
+    isUniformity: null as boolean | null,
+    isStability: null as boolean | null,
+    isNovelty: null as boolean | null
   };
   pbrReady = false;
   pbrLoading = false;
   pbrLoadError = '';
-  pbrMissingAnswers: string[] = [];
   disclosure = {
     date: new Date().toISOString().slice(0, 10),
     campusId: '',
@@ -1082,6 +1083,10 @@ export class WorkflowPageComponent {
     return this.missingCommentLabels.length === 0;
   }
 
+  get pbrMissingAnswers(): string[] {
+    return this.pbrProperties.filter((property) => this.pbr[property.key] === null).map((property) => property.label);
+  }
+
   get pbrValid(): boolean {
     const narrative = [
       this.pbr.innovationNovelty,
@@ -1103,6 +1108,7 @@ export class WorkflowPageComponent {
       && narrative.every((value) => this.wordCount(value) <= 150)
       && ownership.every((value) => value.length <= 1500)
       && Boolean(this.pbr.conclusion)
+      && protectability.every((value) => typeof value === 'boolean')
       && (this.pbr.conclusion !== 'Suitable' || protectability.every(Boolean));
   }
 
@@ -1222,8 +1228,7 @@ export class WorkflowPageComponent {
           this.pbrLoadError = 'The saved PBR assessment could not be displayed. Contact an administrator.';
         } else {
           for (const key of textKeys) this.pbr[key] = typeof record[key] === 'string' ? record[key] : '';
-          for (const key of flagKeys) this.pbr[key] = record[key] === true;
-          this.pbrMissingAnswers = this.pbrProperties.filter((property) => record[property.key] === null).map((property) => property.label);
+          for (const key of flagKeys) this.pbr[key] = typeof record[key] === 'boolean' ? record[key] : null;
           this.pbrReady = true;
         }
         this.pbrLoading = false;
@@ -1231,7 +1236,6 @@ export class WorkflowPageComponent {
       },
       error: (error: unknown) => {
         if (error instanceof HttpErrorResponse && error.status === 404) {
-          this.pbrMissingAnswers = [];
           this.pbrReady = true;
         } else {
           console.error('PBR assessment could not be loaded', error);
@@ -1514,10 +1518,10 @@ export class WorkflowPageComponent {
   }
 
   savePbr(): void {
-    if (!this.recordId || !this.assessmentEditable || this.loading) return;
+    if (!this.recordId || !this.assessmentEditable || !this.pbrValid || this.loading) return;
     this.loading = true;
     this.api.put(`/assessments/${this.recordId}/pbr`, this.pbr).subscribe({
-      next: () => { this.loading = false; this.pbrMissingAnswers = []; this.changeDetector.markForCheck(); },
+      next: () => { this.loading = false; this.changeDetector.markForCheck(); },
       error: (error: unknown) => {
         console.error('PBR assessment could not be saved', error);
         this.error = 'Could not save the PBR assessment.';
