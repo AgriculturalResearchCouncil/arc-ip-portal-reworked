@@ -450,7 +450,6 @@ interface PortalDocument {
                 <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
                 <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
                 <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
-                <ion-button *ngIf="assessmentMechanism === 'PBR'" fill="outline" [routerLink]="['/pbr/assessment', recordId]">Open PBR assessment</ion-button>
                 <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" [routerLink]="['/assessments', recordId, 'submit']">Submit for senior review</ion-button>
               </div>
               <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
@@ -499,31 +498,32 @@ interface PortalDocument {
                 (commentAdded)="markCommented($event)"></app-window-commenter>
               <app-file-upload *ngIf="assessmentEditable" [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
             </section>
-            <section *ngIf="isPbrAssessment && recordId">
-              <p *ngIf="assessmentStatus" class="assessment-completion">
+            <section *ngIf="recordId && (isPbrAssessment || (routePath === 'assessments/' + recordId && assessmentMechanism === 'PBR'))">
+              <p *ngIf="isPbrAssessment && assessmentStatus" class="assessment-completion">
                 {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
               </p>
-              <p *ngIf="assessmentStatus === 'SIGNED_OFF'">This assessment is signed off. The saved PBR details are not yet available in a read-only form; comments remain visible below.</p>
-              <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
-              <ion-card *ngIf="assessmentEditable">
+              <app-disclosure-context *ngIf="isPbrAssessment" [assessmentId]="recordId"></app-disclosure-context>
+              <p *ngIf="pbrLoading">Loading PBR assessment…</p>
+              <ion-text color="danger" *ngIf="pbrLoadError"><p role="alert">{{ pbrLoadError }}</p></ion-text>
+              <ion-card *ngIf="pbrReady">
                 <ion-card-header><ion-card-title>Protectability assessment</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item><ion-textarea label="Variety overview (max 200 words)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.varietyOverview" [maxlength]="2000" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.varietyOverview" [maxlength]="2000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Innovation and novelty" labelPlacement="stacked"
-                    [(ngModel)]="pbr.innovationNovelty" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.innovationNovelty" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Commercial potential" labelPlacement="stacked"
-                    [(ngModel)]="pbr.commercialPotential" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.commercialPotential" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Strategic alignment" labelPlacement="stacked"
-                    [(ngModel)]="pbr.strategicAlignment" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.strategicAlignment" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Ownership confirmation (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.ownershipConfirmation" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.ownershipConfirmation" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Collaborator and third-party rights (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.collaboratorRights" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.collaboratorRights" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item><ion-textarea label="Funding, MTA, research, ABS and employment review (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.fundingAgreements" [maxlength]="1500" [autoGrow]="true"></ion-textarea></ion-item>
+                    [(ngModel)]="pbr.fundingAgreements" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
                   <ion-item>
-                    <ion-select label="Conclusion" labelPlacement="stacked" [(ngModel)]="pbr.conclusion">
+                    <ion-select label="Conclusion" labelPlacement="stacked" [(ngModel)]="pbr.conclusion" [disabled]="!assessmentEditable">
                       <ion-select-option value="Suitable">Suitable</ion-select-option>
                       <ion-select-option value="AdditionalData">Additional data</ion-select-option>
                       <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
@@ -531,18 +531,19 @@ interface PortalDocument {
                   </ion-item>
                   <ion-item *ngFor="let property of pbrProperties">
                     <ion-label>{{ property.label }}</ion-label>
-                    <ion-toggle [(ngModel)]="pbr[property.key]"></ion-toggle>
+                    <ion-toggle [(ngModel)]="pbr[property.key]" [disabled]="!assessmentEditable"></ion-toggle>
                   </ion-item>
-                  <ion-note color="warning" *ngIf="!pbrValid">
+                  <p *ngIf="pbrMissingAnswers.length">No recorded answer: {{ pbrMissingAnswers.join(', ') }}.</p>
+                  <ion-note color="warning" *ngIf="assessmentEditable && !pbrValid">
                     Check the 200-word overview limit, 150-word strategic limits, 1500-character ownership limits, and four protectability answers.
                   </ion-note>
-                  <ion-button (click)="savePbr()" [disabled]="loading || !pbrValid">Save PBR assessment</ion-button>
+                  <ion-button *ngIf="assessmentEditable" (click)="savePbr()" [disabled]="loading || !pbrValid">Save PBR assessment</ion-button>
                 </ion-card-content>
               </ion-card>
               <app-window-commenter *ngFor="let window of pbrWindows"
                 [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
-              <ion-card *ngIf="assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
+              <ion-card *ngIf="isPbrAssessment && assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
                 <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item>
@@ -559,7 +560,7 @@ interface PortalDocument {
                   <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || !hasRequiredComments || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
                 </ion-card-content>
               </ion-card>
-              <ion-card>
+              <ion-card *ngIf="isPbrAssessment">
                 <ion-card-header><ion-card-title>Protection strategy countries</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
@@ -765,6 +766,10 @@ export class WorkflowPageComponent {
     isStability: false,
     isNovelty: false
   };
+  pbrReady = false;
+  pbrLoading = false;
+  pbrLoadError = '';
+  pbrMissingAnswers: string[] = [];
   disclosure = {
     date: new Date().toISOString().slice(0, 10),
     campusId: '',
@@ -1122,6 +1127,7 @@ export class WorkflowPageComponent {
         this.loaded = true;
         this.loading = false;
         if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') this.loadPriorArt();
+        if (this.isPbrAssessment || (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PBR')) this.loadPbr();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -1194,6 +1200,43 @@ export class WorkflowPageComponent {
           this.priorArtError = 'Could not load the prior-art assessment. Retry before editing.';
         }
         this.priorArtLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  private loadPbr(): void {
+    this.pbrLoading = true;
+    this.pbrReady = false;
+    this.pbrLoadError = '';
+    this.api.get<{ assessment: Record<string, unknown> }>(`/assessments/${this.recordId}/pbr`).subscribe({
+      next: (response) => {
+        const record = response?.assessment;
+        const textKeys = ['varietyOverview', 'innovationNovelty', 'commercialPotential', 'strategicAlignment',
+          'ownershipConfirmation', 'collaboratorRights', 'fundingAgreements', 'conclusion'] as const;
+        const flagKeys = ['isClarity', 'isUniformity', 'isStability', 'isNovelty'] as const;
+        if (!record || textKeys.some((key) => record[key] !== null && typeof record[key] !== 'string')
+          || flagKeys.some((key) => record[key] !== null && typeof record[key] !== 'boolean')) {
+          console.error('PBR assessment data is invalid');
+          this.pbrLoadError = 'The saved PBR assessment could not be displayed. Contact an administrator.';
+        } else {
+          for (const key of textKeys) this.pbr[key] = typeof record[key] === 'string' ? record[key] : '';
+          for (const key of flagKeys) this.pbr[key] = record[key] === true;
+          this.pbrMissingAnswers = this.pbrProperties.filter((property) => record[property.key] === null).map((property) => property.label);
+          this.pbrReady = true;
+        }
+        this.pbrLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          this.pbrMissingAnswers = [];
+          this.pbrReady = true;
+        } else {
+          console.error('PBR assessment could not be loaded', error);
+          this.pbrLoadError = 'Could not load the PBR assessment. Retry before editing.';
+        }
+        this.pbrLoading = false;
         this.changeDetector.markForCheck();
       }
     });
