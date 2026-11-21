@@ -1509,7 +1509,7 @@ export class WorkflowPageComponent {
     if (!this.recordId || !this.assessmentEditable || this.loading) return;
     this.loading = true;
     this.api.put(`/assessments/${this.recordId}/pbr`, this.pbr).subscribe({
-      next: () => this.loading = false,
+      next: () => { this.loading = false; this.pbrMissingAnswers = []; this.changeDetector.markForCheck(); },
       error: (error: unknown) => {
         console.error('PBR assessment could not be saved', error);
         this.error = 'Could not save the PBR assessment.';
