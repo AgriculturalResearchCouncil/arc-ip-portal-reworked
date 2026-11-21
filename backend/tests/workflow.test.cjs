@@ -16,6 +16,10 @@ test("disclosure submission requires 100 percent contribution and signatures", (
     { contribution: 60, signedAt: new Date() },
     { contribution: 39, signedAt: null }
   ]));
+  assert.doesNotThrow(() => assertDisclosureCanSubmit([{ contribution: 60, signedAt: new Date() }], [{ contribution: 40 }]));
+  assert.throws(() => assertDisclosureCanSubmit([{ contribution: 60, signedAt: null }], [{ contribution: 40 }]), /sign/);
+  assert.throws(() => assertDisclosureCanSubmit([{ contribution: 60, signedAt: new Date() }], [{ contribution: 41 }]), /100%/);
+  assert.throws(() => assertDisclosureCanSubmit([], [{ contribution: 100 }]), /100%/);
 });
 
 test("disclosure status transitions are constrained", () => {
