@@ -131,7 +131,7 @@ flowchart TD
 
 Submission checks signatures and contribution totals. The disclosure-linked assessment creation route requires a submitted or under-review disclosure; a separate assessment creation endpoint does not apply the same status check. Assessment sign-off checks for submission and required comment sections, including type-specific sections when the corresponding assessment data exists. The decision can be suitable, additional information required, or not recommended; recording it does not implement a full correction or filing gateway.
 
-The assessment details page includes the linked disclosure, available signature images, an inline patent prior-art review or PBR assessment, and their comment sections. Assessment submission and later filing actions still use separate pages; PBR prior-variety review and the agreed review gateways are not yet implemented.
+The assessment details page includes the linked disclosure, available signature images, an inline patent prior-art review or PBR assessment, their comment sections, and assessment submission. Later filing actions still use separate pages; PBR prior-variety review and the agreed review gateways are not yet implemented.
 
 **Known gaps:** populated disclosure editing, section-by-section correction and re-review, renewed signatures after corrections, complete pre-submission checks, and comprehensive backend locking of signed-off assessments are not yet implemented. Some actions remain available through alternative endpoints and some forms still use JSON input.
 
