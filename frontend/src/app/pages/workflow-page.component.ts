@@ -1068,11 +1068,10 @@ export class WorkflowPageComponent {
   }
 
   get missingCommentLabels(): string[] {
-    const required = this.isPbrAssessment
-      ? this.pbrWindows
-      : this.isPatent
-        ? this.patentWindows
-        : this.assessmentWindows;
+    const required = this.routePath === `assessments/${this.recordId}`
+      ? [...this.assessmentWindows, ...(this.assessmentMechanism === 'PBR' ? this.pbrWindows
+        : this.assessmentMechanism === 'PATENT' ? this.patentWindows : [])]
+      : this.isPbrAssessment ? this.pbrWindows : this.isPatent ? this.patentWindows : this.assessmentWindows;
     return required.filter((window) => !this.commentedWindowKeys.has(window))
       .map((window) => commentWindowLabels[window] ?? window);
   }
