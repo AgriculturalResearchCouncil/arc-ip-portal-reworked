@@ -332,6 +332,14 @@ describe('shared disclosure navigation', () => {
     expect(component.missingCommentLabels).not.toContain('Variety overview');
   });
 
+  it('submits an assessment from its details page without navigating away', () => {
+    const { component, post, get, navigate } = page('/assessments/2', '/assessments', { status: 'IN_PROGRESS' });
+    component.submitAssessment();
+    expect(post).toHaveBeenCalledWith('/assessments/2/submit', {});
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('only enables assessment editing when an editable status was loaded', () => {
     for (const [status, editable] of [
       ['IN_PROGRESS', true], ['SUBMITTED', true], ['SIGNED_OFF', false], ['', false]
