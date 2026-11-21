@@ -12,8 +12,40 @@ import { parseDocumentDescription, storeDocument } from "../documents/storage";
 import { upload } from "../middleware/upload";
 import { hasRole } from "../types";
 import { addBusinessDays, assignmentNotification, roleRecipients } from "../workflow/assignment";
+import { arcAuthClient } from "../auth/arcAuthClient";
 
 const router = Router();
+
+const contributionSchema = z.number().min(0).max(100)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Use at most two decimal places");
+
+async function addContributor<T>(
+  disclosureId: number, userId: number, isAdmin: boolean, contribution: number,
+  insert: (transaction: sql.Transaction) => Promise<T>
+): Promise<T> {
+  const transaction = new sql.Transaction(await getPool());
+  await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
+  try {
+    const parent = await new sql.Request(transaction).input("id", sql.Int, disclosureId)
+      .query<{ status: string; createdBy: number }>("SELECT status,createdBy FROM dbo.disclosures WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
+    if (!parent.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
+    if (parent.recordset[0].createdBy !== userId && !isAdmin) throw new HttpError(403, "Only the creator or an administrator may add contributors", "forbidden");
+    if (parent.recordset[0].status !== "DRAFT") throw new HttpError(409, "Contributors may only be added to a draft", "workflow_conflict");
+    const total = await new sql.Request(transaction).input("id", sql.Int, disclosureId)
+      .query<{ total: number }>(`SELECT
+        COALESCE((SELECT SUM(contribution) FROM dbo.disclosure_inventors WHERE disclosureId=@id),0) +
+        COALESCE((SELECT SUM(contribution) FROM dbo.disclosure_external_parties WHERE disclosureId=@id),0) AS total`);
+    if (Math.round(total.recordset[0].total * 100) + Math.round(contribution * 100) > 10000) {
+      throw new HttpError(409, "Inventor and external party contributions cannot exceed 100%", "workflow_conflict");
+    }
+    const result = await insert(transaction);
+    await transaction.commit();
+    return result;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
 
 const technicalDetailsSchema = z.object({
   priorArtDescription: z.string().max(10000).optional(),
@@ -106,13 +138,43 @@ router.get("/:id", asyncHandler(async (req, res) => {
       (request) => request.input("id", sql.Int, id).input("userId", sql.Int, req.user!.id));
     if (!inventor.recordset[0]) throw new HttpError(403, "You do not have access to this disclosure", "forbidden");
   }
-  const inventors = await query("SELECT i.id,i.userId,u.email,u.displayName,i.contribution,i.signedAt FROM dbo.disclosure_inventors i JOIN dbo.users u ON u.id=i.userId WHERE i.disclosureId=@id ORDER BY i.createdAt",
+  const inventors = await query("SELECT i.id,i.userId,i.arcUsername,i.fullName,i.campusCompany,i.idPassport,i.nationality,u.email,u.displayName,i.contribution,i.signatureDate,i.signaturePlace,i.signedAt FROM dbo.disclosure_inventors i JOIN dbo.users u ON u.id=i.userId WHERE i.disclosureId=@id ORDER BY i.createdAt",
     (request) => request.input("id", sql.Int, id));
-  const externalInventors = await query("SELECT id,userId,fullName,campusCompany,nationality,contribution AS contributionPercent,signatureContentType,signedAt FROM dbo.disclosure_inventors WHERE disclosureId=@id AND userId IS NULL ORDER BY createdAt",
+  const externalInventors = await query("SELECT id,userId,arcUsername,fullName,campusCompany,idPassport,nationality,contribution AS contributionPercent,signatureContentType,signatureDate,signaturePlace,signedAt FROM dbo.disclosure_inventors WHERE disclosureId=@id AND userId IS NULL ORDER BY createdAt",
     (request) => request.input("id", sql.Int, id));
-  const externalParties = await query("SELECT id,fullName,company,capacity FROM dbo.disclosure_external_parties WHERE disclosureId=@id ORDER BY id",
+  const externalParties = await query("SELECT id,fullName,company,capacity,idPassport,nationality,contribution AS contributionPercent FROM dbo.disclosure_external_parties WHERE disclosureId=@id ORDER BY id",
     (request) => request.input("id", sql.Int, id));
   res.json({ disclosure: result.recordset[0], inventors: [...inventors.recordset, ...externalInventors.recordset], externalParties: externalParties.recordset });
+}));
+
+router.get("/:id/inventors/:inventorId/signature", asyncHandler(async (req, res) => {
+  const disclosureId = parseBody(idSchema, req.params.id);
+  const inventorId = parseBody(idSchema, req.params.inventorId);
+  const privileged = req.user!.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"].includes(role));
+  const result = await query<{ signatureData: Buffer | null; signatureContentType: string | null; signedAt: Date | null; canRead: boolean }>(
+    `SELECT i.signatureData,i.signatureContentType,i.signedAt,
+       CASE WHEN @privileged=1 OR d.createdBy=@userId OR EXISTS(
+         SELECT 1 FROM dbo.disclosure_inventors member WHERE member.disclosureId=d.id AND member.userId=@userId
+       ) THEN 1 ELSE 0 END AS canRead
+     FROM dbo.disclosure_inventors i JOIN dbo.disclosures d ON d.id=i.disclosureId
+     WHERE i.disclosureId=@disclosureId AND i.id=@inventorId`,
+    (request) => request.input("disclosureId", sql.Int, disclosureId).input("inventorId", sql.Int, inventorId)
+      .input("userId", sql.Int, req.user!.id).input("privileged", sql.Bit, privileged));
+  const signature = result.recordset[0];
+  if (!signature) throw new HttpError(404, "Inventor not found", "not_found");
+  if (!signature.canRead) throw new HttpError(403, "You do not have access to this signature", "forbidden");
+  if (!signature.signedAt || !signature.signatureData || !signature.signatureContentType) {
+    throw new HttpError(404, "Signature image is not available", "not_found");
+  }
+  const isPng = signature.signatureContentType === "image/png"
+    && signature.signatureData.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  const isJpeg = signature.signatureContentType === "image/jpeg"
+    && signature.signatureData.subarray(0, 3).toString("hex") === "ffd8ff";
+  if (!isPng && !isJpeg) throw new HttpError(415, "Signature image is invalid or unsupported", "unsupported_media_type");
+  res.set("Cache-Control", "no-store").json({
+    contentType: signature.signatureContentType,
+    data: signature.signatureData.toString("base64")
+  });
 }));
 
 router.get("/:id/assessments", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), asyncHandler(async (req, res) => {
@@ -147,36 +209,63 @@ router.post("/:id/assessments", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "AD
   res.status(201).json({ assessment });
 }));
 
+function signatureBytes(encoded: string): Buffer {
+  const bytes = Buffer.from(encoded.replace(/\s+/g, ""), "base64");
+  if (!bytes.length || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new HttpError(415, "Signature must be a PNG image", "unsupported_media_type");
+  return bytes;
+}
+
 router.post("/:id/inventors", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), asyncHandler(async (req, res) => {
   const disclosureId = parseBody(idSchema, req.params.id);
   const body = parseBody(z.object({
     fullName: nonEmptyString.max(200),
     campusCompany: z.string().max(250).default(""),
+    idPassport: z.string().trim().max(100).optional(),
     nationality: z.string().max(100).default(""),
-    contributionPercent: z.number().min(0).max(100),
-    signatureBase64: z.string().min(1).max(1024 * 1024),
-    signatureContentType: z.literal("image/png")
-  }), req.body);
-  const encoded = body.signatureBase64.replace(/\s+/g, "");
-  const bytes = Buffer.from(encoded, "base64");
-  if (!bytes.length || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new HttpError(415, "Signature must be a PNG image", "unsupported_media_type");
+    contributionPercent: contributionSchema,
+    arcUsername: z.string().trim().min(2).max(100).optional(),
+    signatureBase64: z.string().min(1).max(1024 * 1024).optional(),
+    signatureContentType: z.literal("image/png").optional(),
+    signatureDate: z.iso.date().optional(),
+    signaturePlace: z.string().trim().min(1).max(250).optional()
+  }).refine((value) => value.arcUsername
+    ? !value.signatureBase64 && !value.signatureContentType && !value.signatureDate && !value.signaturePlace
+    : Boolean(value.signatureBase64 && value.signatureContentType),
+  "ARC inventors must sign in themselves; other inventors need a signature"), req.body);
+  const bytes = body.signatureBase64 ? signatureBytes(body.signatureBase64) : null;
   const parent = await query<{ status: string; createdBy: number }>("SELECT status,createdBy FROM dbo.disclosures WHERE id=@id", (request) => request.input("id", sql.Int, disclosureId));
   if (!parent.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
   if (parent.recordset[0].createdBy !== req.user!.id && !hasRole(req.user!, "ADMIN")) {
     throw new HttpError(403, "Only the creator or an administrator may add inventors", "forbidden");
   }
   if (parent.recordset[0].status !== "DRAFT") throw new HttpError(409, "Inventors may only be added to a draft", "workflow_conflict");
-  const existing = await query<{ total: number }>("SELECT COALESCE(SUM(contribution),0) AS total FROM dbo.disclosure_inventors WHERE disclosureId=@id",
-    (request) => request.input("id", sql.Int, disclosureId));
-  if (existing.recordset[0].total + body.contributionPercent > 100) throw new HttpError(409, "Inventor contributions cannot exceed 100%", "workflow_conflict");
-  const result = await query(
-    "INSERT dbo.disclosure_inventors(disclosureId,fullName,campusCompany,nationality,contribution,signatureData,signatureContentType,signedAt) OUTPUT inserted.id,inserted.disclosureId,inserted.fullName,inserted.campusCompany,inserted.nationality,inserted.contribution AS contributionPercent,inserted.signedAt VALUES(@id,@name,@campus,@nationality,@contribution,@signature,@contentType,SYSUTCDATETIME())",
-    (request) => request.input("id", sql.Int, disclosureId).input("name", sql.NVarChar(200), body.fullName)
-      .input("campus", sql.NVarChar(250), body.campusCompany).input("nationality", sql.NVarChar(100), body.nationality)
+  let name = body.fullName;
+  let arcUsername = body.arcUsername;
+  if (arcUsername) {
+    const requestedUsername = arcUsername;
+    const authorization = req.header("authorization");
+    if (!authorization) throw new HttpError(401, "Bearer token required", "unauthorized");
+    const directory = await arcAuthClient.searchUsers(requestedUsername, authorization);
+    const match = directory.users.find((user) => user.username.toLowerCase() === requestedUsername.toLowerCase());
+    if (!match) throw new HttpError(422, "ARC inventor could not be verified in the directory", "invalid_inventor");
+    name = match.name;
+    arcUsername = match.username;
+  }
+  const inventor = await addContributor(disclosureId, req.user!.id, hasRole(req.user!, "ADMIN"), body.contributionPercent,
+    async (transaction) => {
+    const result = await new sql.Request(transaction).input("id", sql.Int, disclosureId).input("name", sql.NVarChar(200), name)
+      .input("arcUsername", sql.NVarChar(255), arcUsername ?? null)
+      .input("campus", sql.NVarChar(250), body.campusCompany).input("idPassport", sql.NVarChar(100), body.idPassport || null)
+      .input("nationality", sql.NVarChar(100), body.nationality)
       .input("contribution", sql.Decimal(5, 2), body.contributionPercent).input("signature", sql.VarBinary(sql.MAX), bytes)
-      .input("contentType", sql.NVarChar(100), body.signatureContentType)
-  );
-  const inventor = result.recordset[0] as { id: number };
+      .input("contentType", sql.NVarChar(100), body.signatureContentType ?? null)
+      .input("signatureDate", sql.Date, body.signatureDate ? new Date(`${body.signatureDate}T00:00:00.000Z`) : null)
+      .input("signaturePlace", sql.NVarChar(250), body.signaturePlace ?? null)
+      .query<{ id: number }>(`INSERT dbo.disclosure_inventors(disclosureId,userId,arcUsername,fullName,campusCompany,idPassport,nationality,contribution,signatureData,signatureContentType,signatureDate,signaturePlace,signedAt)
+        OUTPUT inserted.id,inserted.disclosureId,inserted.fullName,inserted.campusCompany,inserted.idPassport,inserted.nationality,inserted.contribution AS contributionPercent,inserted.signatureDate,inserted.signaturePlace,inserted.signedAt
+        VALUES(@id,(SELECT id FROM dbo.users WHERE arcSubject=@arcUsername AND isActive=1),@arcUsername,@name,@campus,@idPassport,@nationality,@contribution,@signature,@contentType,@signatureDate,@signaturePlace,CASE WHEN @signature IS NULL THEN NULL ELSE SYSUTCDATETIME() END)`);
+    return result.recordset[0];
+  });
   await auditMutation(req.user!, "disclosure.inventor.create", "disclosure", disclosureId, { inventorId: inventor.id });
   res.status(201).json({ inventor });
 }));
@@ -198,18 +287,20 @@ router.delete("/:id/inventors/:inventorId", requireRoles("USER", "MANAGER_IP", "
 
 router.post("/:id/external-parties", requireRoles("USER", "MANAGER_IP", "ADMIN"), asyncHandler(async (req, res) => {
   const disclosureId = parseBody(idSchema, req.params.id);
-  const body = parseBody(z.object({ fullName: nonEmptyString.max(200), company: z.string().max(250).optional(), capacity: z.string().max(150).optional() }), req.body);
-  const parent = await query<{ status: string; createdBy: number }>("SELECT status,createdBy FROM dbo.disclosures WHERE id=@id",
-    (request) => request.input("id", sql.Int, disclosureId));
-  if (!parent.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
-  if (parent.recordset[0].createdBy !== req.user!.id && !hasRole(req.user!, "ADMIN")) {
-    throw new HttpError(403, "Only the creator or an administrator may edit external parties", "forbidden");
-  }
-  if (parent.recordset[0].status !== "DRAFT") throw new HttpError(409, "External parties may only be changed on a draft", "workflow_conflict");
-  const result = await query("INSERT dbo.disclosure_external_parties(disclosureId,fullName,company,capacity) OUTPUT inserted.* VALUES(@id,@name,@company,@capacity)",
-    (request) => request.input("id", sql.Int, disclosureId).input("name", sql.NVarChar(200), body.fullName)
-      .input("company", sql.NVarChar(250), body.company ?? null).input("capacity", sql.NVarChar(150), body.capacity ?? null));
-  const party = result.recordset[0] as { id: number };
+  const body = parseBody(z.object({
+    fullName: nonEmptyString.max(200), company: z.string().max(250).optional(), capacity: z.string().max(150).optional(),
+    idPassport: z.string().trim().max(100).optional(), nationality: z.string().max(100).optional(),
+    contributionPercent: contributionSchema.default(0)
+  }), req.body);
+  const party = await addContributor(disclosureId, req.user!.id, hasRole(req.user!, "ADMIN"), body.contributionPercent,
+    async (transaction) => {
+      const result = await new sql.Request(transaction).input("id", sql.Int, disclosureId).input("name", sql.NVarChar(200), body.fullName)
+        .input("company", sql.NVarChar(250), body.company ?? null).input("capacity", sql.NVarChar(150), body.capacity ?? null)
+        .input("idPassport", sql.NVarChar(100), body.idPassport || null).input("nationality", sql.NVarChar(100), body.nationality || null)
+        .input("contribution", sql.Decimal(5, 2), body.contributionPercent)
+        .query<{ id: number }>("INSERT dbo.disclosure_external_parties(disclosureId,fullName,company,capacity,idPassport,nationality,contribution) OUTPUT inserted.* VALUES(@id,@name,@company,@capacity,@idPassport,@nationality,@contribution)");
+      return result.recordset[0];
+    });
   await auditMutation(req.user!, "disclosure.external_party.create", "disclosure", disclosureId, { partyId: party.id });
   res.status(201).json({ externalParty: party });
 }));
@@ -271,12 +362,9 @@ router.put("/:id/inventors", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY
   const { inventors } = parseBody(z.object({
     inventors: z.array(z.object({
       userId: idSchema,
-      contribution: z.number().min(0).max(100).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Use at most two decimal places")
+      contribution: contributionSchema
     })).min(1).max(100).refine((items) => new Set(items.map((item) => item.userId)).size === items.length, "Inventors must be unique")
   }), req.body);
-  if (inventors.reduce((sum, inventor) => sum + Math.round(inventor.contribution * 100), 0) !== 10000) {
-    throw new HttpError(400, "Inventor contributions must total exactly 100%", "validation_error");
-  }
   const transaction = new sql.Transaction(await getPool());
   await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {
@@ -285,6 +373,11 @@ router.put("/:id/inventors", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY
     if (!current.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
     if (current.recordset[0].createdBy !== req.user!.id && !hasRole(req.user!, "ADMIN")) throw new HttpError(403, "Only the creator or an administrator may edit inventors", "forbidden");
     if (current.recordset[0].status !== "DRAFT") throw new HttpError(409, "Inventors may only be changed on a draft disclosure", "workflow_conflict");
+    const external = await new sql.Request(transaction).input("id", sql.Int, id)
+      .query<{ total: number }>("SELECT COALESCE(SUM(contribution),0) AS total FROM dbo.disclosure_external_parties WHERE disclosureId=@id");
+    if (inventors.reduce((sum, inventor) => sum + Math.round(inventor.contribution * 100), Math.round(external.recordset[0].total * 100)) !== 10000) {
+      throw new HttpError(400, "Inventor and external party contributions must total exactly 100%", "validation_error");
+    }
     await new sql.Request(transaction).input("id", sql.Int, id).query("DELETE dbo.disclosure_inventors WHERE disclosureId=@id");
     for (const inventor of inventors) {
       await new sql.Request(transaction).input("disclosureId", sql.Int, id).input("userId", sql.Int, inventor.userId)
@@ -300,10 +393,36 @@ router.put("/:id/inventors", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY
   res.json({ updated: true });
 }));
 
+router.post("/:id/inventors/:inventorId/sign", requireRoles("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"), asyncHandler(async (req, res) => {
+  const id = parseBody(idSchema, req.params.id);
+  const inventorId = parseBody(idSchema, req.params.inventorId);
+  const body = parseBody(z.object({
+    signatureBase64: z.string().min(1).max(1024 * 1024),
+    signatureContentType: z.literal("image/png"),
+    signatureDate: z.iso.date().optional(),
+    signaturePlace: z.string().trim().min(1).max(250).optional()
+  }), req.body);
+  const bytes = signatureBytes(body.signatureBase64);
+  const result = await query(
+    `UPDATE i SET signatureData=@signature,signatureContentType='image/png',signatureDate=@signatureDate,signaturePlace=@signaturePlace,signedAt=SYSUTCDATETIME()
+     OUTPUT inserted.id FROM dbo.disclosure_inventors i
+     JOIN dbo.disclosures d ON d.id=i.disclosureId
+     WHERE i.id=@inventorId AND i.disclosureId=@id AND i.userId=@userId
+       AND i.arcUsername=@subject AND i.signedAt IS NULL AND d.status='DRAFT'`,
+    (request) => request.input("id", sql.Int, id).input("inventorId", sql.Int, inventorId)
+      .input("userId", sql.Int, req.user!.id).input("subject", sql.NVarChar(255), req.user!.subject)
+      .input("signature", sql.VarBinary(sql.MAX), bytes)
+      .input("signatureDate", sql.Date, body.signatureDate ? new Date(`${body.signatureDate}T00:00:00.000Z`) : null)
+      .input("signaturePlace", sql.NVarChar(250), body.signaturePlace ?? null));
+  if (!result.recordset.length) throw new HttpError(403, "You cannot sign this inventor entry", "forbidden");
+  await auditMutation(req.user!, "disclosure.sign", "disclosure", id, { inventorId });
+  res.json({ signed: true });
+}));
+
 router.post("/:id/sign", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY", "ADMIN"), asyncHandler(async (req, res) => {
   const id = parseBody(idSchema, req.params.id);
   const result = await query(
-    "UPDATE dbo.disclosure_inventors SET signedAt=SYSUTCDATETIME() OUTPUT inserted.disclosureId WHERE disclosureId=@id AND userId=@userId",
+    "UPDATE dbo.disclosure_inventors SET signedAt=SYSUTCDATETIME() OUTPUT inserted.disclosureId WHERE disclosureId=@id AND userId=@userId AND arcUsername IS NULL",
     (request) => request.input("id", sql.Int, id).input("userId", sql.Int, req.user!.id)
   );
   if (!result.recordset.length) throw new HttpError(404, "You are not an inventor on this disclosure", "not_found");
@@ -328,7 +447,9 @@ router.post("/:id/submit", requireRoles("USER", "MANAGER_IP", "PATENT_ATTORNEY",
     assertDisclosureTransition(current.recordset[0].status, "SUBMITTED");
     const inventors = await new sql.Request(transaction).input("id", sql.Int, id)
       .query<{ contribution: number; signedAt: Date | null }>("SELECT contribution,signedAt FROM dbo.disclosure_inventors WHERE disclosureId=@id");
-    assertDisclosureCanSubmit(inventors.recordset);
+    const external = await new sql.Request(transaction).input("id", sql.Int, id)
+      .query<{ contribution: number }>("SELECT contribution FROM dbo.disclosure_external_parties WHERE disclosureId=@id");
+    assertDisclosureCanSubmit(inventors.recordset, external.recordset);
     const updated = await new sql.Request(transaction).input("id", sql.Int, id)
       .query("UPDATE dbo.disclosures SET status='SUBMITTED',submittedAt=SYSUTCDATETIME(),updatedAt=SYSUTCDATETIME() OUTPUT inserted.* WHERE id=@id");
     disclosure = updated.recordset[0] as Record<string, unknown>;
