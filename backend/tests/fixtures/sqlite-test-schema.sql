@@ -36,14 +36,20 @@ CREATE TABLE disclosure_inventors (
   signedAt TEXT NOT NULL
 );
 
+CREATE TABLE disclosure_external_parties (
+  id INTEGER PRIMARY KEY,
+  disclosureId INTEGER NOT NULL REFERENCES disclosures(id) ON DELETE CASCADE,
+  contribution REAL NOT NULL CHECK (contribution BETWEEN 0 AND 100)
+);
+
 CREATE TRIGGER validate_disclosure_submission
 BEFORE UPDATE OF status ON disclosures
 WHEN NEW.status = 'SUBMITTED'
 BEGIN
   SELECT CASE WHEN
     (SELECT COUNT(*) FROM disclosure_inventors WHERE disclosureId=NEW.id) = 0
-    OR (SELECT ROUND(COALESCE(SUM(contribution), 0), 2)
-        FROM disclosure_inventors WHERE disclosureId=NEW.id) <> 100
+    OR ROUND((SELECT COALESCE(SUM(contribution), 0) FROM disclosure_inventors WHERE disclosureId=NEW.id) +
+             (SELECT COALESCE(SUM(contribution), 0) FROM disclosure_external_parties WHERE disclosureId=NEW.id), 2) <> 100
     OR EXISTS (SELECT 1 FROM disclosure_inventors
                WHERE disclosureId=NEW.id AND (signatureData IS NULL OR signedAt IS NULL))
   THEN RAISE(ABORT, 'Disclosure submission requires signed inventors totaling 100 percent')
