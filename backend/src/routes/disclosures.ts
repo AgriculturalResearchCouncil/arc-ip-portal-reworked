@@ -13,6 +13,7 @@ import { upload } from "../middleware/upload";
 import { hasRole } from "../types";
 import { addBusinessDays, assignmentNotification, roleRecipients } from "../workflow/assignment";
 import { arcAuthClient } from "../auth/arcAuthClient";
+import { createAssessment } from "../workflow/createAssessment";
 
 const router = Router();
 
@@ -192,20 +193,7 @@ router.post("/:id/assessments", requireRoles("MANAGER_IP", "SENIOR_MANAGER", "AD
   const { protectionMechanismId } = parseBody(z.object({
     protectionMechanismId: idSchema
   }), req.body ?? {});
-  const mechanism = await query("SELECT id FROM dbo.ProtectionMechanisms WHERE id=@id AND isActive=1",
-    (request) => request.input("id", sql.Int, protectionMechanismId));
-  if (!mechanism.recordset[0]) throw new HttpError(422, "Select an active protection mechanism", "invalid_protection_mechanism");
-  const disclosure = await query<{ status: string }>("SELECT status FROM dbo.disclosures WHERE id=@id",
-    (request) => request.input("id", sql.Int, disclosureId));
-  if (!disclosure.recordset[0]) throw new HttpError(404, "Disclosure not found", "not_found");
-  if (!["SUBMITTED", "UNDER_REVIEW"].includes(disclosure.recordset[0].status)) {
-    throw new HttpError(409, "Submit the disclosure before creating an assessment", "workflow_conflict");
-  }
-  const result = await query("INSERT dbo.assessments(disclosureId,assessorId,protectionMechanismId) OUTPUT inserted.* VALUES(@disclosureId,@assessorId,@protectionMechanismId)",
-    (request) => request.input("disclosureId", sql.Int, disclosureId).input("assessorId", sql.Int, req.user!.id)
-      .input("protectionMechanismId", sql.Int, protectionMechanismId));
-  const assessment = result.recordset[0] as { id: number };
-  await auditMutation(req.user!, "assessment.create", "assessment", assessment.id, { disclosureId });
+  const assessment = await createAssessment(disclosureId, protectionMechanismId, req.user!.id);
   res.status(201).json({ assessment });
 }));
 
