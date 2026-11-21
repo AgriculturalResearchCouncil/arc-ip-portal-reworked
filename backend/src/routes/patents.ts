@@ -48,7 +48,7 @@ assessmentRouter.put("/:id/patent", requireRoles(...caseReaders), asyncHandler(a
 
 assessmentRouter.patch("/:id/patent/prior-art", requireRoles(...caseReaders), asyncHandler(async (req, res) => {
   const assessmentId = parseBody(idSchema, req.params.id);
-  const { review } = parseBody(z.object({ review: nonEmptyString.max(10000) }), req.body);
+  const { review } = parseBody(z.object({ review: z.string().trim().min(1).max(10000) }), req.body);
   const result = await query(
     `MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
      USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
