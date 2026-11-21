@@ -89,7 +89,7 @@ The browser communicates with the portal API, not directly with ARC Auth. The ba
 
 ## Key Features
 
-- Create, update, review, sign, and submit invention disclosures.
+- Create, review, sign, and submit invention disclosures; draft updates are limited.
 - Record inventors, contribution percentages, and signatures.
 - Assess disclosures and record comments and senior-management decisions.
 - Manage PBR assessment, strategy, selected countries, and applications.
@@ -131,7 +131,11 @@ flowchart TD
 
 Submission checks signatures and contribution totals. The disclosure-linked assessment creation route requires a submitted or under-review disclosure; a separate assessment creation endpoint does not apply the same status check. Assessment sign-off checks for submission and required comment sections, including type-specific sections when the corresponding assessment data exists. The decision can be suitable, additional information required, or not recommended; recording it does not implement a full correction or filing gateway.
 
+The assessment details page includes the linked disclosure, available signature images, an inline patent prior-art review or PBR assessment, and their comment sections. Assessment submission and later filing actions still use separate pages; PBR prior-variety review and the agreed review gateways are not yet implemented.
+
 **Known gaps:** populated disclosure editing, section-by-section correction and re-review, renewed signatures after corrections, complete pre-submission checks, and comprehensive backend locking of signed-off assessments are not yet implemented. Some actions remain available through alternative endpoints and some forms still use JSON input.
+
+**Agreed correction rules are not implemented.** Signed disclosures should not be edited until the safeguards are in place: existing changes can leave signatures attached without preserving the signed version. The intended process includes creator or administrator edits, section-specific IP-manager correction requests and re-review, fresh inventor and enabler signatures, and senior-manager reopening of affected sign-offs subject to downstream-record restrictions. See the [complete correction and evidence rules](backend/README.md#planned-disclosure-correction-rules-not-implemented), including the limits on legacy signature evidence.
 
 ### Patent — current capabilities
 
@@ -222,7 +226,7 @@ flowchart TD
 | Audit | The log shows recorded events and available details, but does not capture every action, guarantee transactional audit writes, or preserve historical record names. |
 | Assignment and acceptance | The disclosure assignments page lets IP managers, senior managers and administrators assign an active IP manager. Only the assigned IP manager can accept; reassignment requires new acceptance. The creator receives a portal notification and, when email is enabled, an email with the manager's recorded name, email and phone if available. Assessment creation is not blocked by this process. |
 | Reminders and escalation | New submissions are tracked; older submissions are not backfilled. Unassigned disclosures trigger reminders to IP managers; assigned but unaccepted disclosures trigger reminders to the assigned manager every two business days, with escalation to senior managers after five. Business days are Monday–Friday in South African time, excluding weekends only. Reminders continue until acceptance. Email-delivery retries are separate from acceptance tracking. |
-| Inventor invitations | ARC email verification through an invitation, individual drawn signatures after login, and external-inventor approval per assessment are not implemented. The current disclosure form permits signatures to be drawn at creation. |
+| Inventor invitations | ARC email verification through an invitation and external-inventor approval per assessment are not implemented. ARC inventors can draw their own signatures after login; manual contributors can sign in person during creation. Manual re-signing after correction is not implemented. |
 
 Portal accounts are bound to their validated ARC subject. A login whose email is already associated with a different subject is rejected for administrator investigation rather than automatically taking over the existing account. Confirm the deployed ARC Auth validation response and its subject stability before relying on identity-based invitation matching.
 
@@ -343,6 +347,8 @@ npm run dev
 ```
 
 The development server uses port `3011` when configured with the supplied example environment. `GET http://localhost:3011/health` checks process readiness. For a compiled start, run `npm run build` followed by `npm start`.
+
+The disclosure directory search, ARC inventor signing and per-signer date/place fields require the current schema. Before upgrading an existing database, back it up and review the deployment scripts: `npm run db:migrate` reapplies `schema.sql`, `seed.sql`, and `views.sql` and is not a versioned migration. Deploy it before starting the updated backend. ARC Auth must provide the authenticated `/api/users/search` endpoint. The signed-in user's validated ARC campus is prefilled when available and remains editable. See the backend README for signing behavior and limitations.
 
 ## Frontend Setup
 
