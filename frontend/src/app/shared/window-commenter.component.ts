@@ -14,6 +14,7 @@ interface AssessmentComment {
 export const commentWindowLabels: Record<string, string> = {
   ASSESSMENT_SUMMARY: 'Assessment summary',
   PROTECTION_MECHANISM: 'Protection mechanism',
+  PBR_PRIOR_VARIETY: 'Prior-variety review',
   PBR_OVERVIEW: 'Variety overview',
   PBR_INNOVATION: 'Innovation and novelty',
   PBR_COMMERCIAL: 'Commercial potential',
