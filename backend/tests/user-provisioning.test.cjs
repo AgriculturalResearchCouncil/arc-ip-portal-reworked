@@ -57,6 +57,7 @@ for (const scenario of ["conflict", "email-collision", "update"]) {
         assert.equal(user.email, identity.email);
         assert.equal(user.name, identity.name);
         assert.ok(events.includes("commit"));
+        assert.ok(events.some((event) => event.includes("UPDATE dbo.disclosure_inventors SET userId=@userId WHERE userId IS NULL AND arcUsername=@subject")));
       } else {
         await assert.rejects(provisionIdentity(identity), { code: "identity_conflict" });
         assert.ok(events.includes("rollback"));
