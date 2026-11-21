@@ -1,11 +1,13 @@
 CREATE OR ALTER VIEW dbo.vw_DisclosureSummary AS
 SELECT d.id,d.title,d.status,d.createdAt,d.updatedAt,u.displayName AS creatorName,
-       COALESCE(i.inventorCount,0) AS inventorCount,COALESCE(i.contributionTotal,0) AS contributionTotal,
+       COALESCE(i.inventorCount,0) AS inventorCount,COALESCE(i.contributionTotal,0)+COALESCE(e.contributionTotal,0) AS contributionTotal,
        COALESCE(a.assessmentCount,0) AS assessmentCount
 FROM dbo.disclosures d
 JOIN dbo.users u ON u.id=d.createdBy
 LEFT JOIN (SELECT disclosureId,COUNT(*) AS inventorCount,SUM(contribution) AS contributionTotal
            FROM dbo.disclosure_inventors GROUP BY disclosureId) i ON i.disclosureId=d.id
+LEFT JOIN (SELECT disclosureId,SUM(contribution) AS contributionTotal
+           FROM dbo.disclosure_external_parties GROUP BY disclosureId) e ON e.disclosureId=d.id
 LEFT JOIN (SELECT disclosureId,COUNT(*) AS assessmentCount
            FROM dbo.assessments GROUP BY disclosureId) a ON a.disclosureId=d.id;
 GO
