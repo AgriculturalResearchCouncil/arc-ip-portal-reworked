@@ -33,6 +33,14 @@ interface ProtectionMechanism {
   description: string | null;
 }
 
+interface AssessmentDecision {
+  id: number;
+  createdAt: string;
+  decidedBy: string;
+  decision: string | null;
+  comments: string | null;
+}
+
 interface DisclosureInventor {
   fullName: string;
   arcUsername?: string;
@@ -449,9 +457,21 @@ interface PortalDocument {
                 <p *ngIf="assessmentStatus === 'IN_PROGRESS'">In progress: the IP team should complete the relevant assessment before submitting it for senior review.</p>
                 <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
                 <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
+                <p *ngIf="returnedAssessmentComments">Returned for additional information: {{ returnedAssessmentComments }}</p>
                 <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
                 <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
               </div>
+              <ion-card *ngIf="routePath === 'assessments/' + recordId">
+                <ion-card-header><ion-card-title>Senior decision history</ion-card-title></ion-card-header>
+                <ion-card-content>
+                  <ion-text color="danger" *ngIf="decisionHistoryError"><p role="alert">{{ decisionHistoryError }}</p></ion-text>
+                  <ion-button *ngIf="decisionHistoryError" fill="clear" (click)="loadDecisionHistory()">Retry</ion-button>
+                  <p *ngFor="let entry of decisionHistory">
+                    {{ entry.decision }} · {{ entry.decidedBy }} · {{ entry.createdAt | date:'medium' }}<br>
+                    {{ entry.comments || 'Comments were not captured in this historical event.' }}
+                  </p>
+                </ion-card-content>
+              </ion-card>
               <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
                 <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
                 <ion-card-content>
@@ -475,7 +495,7 @@ interface PortalDocument {
                     (commentAdded)="markCommented($event)"></app-window-commenter>
                 </ion-card-content>
               </ion-card>
-              <ion-card *ngIf="assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
+              <ion-card *ngIf="assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
                 <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item>
@@ -487,9 +507,9 @@ interface PortalDocument {
                   </ion-item>
                   <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
                   <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
-                  <p *ngIf="missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                  <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
                   <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
-                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || !hasRequiredComments || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
+                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
                 </ion-card-content>
               </ion-card>
               <h2>Assessment window comments</h2>
@@ -546,7 +566,7 @@ interface PortalDocument {
               <app-window-commenter *ngFor="let window of pbrWindows"
                 [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
-              <ion-card *ngIf="isPbrAssessment && assessmentEditable && auth.user?.roles?.includes('SENIOR_MANAGER')">
+              <ion-card *ngIf="isPbrAssessment && assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
                 <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
                 <ion-card-content>
                   <ion-item>
@@ -558,9 +578,9 @@ interface PortalDocument {
                   </ion-item>
                   <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
                   <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
-                  <p *ngIf="missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                  <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
                   <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
-                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || !hasRequiredComments || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
+                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
                 </ion-card-content>
               </ion-card>
               <ion-card *ngIf="isPbrAssessment">
@@ -749,6 +769,8 @@ export class WorkflowPageComponent {
       ];
   decision = '';
   decisionComments = '';
+  decisionHistory: AssessmentDecision[] = [];
+  decisionHistoryError = '';
   protectionMechanisms: ProtectionMechanism[] = [];
   selectedProtectionMechanismId: number | null = null;
   readonly nationalities = [...iso31661].sort((a, b) => a.name.localeCompare(b.name));
@@ -1135,6 +1157,7 @@ export class WorkflowPageComponent {
         this.loading = false;
         if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') this.loadPriorArt();
         if (this.isPbrAssessment || (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PBR')) this.loadPbr();
+        if (this.recordId && this.routePath === `assessments/${this.recordId}`) this.loadDecisionHistory();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -1169,6 +1192,29 @@ export class WorkflowPageComponent {
   get assessmentStatus(): string {
     const status = this.asRecord(this.rows[0])['status'];
     return typeof status === 'string' ? status : '';
+  }
+
+  get returnedAssessmentComments(): string {
+    const assessment = this.asRecord(this.rows[0]);
+    return this.assessmentStatus === 'IN_PROGRESS' && assessment['decision'] === 'AdditionalInfoRequired'
+      && typeof assessment['decisionComments'] === 'string' ? assessment['decisionComments'] : '';
+  }
+
+  loadDecisionHistory(): void {
+    if (!this.recordId) return;
+    this.decisionHistoryError = '';
+    this.api.get<AssessmentDecision[]>(`/assessments/${this.recordId}/decisions`).subscribe({
+      next: (history) => {
+        if (Array.isArray(history)) this.decisionHistory = history;
+        else this.decisionHistoryError = 'Could not load senior decision history.';
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Senior decision history could not be loaded', error);
+        this.decisionHistoryError = 'Could not load senior decision history.';
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   private loadPriorArt(): void {
@@ -1497,7 +1543,8 @@ export class WorkflowPageComponent {
   }
 
   signOff(): void {
-    if (!this.recordId || !this.decision || !this.decisionComments.trim() || !this.hasRequiredComments
+    if (!this.recordId || !this.decision || !this.decisionComments.trim()
+      || (this.decision !== 'AdditionalInfoRequired' && !this.hasRequiredComments)
       || this.assessmentStatus !== 'SUBMITTED' || this.loading) return;
     this.loading = true;
     this.assessments.signOff(this.recordId, {
