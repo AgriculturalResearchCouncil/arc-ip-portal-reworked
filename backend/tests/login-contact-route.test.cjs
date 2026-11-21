@@ -10,7 +10,7 @@ function installMock(modulePath, exports) {
 
 test("me returns the identity validated by authentication middleware", async () => {
   const express = require("express");
-  const user = { id: 8, email: "user@arc.agric.za", name: "User", roles: ["USER"] };
+  const user = { id: 8, subject: "user", email: "user@arc.agric.za", name: "User", campus: "iscw", roles: ["USER"] };
   const restores = [
     installMock("../dist/auth/middleware.js", { authenticate: (req, _res, next) => { req.user = user; next(); } }),
     installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
@@ -36,6 +36,8 @@ test("me returns the identity validated by authentication middleware", async () 
     const body = await response.json();
     assert.equal(body.user.id, user.id);
     assert.equal(body.user.email, user.email);
+    assert.equal(body.user.username, "user");
+    assert.equal(body.user.campus, "iscw");
     assert.deepEqual(body.roles, user.roles);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -91,6 +93,7 @@ for (const matching of [true, false]) {
         assert.equal(inputs.phone, "(012) 123-4567");
         assert.equal(inputs.subject, "subject-1");
         assert.equal(inputs.id, 8);
+        assert.equal((await response.json()).user.username, "subject-1");
       }
     } finally {
       console.error = previousError;
