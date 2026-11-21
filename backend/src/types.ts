@@ -8,6 +8,7 @@ export interface ArcIdentity {
   lastName?: string | null;
   department?: string | null;
   title?: string | null;
+  campus?: string | null;
   roles: string[];
   groups: string[];
 }
