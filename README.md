@@ -107,6 +107,23 @@ The diagrams below are **Mermaid flowcharts using BPMN-style concepts**, not exe
 
 The current workflows are **partially implemented**. The first three diagrams illustrate existing capabilities and selected checks; their arrows do not mean every business approval is enforced or that every action must follow the illustrated order. The target diagrams are proposed processes, not implemented guarantees. The current system should not be treated as a complete production approval workflow.
 
+### Assessment and correction implementation status
+
+**Done in the source code:**
+
+- Both assessment creation routes require a submitted or under-review disclosure and prevent a new duplicate assessment for the same protection type.
+- The assessment page shows the disclosure and available signatures, Patent prior-art review or PBR assessment and prior-variety review, comments, and submission. Written prior reviews are required for submission and final sign-off; PBR also requires four explicit protectability answers. A negative recommendation is allowed.
+- A senior decision requiring additional information returns the assessment to the IP manager. New senior decisions and comments are retained in audit history and displayed to assessment managers.
+
+**Still to do:**
+
+- Add and enforce a Yes/No decision and comment for every disclosure section, including correction requests and re-review before advancing.
+- Implement populated disclosure editing, signature invalidation and re-signing, and preserve signed versions with attachments. Existing signatures need **unverified legacy snapshots**, not claims about what was originally signed.
+- Implement senior reopening with decision history, cross-assessment invalidation and the agreed downstream-record restrictions. Close bypasses through alternate disclosure, document, assessment and filing endpoints, including concurrent requests.
+- Unify and enforce the later PBR and Patent strategy, application and filing stages in role-scoped forms. Verify that requested additional information was actually supplied before resubmission.
+
+**Database and validation:** The shared database was checked on 21 November 2026: the two section-review tables exist but are not wired into the workflow. No new correction-workflow migration was applied. No full backup appeared in SQL Server backup history at that check; an external backup was not verified. Targeted isolated SQL tests and frontend workflow tests and builds passed; the full backend suite has a pre-existing schema-contract test failure. These changes must be deployed and the services restarted before they affect a running environment.
+
 ### Shared disclosure and assessment — current capabilities
 
 The shared disclosure is the intake for all protection types. The creator indicates a primary protection type; this does not automatically create an assessment. A workflow-specific create link preselects that type. A submitted disclosure can have multiple assessments, each with its own protection mechanism and sign-off.
@@ -122,16 +139,19 @@ flowchart TD
   Notify --> Assess[IP manager: create assessment for a protection mechanism]
   Assess --> Work[Assessors: record assessment information and comments]
   Work --> Send[Submit assessment]
-  Send --> Review{Senior sign-off requirements met?}
+  Send --> Decision{Senior manager or administrator: decision}
+  Decision -- Additional information --> Work
+  Decision -- Suitable or not recommended --> Review{Final sign-off requirements met?}
   Review -- No --> Work
-  Review -- Yes --> Decision[Senior manager or administrator: record decision and comments]
-  Decision --> End([Assessment signed off])
+  Review -- Yes --> End([Assessment signed off])
   Submit -.-> More[Create additional assessments for the same disclosure]
 ```
 
-Submission checks signatures and contribution totals. The disclosure-linked assessment creation route requires a submitted or under-review disclosure; a separate assessment creation endpoint does not apply the same status check. Assessment sign-off checks for submission and required comment sections, including type-specific sections when the corresponding assessment data exists. The decision can be suitable, additional information required, or not recommended; recording it does not implement a full correction or filing gateway.
+Submission checks signatures and contribution totals. Both assessment creation routes require a submitted or under-review disclosure and prevent a second assessment for the same protection type; existing duplicate assessments are not changed. Patent assessment submission and final sign-off require a written prior-art review; PBR requires a written prior-variety review and a saved assessment with a conclusion and four answered protectability questions. Assessments without a protection type cannot be submitted or finally signed off; create a new assessment with the appropriate type. Final sign-off also checks required comment sections. The decision can be suitable, additional information required, or not recommended; recording it does not implement a full correction or filing gateway.
 
-The assessment details page includes the linked disclosure, available signature images, an inline patent prior-art review or PBR assessment, their comment sections, and assessment submission. Later filing actions still use separate pages; PBR prior-variety review and the agreed review gateways are not yet implemented.
+An additional-information decision returns a submitted assessment to the IP manager for revision and resubmission; it is not a final sign-off. The senior decision and comments are kept in the audit history and displayed to assessment managers. Older audit events may not contain the original comments. The system does not yet verify that the requested revision was made before resubmission.
+
+The assessment details page includes the linked disclosure, available signature images, an inline patent prior-art review or PBR assessment and prior-variety review, their comment sections, and assessment submission. Supporting prior-review documents are optional. Later filing actions still use separate pages; the agreed section-review and correction gateways are not yet implemented.
 
 **Known gaps:** populated disclosure editing, section-by-section correction and re-review, renewed signatures after corrections, complete pre-submission checks, and comprehensive backend locking of signed-off assessments are not yet implemented. Some actions remain available through alternative endpoints and some forms still use JSON input.
 
