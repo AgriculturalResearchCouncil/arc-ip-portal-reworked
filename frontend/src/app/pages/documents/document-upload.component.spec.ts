@@ -101,6 +101,28 @@ describe('document record selection', () => {
     vi.restoreAllMocks();
   });
 
+  it('reports valid and invalid selections for a deferred disclosure attachment', () => {
+    const component = runInInjectionContext(injector, () => new FileUploadComponent());
+    component.deferred = true;
+    const selected = vi.fn();
+    component.selectionChange.subscribe(selected);
+    const change = (files: File[]) => {
+      const event = new Event('change');
+      Object.defineProperty(event, 'target', { value: { files } });
+      component.select(event);
+    };
+    const valid = new File(['%PDF-'], 'technical.pdf', { type: 'application/pdf' });
+    change([valid]);
+    expect(selected).toHaveBeenLastCalledWith({ file: valid, error: '' });
+    component.upload();
+    expect(upload).not.toHaveBeenCalled();
+    const invalid = new File(['bad'], 'bad.txt', { type: 'text/plain' });
+    change([invalid]);
+    expect(selected).toHaveBeenLastCalledWith({ file: null, error: expect.stringContaining('Choose') });
+    change([]);
+    expect(selected).toHaveBeenLastCalledWith({ file: null, error: '' });
+  });
+
   it('loads and refreshes the personal document library', () => {
     const list = vi.fn().mockReturnValue(of([{ id: 1, fileName: 'personal.pdf', uploadedByName: 'Test uploader' }]));
     const apiGet = vi.fn();
