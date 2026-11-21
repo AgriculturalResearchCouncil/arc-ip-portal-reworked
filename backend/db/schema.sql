@@ -165,11 +165,15 @@ CREATE TABLE dbo.disclosure_inventors (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_disclosure_inventors PRIMARY KEY,
   disclosureId INT NOT NULL,
   userId INT NULL,
+  arcUsername NVARCHAR(255) COLLATE Latin1_General_100_CI_AS NULL,
   fullName NVARCHAR(200) NULL,
   campusCompany NVARCHAR(250) NULL,
+  idPassport NVARCHAR(100) NULL,
   nationality NVARCHAR(100) NULL,
   signatureData VARBINARY(MAX) NULL,
   signatureContentType NVARCHAR(100) NULL,
+  signatureDate DATE NULL,
+  signaturePlace NVARCHAR(250) NULL,
   contribution DECIMAL(5,2) NOT NULL,
   signedAt DATETIME2(3) NULL,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_disclosure_inventors_created DEFAULT SYSUTCDATETIME(),
@@ -177,6 +181,21 @@ CREATE TABLE dbo.disclosure_inventors (
   CONSTRAINT FK_disclosure_inventors_user FOREIGN KEY(userId) REFERENCES dbo.users(id),
   CONSTRAINT CK_disclosure_inventors_contribution CHECK(contribution BETWEEN 0 AND 100)
 );
+GO
+IF COL_LENGTH('dbo.disclosure_inventors','arcUsername') IS NULL
+  ALTER TABLE dbo.disclosure_inventors ADD arcUsername NVARCHAR(255) COLLATE Latin1_General_100_CI_AS NULL;
+GO
+IF COL_LENGTH('dbo.disclosure_inventors','idPassport') IS NULL
+  ALTER TABLE dbo.disclosure_inventors ADD idPassport NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH('dbo.disclosure_inventors','signatureDate') IS NULL
+  ALTER TABLE dbo.disclosure_inventors ADD signatureDate DATE NULL;
+GO
+IF COL_LENGTH('dbo.disclosure_inventors','signaturePlace') IS NULL
+  ALTER TABLE dbo.disclosure_inventors ADD signaturePlace NVARCHAR(250) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.disclosure_inventors') AND name='UX_disclosure_inventors_arcUsername')
+  CREATE UNIQUE INDEX UX_disclosure_inventors_arcUsername ON dbo.disclosure_inventors(disclosureId,arcUsername) WHERE arcUsername IS NOT NULL;
 GO
 
 IF OBJECT_ID('dbo.disclosure_assignments','U') IS NULL
@@ -203,9 +222,25 @@ CREATE TABLE dbo.disclosure_external_parties (
   fullName NVARCHAR(200) NOT NULL,
   company NVARCHAR(250) NULL,
   capacity NVARCHAR(150) NULL,
+  idPassport NVARCHAR(100) NULL,
+  nationality NVARCHAR(100) NULL,
+  contribution DECIMAL(5,2) NOT NULL CONSTRAINT DF_disclosure_external_parties_contribution DEFAULT 0,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_disclosure_external_parties_created DEFAULT SYSUTCDATETIME(),
-  CONSTRAINT FK_disclosure_external_parties_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id) ON DELETE CASCADE
+  CONSTRAINT FK_disclosure_external_parties_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id) ON DELETE CASCADE,
+  CONSTRAINT CK_disclosure_external_parties_contribution CHECK(contribution BETWEEN 0 AND 100)
 );
+GO
+IF COL_LENGTH('dbo.disclosure_external_parties','idPassport') IS NULL
+  ALTER TABLE dbo.disclosure_external_parties ADD idPassport NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH('dbo.disclosure_external_parties','nationality') IS NULL
+  ALTER TABLE dbo.disclosure_external_parties ADD nationality NVARCHAR(100) NULL;
+GO
+IF COL_LENGTH('dbo.disclosure_external_parties','contribution') IS NULL
+  ALTER TABLE dbo.disclosure_external_parties ADD contribution DECIMAL(5,2) NOT NULL CONSTRAINT DF_disclosure_external_parties_contribution_migration DEFAULT 0;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.disclosure_external_parties') AND name='CK_disclosure_external_parties_contribution')
+  ALTER TABLE dbo.disclosure_external_parties ADD CONSTRAINT CK_disclosure_external_parties_contribution CHECK(contribution BETWEEN 0 AND 100);
 GO
 
 IF OBJECT_ID('dbo.assessments','U') IS NULL
