@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <system.webServer>
+    <!-- Enable compression for static files -->
+    <httpCompression directory="%SystemDrive%\inetpub\temp\IIS Temporary Compressed Files">
+      <scheme name="gzip" dll="%Windir%\system32\inetsrv\gzip.dll" staticCompressionLevel="9" />
+      <staticTypes>
+        <add mimeType="text/css" enabled="true" />
+        <add mimeType="text/javascript" enabled="true" />
+        <add mimeType="application/javascript" enabled="true" />
+        <add mimeType="application/json" enabled="true" />
+        <add mimeType="text/html" enabled="true" />
+      </staticTypes>
+    </httpCompression>
+    
+    <staticContent>
+      <!-- Set cache for versioned assets -->
+      <clientCache cacheControlMode="UseMaxAge" cacheControlMaxAge="365.00:00:00" />
+      
+      <!-- MIME types (only add non-standard types) -->
+      <remove fileExtension=".json" />
+      <mimeMap fileExtension=".json" mimeType="application/json" />
+      <remove fileExtension=".webmanifest" />
+      <mimeMap fileExtension=".webmanifest" mimeType="application/manifest+json" />
+      <remove fileExtension=".woff" />
+      <mimeMap fileExtension=".woff" mimeType="font/woff" />
+      <remove fileExtension=".woff2" />
+      <mimeMap fileExtension=".woff2" mimeType="font/woff2" />
+    </staticContent>
+    
+    <rewrite>
+      <rules>
+        <!-- Redirect HTTP to HTTPS if needed (optional, comment out if not using HTTPS) -->
+        <!-- <rule name="HTTP to HTTPS" stopProcessing="true">
+          <match url="(.*)" />
+          <conditions>
+            <add input="{HTTPS}" pattern="^OFF$" />
+          </conditions>
+          <action type="Redirect" url="https://{HTTP_HOST}{REQUEST_URI}" redirectType="Permanent" />
+        </rule> -->
+        
+        <!-- API Proxy - route /api/* to backend -->
+        <rule name="API Proxy" stopProcessing="true">
+          <match url="^api/(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:8210/api/{R:1}" />
+        </rule>
+        
+        <!-- Angular SPA Routes - rewrite to index.html for navigation, but NOT for static files -->
+        <rule name="Angular SPA Routes" stopProcessing="false">
+          <match url=".*" />
+          <conditions logicalGrouping="MatchAll">
+            <!-- Only rewrite if NOT a physical file -->
+            <add input="{REQUEST_FILENAME}" matchType="IsFile" negate="true" />
+            <!-- Only rewrite if NOT a physical directory -->
+            <add input="{REQUEST_FILENAME}" matchType="IsDirectory" negate="true" />
+            <!-- Don't rewrite if it's an API call -->
+            <add input="{REQUEST_URI}" pattern="^/api/" negate="true" />
+          </conditions>
+          <action type="Rewrite" url="/index.html" />
+        </rule>
+      </rules>
+    </rewrite>
+  </system.webServer>
+</configuration>

@@ -51,8 +51,9 @@ interface ApiError {
   `,
   styles: [`
     :host { position:absolute; inset:0; display:flex; }
-    .login-content { --background: linear-gradient(135deg, #eaf1eb 0%, #f8faf8 55%, #edf4ee 100%); }
-    .login-shell { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
+    ion-content.login-content { --padding-start: 0; --padding-end: 0; --padding-top: 0; --padding-bottom: 0; }
+    .login-content { --background: linear-gradient(135deg, #eaf1eb 0%, #f8faf8 55%, #edf4ee 100%); display: flex; align-items: center; justify-content: center; }
+    .login-shell { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; width: 100%; }
     .login-brand { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
     .login-brand img { width:52px; height:52px; object-fit:contain; }
     .login-brand h1 { margin:0; color:var(--ion-color-primary); font-size:24px; }
