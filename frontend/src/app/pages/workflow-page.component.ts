@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { IonicModule } from '@ionic/angular';
+// import { IonicModule } from '@ionic/angular';
 import { ApiService } from '../core/api/api.service';
 import { AuthService } from '../core/auth/auth.service';
 import { AssessmentService } from '../core/services/assessment.service';
@@ -19,6 +19,27 @@ import { DisclosureContextComponent } from './disclosures/disclosure-context.com
 import { firstValueFrom, Observable } from 'rxjs';
 import { iso31661 } from 'iso-3166';
 import { isProtectionWorkflow, protectionTypes } from './protection-types';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton,
+  IonIcon,
+  IonText,
+  IonNote,
+  IonAccordionGroup,
+  IonAccordion,
+  IonItem,
+  IonLabel,
+  IonTextarea,
+  IonSelect,
+  IonSelectOption,
+  IonInput,
+  IonCheckbox
+} from '@ionic/angular/standalone';
 
 interface WorkflowPage {
   items?: unknown[];
@@ -111,11 +132,38 @@ interface PortalDocument {
 
 @Component({
   standalone: true,
-  imports: [
-    CommonModule, FormsModule, RouterLink, IonicModule, FileUploadComponent,
-    SignaturePadComponent, ArcUserPickerComponent, CountryPickerComponent, WindowCommenterComponent, DocumentUploadComponent,
-    DisclosureAssessmentsComponent, DisclosureContextComponent
-  ],
+imports: [
+  CommonModule,
+  FormsModule,
+  RouterLink,
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton,
+  IonIcon,
+  IonText,
+  IonNote,
+  IonAccordionGroup,
+  IonAccordion,
+  IonItem,
+  IonLabel,
+  IonTextarea,
+  IonSelect,
+  IonSelectOption,
+  IonInput,
+  IonCheckbox,
+  FileUploadComponent,
+  SignaturePadComponent,
+  ArcUserPickerComponent,
+  CountryPickerComponent,
+  WindowCommenterComponent,
+  DocumentUploadComponent,
+  DisclosureAssessmentsComponent,
+  DisclosureContextComponent
+],
   template: `
     <ion-content>
       <main class="page-content" [class.dashboard-page]="dashboard">

@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import { IonButton, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, map, of, Subject, switchMap } from 'rxjs';
 import { RelationshipGraph, SearchHit, SearchHitKind, isSearchableQuery, searchHitRoute, searchKindIcons } from '../../core/search/search.models';
@@ -11,7 +11,7 @@ import { RelationshipGraphComponent } from './relationship-graph.component';
 @Component({
   selector: 'app-search-results',
   standalone: true,
-  imports: [CommonModule, IonicModule, RelationshipGraphComponent],
+  imports: [CommonModule, IonButton, IonIcon, IonSpinner, RelationshipGraphComponent],
   template: `
     <section class="search-page">
       <header class="page-heading">

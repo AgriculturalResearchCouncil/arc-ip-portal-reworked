@@ -1,6 +1,16 @@
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton,
+  IonIcon,
+  IonText
+} from '@ionic/angular/standalone';
 import { ApiService } from '../../core/api/api.service';
 import { commentWindowLabels } from '../../shared/window-commenter.component';
 
@@ -105,7 +115,18 @@ const codedDetails: Record<string, string> = {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [
+    CommonModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonButton,
+    IonIcon,
+    IonText
+  ],
   template: `
     <ion-content>
       <main class="page-content">

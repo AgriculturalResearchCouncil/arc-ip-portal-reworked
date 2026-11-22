@@ -1,14 +1,32 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardContent,
+  IonText,
+  IonButton
+} from '@ionic/angular/standalone';
 import { ApiService } from '../core/api/api.service';
 
 type RecordKind = 'application' | 'renewal';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, IonicModule, RouterLink],
+  imports: [
+    CommonModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardContent,
+    IonText,
+    IonButton,
+    RouterLink
+  ],
   template: `
     <ion-content>
       <main class="page-content">

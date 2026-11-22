@@ -3,7 +3,18 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonItem,
+  IonInput,
+  IonText,
+  IonButton
+} from '@ionic/angular/standalone';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -13,7 +24,20 @@ interface ApiError {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, IonicModule],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonItem,
+    IonInput,
+    IonText,
+    IonButton
+  ],
   template: `
     <ion-content class="login-content">
       <div class="login-shell">
@@ -98,5 +122,4 @@ export class LoginComponent {
     }
     return payload?.error?.message ?? 'Unable to sign in. Please try again.';
   }
-
 }

@@ -1,10 +1,19 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonIcon,
+  IonButton
+} from '@ionic/angular/standalone';
 
 @Component({
   standalone: true,
-  imports: [RouterLink, IonicModule],
+  imports: [RouterLink, IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonIcon, IonButton],
   template: `
     <ion-content class="ion-padding">
       <ion-card class="form-card">

@@ -1,7 +1,19 @@
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonInput,
+  IonSelect,
+  IonSelectOption,
+  IonButton,
+  IonText
+} from '@ionic/angular/standalone';
 import { ApiService } from '../core/api/api.service';
 
 interface LegacyAsset {
@@ -48,7 +60,21 @@ interface LegacyAssetPage {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonInput,
+    IonSelect,
+    IonSelectOption,
+    IonButton,
+    IonText
+  ],
   template: `
     <ion-content>
       <main class="page-content">

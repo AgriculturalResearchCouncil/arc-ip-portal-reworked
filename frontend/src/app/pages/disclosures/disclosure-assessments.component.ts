@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, inject, Input, OnChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import { IonButton } from '@ionic/angular/standalone';
 import { ApiService } from '../../core/api/api.service';
 
 interface DisclosureAssessment {
@@ -13,7 +13,7 @@ interface DisclosureAssessment {
 @Component({
   selector: 'app-disclosure-assessments',
   standalone: true,
-  imports: [CommonModule, RouterLink, IonicModule],
+  imports: [CommonModule, RouterLink, IonButton],
   template: `
     <section class="assessment-section">
       <h2>Protection assessments</h2>

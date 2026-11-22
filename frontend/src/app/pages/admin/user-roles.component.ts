@@ -3,7 +3,21 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonInput,
+  IonButton,
+  IonText,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonCheckbox
+} from '@ionic/angular/standalone';
 import { ApiService } from '../../core/api/api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppRole } from '../../core/auth/auth.models';
@@ -24,7 +38,23 @@ interface RoleOption {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonInput,
+    IonButton,
+    IonText,
+    IonList,
+    IonItem,
+    IonLabel,
+    IonCheckbox
+  ],
   template: `
     <ion-content>
       <main class="admin-page">

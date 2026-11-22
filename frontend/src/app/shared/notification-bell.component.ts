@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer, switchMap, catchError, of } from 'rxjs';
@@ -16,7 +16,7 @@ type NotificationResponse = NotificationPage | Array<{ isRead?: boolean }>;
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [CommonModule, IonButton, IonIcon],
   template: `
     <ion-button fill="clear" (click)="openNotifications()"
       [attr.aria-label]="unreadCount ? 'Notifications: ' + unreadCount + ' unread' : 'Notifications'">

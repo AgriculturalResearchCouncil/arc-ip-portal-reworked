@@ -1,10 +1,10 @@
 import { Component, Input } from '@angular/core';
-import { IonicModule } from '@ionic/angular';
+import { IonBadge } from '@ionic/angular/standalone';
 
 @Component({
   selector: 'app-status-badge',
   standalone: true,
-  imports: [IonicModule],
+  imports: [IonBadge],
   template: `<ion-badge [color]="color">{{ status }}</ion-badge>`
 })
 export class StatusBadgeComponent {

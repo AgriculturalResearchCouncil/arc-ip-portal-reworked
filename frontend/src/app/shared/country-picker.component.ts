@@ -1,13 +1,23 @@
 import { Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonGrid,
+  IonRow,
+  IonCol,
+  IonText,
+  IonSearchbar,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonButton
+} from '@ionic/angular/standalone';
 import { Country, CountryService } from '../core/services/country.service';
 
 @Component({
   selector: 'app-country-picker',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [CommonModule, FormsModule, IonGrid, IonRow, IonCol, IonText, IonSearchbar, IonList, IonItem, IonLabel, IonButton],
   template: `
     <ion-grid>
       <ion-row *ngIf="error"><ion-col><ion-text color="danger">{{ error }}</ion-text></ion-col></ion-row>

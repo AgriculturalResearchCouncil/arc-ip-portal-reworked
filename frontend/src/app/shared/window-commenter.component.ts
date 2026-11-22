@@ -1,6 +1,16 @@
 import { Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardContent,
+  IonText,
+  IonButton,
+  IonList,
+  IonItem,
+  IonLabel
+} from '@ionic/angular/standalone';
 import { ApiService } from '../core/api/api.service';
 import { CommentBoxComponent } from './comment-box.component';
 
@@ -30,7 +40,19 @@ export const commentWindowLabels: Record<string, string> = {
 @Component({
   selector: 'app-window-commenter',
   standalone: true,
-  imports: [CommonModule, IonicModule, CommentBoxComponent],
+  imports: [
+    CommonModule,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardContent,
+    IonText,
+    IonButton,
+    IonList,
+    IonItem,
+    IonLabel,
+    CommentBoxComponent
+  ],
   template: `
     <ion-card>
       <ion-card-header><ion-card-title>{{ label }} comments</ion-card-title></ion-card-header>

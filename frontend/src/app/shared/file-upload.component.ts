@@ -2,13 +2,13 @@ import { ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, Input, 
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import { IonText, IonTextarea, IonInput, IonButton } from '@ionic/angular/standalone';
 import { DocumentService } from '../core/services/document.service';
 
 @Component({
   selector: 'app-file-upload',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [CommonModule, FormsModule, IonText, IonTextarea, IonInput, IonButton],
   template: `
     <div class="upload-fields">
       <label class="file-input-label">

@@ -1,7 +1,15 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton
+} from '@ionic/angular/standalone';
 import { AuthService } from '../core/auth/auth.service';
 import { AppRole } from '../core/auth/auth.models';
 
@@ -81,7 +89,17 @@ export const protectionWorkflows: Record<string, WorkflowInfo> = {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, RouterLink, IonicModule],
+  imports: [
+    CommonModule,
+    RouterLink,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonButton
+  ],
   template: `
     <ion-content>
       <main class="page-content">

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import { IonIcon } from '@ionic/angular/standalone';
 import { Subject, Subscription, catchError, map, of, switchMap, timer } from 'rxjs';
 import { SearchHit, isSearchableQuery, searchHitRoute, searchKindIcons } from '../core/search/search.models';
 import { SearchService } from '../core/search/search.service';
@@ -10,7 +10,7 @@ import { SearchService } from '../core/search/search.service';
 @Component({
   selector: 'app-global-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [CommonModule, FormsModule, IonIcon],
   template: `
     <div class="search-control">
       <ion-icon name="search-outline" aria-hidden="true"></ion-icon>

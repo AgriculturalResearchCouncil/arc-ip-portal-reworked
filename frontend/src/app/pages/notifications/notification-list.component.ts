@@ -1,6 +1,17 @@
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonText,
+  IonButton,
+  IonBadge,
+  IonIcon
+} from '@ionic/angular/standalone';
 import { ApiService } from '../../core/api/api.service';
 
 interface NotificationItem {
@@ -13,7 +24,19 @@ interface NotificationItem {
 
 @Component({
   standalone: true,
-  imports: [CommonModule, IonicModule],
+  imports: [
+    CommonModule,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonText,
+    IonButton,
+    IonBadge,
+    IonIcon
+  ],
   template: `
     <ion-content>
       <main class="page-content">

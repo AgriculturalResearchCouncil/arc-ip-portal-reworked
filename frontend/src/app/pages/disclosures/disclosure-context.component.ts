@@ -2,7 +2,19 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonText,
+  IonButton,
+  IonItem,
+  IonSelect,
+  IonSelectOption,
+  IonInput
+} from '@ionic/angular/standalone';
 import { switchMap } from 'rxjs';
 import { iso31661 } from 'iso-3166';
 import { ApiService } from '../../core/api/api.service';
@@ -17,7 +29,23 @@ interface DisclosureResponse {
 @Component({
   selector: 'app-disclosure-context',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, IonicModule, SignaturePadComponent],
+  imports: [
+    CommonModule,
+    RouterLink,
+    FormsModule,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonText,
+    IonButton,
+    IonItem,
+    IonSelect,
+    IonSelectOption,
+    IonInput,
+    SignaturePadComponent
+  ],
   template: `
     <ion-card>
       <ion-card-header>

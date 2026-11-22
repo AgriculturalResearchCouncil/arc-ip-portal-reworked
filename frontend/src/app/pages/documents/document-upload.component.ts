@@ -1,14 +1,14 @@
 import { ChangeDetectorRef, Component, EventEmitter, inject, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import { IonButton, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
 import { DocumentParentOption, DocumentService } from '../../core/services/document.service';
 import { FileUploadComponent } from '../../shared/file-upload.component';
 
 @Component({
   selector: 'app-document-upload',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule, FileUploadComponent],
+  imports: [CommonModule, FormsModule, IonButton, IonSelect, IonSelectOption, FileUploadComponent],
   template: `
     <p>Select the disclosure, assessment or patent case to which this document belongs.</p>
     <p>The document library shows files for disclosures you created or are listed on as an inventor.</p>

@@ -1,10 +1,10 @@
 import { Component, ElementRef, EventEmitter, Output, ViewChild } from '@angular/core';
-import { IonicModule } from '@ionic/angular';
+import { IonButton } from '@ionic/angular/standalone';
 
 @Component({
   selector: 'app-signature-pad',
   standalone: true,
-  imports: [IonicModule],
+  imports: [IonButton],
   template: `
     <div class="signature-field">
       <span class="signature-label">Signature</span>

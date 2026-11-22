@@ -2,7 +2,18 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { IonicModule } from '@ionic/angular';
+import {
+  IonContent,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton,
+  IonText,
+  IonSelect,
+  IonSelectOption
+} from '@ionic/angular/standalone';
 import { ApiService } from '../../core/api/api.service';
 import { AuthService } from '../../core/auth/auth.service';
 
@@ -20,7 +31,21 @@ interface Manager { id: number; displayName: string; email: string; }
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonicModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonButton,
+    IonText,
+    IonSelect,
+    IonSelectOption
+  ],
   template: `
     <ion-content>
       <main class="page-content">

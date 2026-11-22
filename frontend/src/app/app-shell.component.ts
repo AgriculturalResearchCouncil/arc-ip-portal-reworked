@@ -1,7 +1,22 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { IonicModule, MenuController } from '@ionic/angular';
+import { MenuController } from '@ionic/angular';
+import {
+  IonSplitPane,
+  IonMenu,
+  IonHeader,
+  IonButton,
+  IonIcon,
+  IonContent,
+  IonList,
+  IonListHeader,
+  IonLabel,
+  IonItem,
+  IonFooter,
+  IonToolbar,
+  IonButtons
+} from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
   gridOutline, documentTextOutline, folderOpenOutline, ribbonOutline,
@@ -29,7 +44,28 @@ interface MenuItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet, IonicModule, NotificationBellComponent, GlobalSearchComponent, BreadcrumbsComponent],
+  imports: [
+    CommonModule,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    IonSplitPane,
+    IonMenu,
+    IonHeader,
+    IonButton,
+    IonIcon,
+    IonContent,
+    IonList,
+    IonListHeader,
+    IonLabel,
+    IonItem,
+    IonFooter,
+    IonToolbar,
+    IonButtons,
+    NotificationBellComponent,
+    GlobalSearchComponent,
+    BreadcrumbsComponent
+  ],
   template: `
         <ion-split-pane contentId="main-content" when="(min-width: 769px)"
           [class.sidebar-collapsed]="sidebarCollapsed">
@@ -219,7 +255,6 @@ export class AppShellComponent {
       this.sidebarCollapsed = !this.sidebarCollapsed;
       return;
     }
-
     void this.menuController.toggle('main-menu');
   }
 

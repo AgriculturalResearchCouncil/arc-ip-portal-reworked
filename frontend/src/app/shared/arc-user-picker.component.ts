@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonicModule } from '@ionic/angular';
+import { IonItem, IonInput, IonNote, IonText, IonList, IonLabel } from '@ionic/angular/standalone';
 import { Subject, of, timer } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ApiService } from '../core/api/api.service';
@@ -16,7 +16,7 @@ export interface DirectoryUser {
 @Component({
   selector: 'app-arc-user-picker',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [CommonModule, FormsModule, IonItem, IonInput, IonNote, IonText, IonList, IonLabel],
   template: `
     <ion-item><ion-input [label]="label" labelPlacement="stacked" [ngModel]="value"
       (ngModelChange)="onInput($event)" autocomplete="off"></ion-input></ion-item>

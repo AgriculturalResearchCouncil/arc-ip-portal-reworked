@@ -1,13 +1,13 @@
 import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { IonicModule } from '@ionic/angular';
+import { IonTextarea, IonText, IonButton } from '@ionic/angular/standalone';
 import { AssessmentService } from '../core/services/assessment.service';
 
 @Component({
   selector: 'app-comment-box',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonicModule],
+  imports: [CommonModule, FormsModule, IonTextarea, IonText, IonButton],
   template: `
     <ion-textarea label="Comment" labelPlacement="stacked" [(ngModel)]="comment"
       [maxlength]="4000" [autoGrow]="true"></ion-textarea>

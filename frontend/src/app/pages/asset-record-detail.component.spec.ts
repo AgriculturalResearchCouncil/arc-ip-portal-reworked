@@ -6,8 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api/api.service';
 import { AssetRecordDetailComponent } from './asset-record-detail.component';
 
-vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
-
 function detail(kind: string, response: unknown) {
   const get = vi.fn().mockReturnValue(of(response));
   const injector = Injector.create({ providers: [
