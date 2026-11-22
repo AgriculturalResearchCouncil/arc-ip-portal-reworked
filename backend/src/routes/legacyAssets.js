@@ -88,9 +88,16 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
      )
      SELECT CAST(COUNT_BIG(*) AS INT) AS total
      FROM unified
-     WHERE (@pattern IS NULL OR title LIKE @pattern ESCAPE '\\'
-       OR recordType LIKE @pattern ESCAPE '\\' OR status LIKE @pattern ESCAPE '\\'
-       OR COALESCE(assetNumber,'') LIKE @pattern ESCAPE '\\')
+     WHERE (@pattern IS NULL OR 
+            title LIKE @pattern ESCAPE '\\' OR 
+            description LIKE @pattern ESCAPE '\\' OR 
+            recordType LIKE @pattern ESCAPE '\\' OR 
+            status LIKE @pattern ESCAPE '\\' OR 
+            COALESCE(assetNumber,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(instituteName,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(disclosureTitle,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(protectionMechanismName,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(jurisdictionName,'') LIKE @pattern ESCAPE '\\')
        AND (@typeFilter IS NULL OR recordType=@typeFilter)
        AND (@statusFilter IS NULL OR status=@statusFilter);
      ;WITH unified AS (
@@ -132,9 +139,16 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
      SELECT recordId,source,sourceRecordId,recordType,title,status,assetNumber,filedAt,grantedAt,expiryDate,
        instituteId,ownerId,createdAt,updatedAt
      FROM unified
-     WHERE (@pattern IS NULL OR title LIKE @pattern ESCAPE '\\'
-       OR recordType LIKE @pattern ESCAPE '\\' OR status LIKE @pattern ESCAPE '\\'
-       OR COALESCE(assetNumber,'') LIKE @pattern ESCAPE '\\')
+     WHERE (@pattern IS NULL OR 
+            title LIKE @pattern ESCAPE '\\' OR 
+            description LIKE @pattern ESCAPE '\\' OR 
+            recordType LIKE @pattern ESCAPE '\\' OR 
+            status LIKE @pattern ESCAPE '\\' OR 
+            COALESCE(assetNumber,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(instituteName,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(disclosureTitle,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(protectionMechanismName,'') LIKE @pattern ESCAPE '\\' OR
+            COALESCE(jurisdictionName,'') LIKE @pattern ESCAPE '\\')
        AND (@typeFilter IS NULL OR recordType=@typeFilter)
        AND (@statusFilter IS NULL OR status=@statusFilter)
      ORDER BY title,recordId OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY`, (request) => request.input("pattern", pool_1.sql.NVarChar(202), pattern)
