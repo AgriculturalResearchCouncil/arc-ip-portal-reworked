@@ -5,8 +5,8 @@ const email = process.env.TEST_SEARCH_USER_EMAIL;
 
 test("document parents and uploads enforce record access", { skip: !email }, async () => {
   const express = require("express");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
-  const router = require("../dist/routes/documents.js").default;
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
+  const router = require("../src/routes/documents.js").default;
   const pool = await getPool();
   const user = (await pool.request().input("email", sql.NVarChar(320), email)
     .query("SELECT id FROM dbo.users WHERE LOWER(email)=LOWER(@email)")).recordset[0];
@@ -18,7 +18,7 @@ test("document parents and uploads enforce record access", { skip: !email }, asy
   const app = express();
   app.use((req, _res, next) => { req.user = identity; next(); });
   app.use("/documents", router);
-  app.use("/search", require("../dist/routes/search.js").default);
+  app.use("/search", require("../src/routes/search.js").default);
   app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -94,7 +94,7 @@ test("document parents and uploads enforce record access", { skip: !email }, asy
     for (const createdId of createdIds) {
       await pool.request().input("id", sql.Int, createdId)
         .query("DELETE FROM dbo.audit_events WHERE resourceType='document' AND resourceId=@id AND action='document.upload'");
-      const { removeDocumentFile } = require("../dist/documents/storage.js");
+      const { removeDocumentFile } = require("../src/documents/storage.js");
       const stored = (await pool.request().input("id", sql.Int, createdId)
         .query("SELECT storagePath FROM dbo.documents WHERE id=@id")).recordset[0];
       if (stored) {

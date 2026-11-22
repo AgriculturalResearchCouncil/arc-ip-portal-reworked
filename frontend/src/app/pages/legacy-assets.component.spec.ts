@@ -15,26 +15,26 @@ function componentWith(get: ReturnType<typeof vi.fn>): LegacyAssetsComponent {
   return runInInjectionContext(injector, () => new LegacyAssetsComponent());
 }
 
-describe('legacy assets', () => {
+describe('IP Asset Register', () => {
   it('loads pages, searches from the first page, and opens an asset', () => {
-    const asset = { sourceId: 'abc', recordType: 'PATENT', title: 'Test', status: null };
+    const asset = { recordId: 'legacy:abc', source: 'LEGACY', sourceRecordId: 'abc', recordType: 'PATENT', title: 'Test', status: null };
     const get = vi.fn().mockReturnValueOnce(of({ items: [asset], page: 1, total: 51, hasMore: true }))
       .mockReturnValueOnce(of({ items: [asset], page: 2, total: 51, hasMore: false }))
       .mockReturnValueOnce(of({ items: [asset], page: 1, total: 1, hasMore: false }))
       .mockReturnValueOnce(of({ asset: { ...asset, description: 'Details' } }));
     const component = componentWith(get);
     component.ngOnInit();
-    expect(get).toHaveBeenLastCalledWith('/legacy-assets', { page: 1, pageSize: 50, search: '' });
+    expect(get).toHaveBeenLastCalledWith('/asset-register', { page: 1, pageSize: 50, search: '', source: 'ALL', recordType: '', status: '' });
     expect(component.total).toBe(51);
     component.load(2);
     expect(component.page).toBe(2);
     component.searchText = '  patent  ';
     component.search();
-    expect(get).toHaveBeenLastCalledWith('/legacy-assets', { page: 1, pageSize: 50, search: 'patent' });
-    component.open('abc');
-    expect(get).toHaveBeenLastCalledWith('/legacy-assets/abc');
+    expect(get).toHaveBeenLastCalledWith('/asset-register', { page: 1, pageSize: 50, search: 'patent', source: 'ALL', recordType: '', status: '' });
+    component.open('legacy:abc');
+    expect(get).toHaveBeenLastCalledWith('/asset-register/legacy%3Aabc');
     expect(component.selected?.description).toBe('Details');
-    expect(component.detailId).toBe('abc');
+    expect(component.detailId).toBe('legacy:abc');
     component.closeDetails();
     expect(component.detailId).toBeNull();
     expect(component.selected).toBeNull();

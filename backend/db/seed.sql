@@ -31,7 +31,13 @@ USING (VALUES
   ('ARC-ITSC','Tropical and Subtropical Crops','Mpumalanga'),
   ('ARC-IVOP','Vegetable and Ornamental Plants','Gauteng'),
   ('ARC-OVR','Onderstepoort Veterinary Research','Gauteng'),
-  ('ARC-PHP','Plant Health and Protection','Gauteng')
+  ('ARC-PHP','Plant Health and Protection','Gauteng'),
+  ('ARC-BTP','ARC Biotechnology Platform','Gauteng'),
+  ('ARC-VIMP','ARC Vegetable, Industrial and Medicinal Plants','Gauteng'),
+  ('ARC-IC','ARC Industrial Crops','KwaZulu-Natal'),
+  ('ARC-NRE-SCW','Natural Resources and Engineering - Soil, Climate and Water','Gauteng'),
+  ('ARC-NRE-AE','Natural Resources and Engineering - Agricultural Engineering','Gauteng'),
+  ('ARC-CO','ARC Central Office','Gauteng')
 ) AS source(code,name,province)
 ON target.code=source.code
 WHEN MATCHED THEN UPDATE SET name=source.name,province=source.province

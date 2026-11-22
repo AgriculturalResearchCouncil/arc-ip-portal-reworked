@@ -5,8 +5,8 @@ const { randomUUID } = require("node:crypto");
 test("email claim works after a serializable transaction without touching real messages", {
   skip: process.env.TEST_EMAIL_CLAIM_SQL !== "true"
 }, async () => {
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
-  const { claimEmailStatement } = require("../dist/email/worker.js");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
+  const { claimEmailStatement } = require("../src/email/worker.js");
   const transaction = new sql.Transaction(await getPool());
   await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
   try {

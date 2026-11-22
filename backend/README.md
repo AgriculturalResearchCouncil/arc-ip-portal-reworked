@@ -1,12 +1,12 @@
 # ARC-LNR backend
 
-Independent TypeScript/Express API for the ARC-LNR portal. Requires Node.js 20+ and Microsoft SQL Server.
+Independent JavaScript/Express API for the ARC-LNR portal. Requires Node.js 20+ and Microsoft SQL Server.
 
 ## Run
 
 1. Copy `.env.example` to `.env`; configure ARC Auth and SQL Server.
 2. `npm ci`
-3. `npm run db:migrate` (fresh database/schema and seed data), then `npm run dev`, or `npm run build && npm start`. `npm run db:seed` reapplies the idempotent country seed.
+3. For a fresh database, review the SQL deployment scripts and run `npm run db:migrate`, then `npm run dev` or `npm start`. Back up existing databases and review changes before deploying. `npm run db:seed` reapplies the idempotent country seed.
    For a process-only startup check, `npm run dev` starts the API without making a database connection until a database-backed route is called.
 4. `npm test`
 
@@ -49,7 +49,6 @@ These records do **not** appear in the existing native asset or filing screens o
 To verify the imported records through the read-only API against the configured `arc_ip_portal_reworked` database, run from the backend directory in PowerShell:
 
 ```powershell
-npm run build
 $env:RUN_LEGACY_ASSET_LIVE_READ_TEST='1'
 node --test tests\legacy-assets-live-sql-server.test.cjs
 Remove-Item Env:\RUN_LEGACY_ASSET_LIVE_READ_TEST

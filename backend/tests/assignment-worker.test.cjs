@@ -33,14 +33,14 @@ for (const mode of ["unassigned", "assigned", "notification failure"]) {
       if (mode === "notification failure") throw new Error("notification failed");
     };
     const restores = [
-      installMock("../dist/db/pool.js", { getPool: async () => ({}), sql: {
+      installMock("../src/db/pool.js", { getPool: async () => ({}), sql: {
         Transaction, Request, ISOLATION_LEVEL: { SERIALIZABLE: 4 }, Int: "int", DateTime2: "datetime"
       } }),
-      installMock("../dist/workflow/assignment.js", {
+      installMock("../src/workflow/assignment.js", {
         roleRecipients: recipients, assignmentNotification: notify, addBusinessDays: () => new Date("2026-11-24T13:00:00Z")
       })
     ];
-    const path = require.resolve("../dist/workflow/assignmentWorker.js");
+    const path = require.resolve("../src/workflow/assignmentWorker.js");
     delete require.cache[path];
     try {
       const { processAssignmentReminder } = require(path);

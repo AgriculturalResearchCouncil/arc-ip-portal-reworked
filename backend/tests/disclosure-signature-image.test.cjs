@@ -13,8 +13,8 @@ test("signature images require disclosure access and do not expose unsupported c
   let actor = { id: 1, roles: ["USER"] };
   const png = Buffer.from("89504e470d0a1a0a", "hex");
   const restores = [
-    installMock("../dist/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
-    installMock("../dist/db/query.js", { query: async (statement, bind) => {
+    installMock("../src/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
+    installMock("../src/db/query.js", { query: async (statement, bind) => {
       const inputs = {};
       const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
       bind(request);
@@ -29,7 +29,7 @@ test("signature images require disclosure access and do not expose unsupported c
       }] };
     } })
   ];
-  const routePath = require.resolve("../dist/routes/disclosures.js");
+  const routePath = require.resolve("../src/routes/disclosures.js");
   delete require.cache[routePath];
   const app = express();
   app.use((req, _res, next) => { req.user = actor; next(); });
@@ -67,7 +67,7 @@ test("signature image access uses the SQL Server disclosure membership", {
 }, async () => {
   const express = require("express");
   const { randomUUID } = require("node:crypto");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
   const pool = await getPool();
   const suffix = randomUUID();
   const users = [];
@@ -91,7 +91,7 @@ test("signature image access uses the SQL Server disclosure membership", {
     let actor = { id: users[0], roles: ["USER"] };
     const app = express();
     app.use((req, _res, next) => { req.user = actor; next(); });
-    app.use("/disclosures", require("../dist/routes/disclosures.js").default);
+    app.use("/disclosures", require("../src/routes/disclosures.js").default);
     app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
     server = await new Promise((resolve) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

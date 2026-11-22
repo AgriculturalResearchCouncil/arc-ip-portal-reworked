@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { notificationEmail } = require("../dist/email/content.js");
+const { notificationEmail } = require("../src/email/content.js");
 
 test("disclosure submission email contains creator contact and direct link", () => {
   const result = notificationEmail({ title: "Disclosure submitted", resourceType: "disclosure", resourceId: 23 },

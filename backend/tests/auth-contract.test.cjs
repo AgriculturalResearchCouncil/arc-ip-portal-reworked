@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { tokenCacheExpiresAt } = require("../dist/auth/tokenCache.js");
-const { arcAuthFailure } = require("../dist/auth/arcAuthErrors.js");
+const { tokenCacheExpiresAt } = require("../src/auth/tokenCache.js");
+const { arcAuthFailure } = require("../src/auth/arcAuthErrors.js");
 
 function tokenWithExp(exp) {
   const payload = Buffer.from(JSON.stringify({ exp })).toString("base64url");
@@ -27,8 +27,8 @@ test("ARC validation 401 and unavailable errors map to interceptor-compatible st
 });
 
 test("directory search forwards the bearer token and validates the upstream response", async () => {
-  const configPath = require.resolve("../dist/config.js");
-  const clientPath = require.resolve("../dist/auth/arcAuthClient.js");
+  const configPath = require.resolve("../src/config.js");
+  const clientPath = require.resolve("../src/auth/arcAuthClient.js");
   const previousConfig = require.cache[configPath];
   const previousClient = require.cache[clientPath];
   const previousFetch = global.fetch;

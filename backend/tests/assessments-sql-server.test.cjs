@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 
 test("assessment API includes its disclosure and selected protection mechanism", { skip: !process.env.TEST_SEARCH_USER_EMAIL }, async () => {
   const express = require("express");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
   const pool = await getPool();
   const sample = (await pool.request().input("email", sql.NVarChar(320), process.env.TEST_SEARCH_USER_EMAIL)
     .query(`SELECT TOP 1 a.id,d.title,mechanism.code,mechanism.name
@@ -14,7 +14,7 @@ test("assessment API includes its disclosure and selected protection mechanism",
   assert.ok(sample, "configured user must have a demo assessment");
   const app = express();
   app.use((req, _res, next) => { req.user = { id: -1, roles: ["ADMIN"] }; next(); });
-  app.use("/assessments", require("../dist/routes/assessments.js").default);
+  app.use("/assessments", require("../src/routes/assessments.js").default);
   app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

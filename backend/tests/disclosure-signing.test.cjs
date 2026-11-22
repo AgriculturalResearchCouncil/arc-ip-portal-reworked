@@ -13,9 +13,9 @@ test("ARC inventor signing requires the selected entry to match the authenticate
   let actor = { id: 8, subject: "inventor", roles: ["USER"] };
   const signed = [];
   const restores = [
-    installMock("../dist/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
-    installMock("../dist/audit.js", { auditMutation: async () => {} }),
-    installMock("../dist/db/query.js", { query: async (statement, bind) => {
+    installMock("../src/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
+    installMock("../src/audit.js", { auditMutation: async () => {} }),
+    installMock("../src/db/query.js", { query: async (statement, bind) => {
       const inputs = {};
       const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
       bind(request);
@@ -27,7 +27,7 @@ test("ARC inventor signing requires the selected entry to match the authenticate
       return { recordset: valid ? [{ id: 3 }] : [] };
     } })
   ];
-  const routePath = require.resolve("../dist/routes/disclosures.js");
+  const routePath = require.resolve("../src/routes/disclosures.js");
   delete require.cache[routePath];
   const app = express();
   app.use(express.json());
@@ -43,7 +43,7 @@ test("ARC inventor signing requires the selected entry to match the authenticate
     const inserts = [];
     const externalInserts = [];
     let existingTotal = 0;
-    const realSql = require("../dist/db/pool.js").sql;
+    const realSql = require("../src/db/pool.js").sql;
     class Transaction {
       async begin() {}
       async commit() {}
@@ -67,16 +67,16 @@ test("ARC inventor signing requires the selected entry to match the authenticate
       }
     }
     const restores = [
-      installMock("../dist/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
-      installMock("../dist/db/pool.js", { getPool: async () => ({}), sql: { ...realSql, Transaction, Request } }),
-      installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
+      installMock("../src/auth/middleware.js", { requireRoles: () => (_req, _res, next) => next() }),
+      installMock("../src/db/pool.js", { getPool: async () => ({}), sql: { ...realSql, Transaction, Request } }),
+      installMock("../src/auth/arcAuthClient.js", { arcAuthClient: {
         searchUsers: async (username, authorization) => {
           assert.equal(authorization, "Bearer test-token");
           return { users: username === "inventor" ? [{ username: "inventor", name: "Directory Name" }] : [], truncated: false };
         }
       } }),
-      installMock("../dist/audit.js", { auditMutation: async () => {} }),
-      installMock("../dist/db/query.js", { query: async (statement, bind) => {
+      installMock("../src/audit.js", { auditMutation: async () => {} }),
+      installMock("../src/db/query.js", { query: async (statement, bind) => {
         const inputs = {};
         const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
         bind(request);
@@ -97,7 +97,7 @@ test("ARC inventor signing requires the selected entry to match the authenticate
         throw new Error(`Unexpected query: ${statement}`);
       } })
     ];
-    const routePath = require.resolve("../dist/routes/disclosures.js");
+    const routePath = require.resolve("../src/routes/disclosures.js");
     delete require.cache[routePath];
     const app = express();
     app.use(express.json());

@@ -35,47 +35,47 @@ test("SQL schema uses integer identity keys and the specified role values", () =
 });
 
 test("routes include the workflow operations rather than the earlier simplified endpoints", () => {
-  const app = read("src/app.ts");
-  const config = read("src/config.ts");
-  assert.match(config, /API_BASE_PATH: z\.string\(\)\.default\("\/api"\)/);
-  assert.match(config, /CORS_ORIGINS: z\.string\(\)\.default\("http:\/\/localhost:8100"\)/);
-  assert.match(config, /ARC_AUTH_TIMEOUT_MS: z\.coerce\.number\(\)\.int\(\)\.positive\(\)\.default\(8000\)/);
-  assert.match(config, /ARC_AUTH_VALIDATE_CACHE_TTL_MS: z\.coerce\.number\(\)\.int\(\)\.positive\(\)\.max\(60000\)\.default\(60000\)/);
+  const app = read("src/app.js");
+  const config = read("src/config.js");
+  assert.match(config, /API_BASE_PATH: zod_1\.z\.string\(\)\.default\("\/api"\)/);
+  assert.match(config, /CORS_ORIGINS: zod_1\.z\.string\(\)\.default\("http:\/\/localhost:8100"\)/);
+  assert.match(config, /ARC_AUTH_TIMEOUT_MS: zod_1\.z\.coerce\.number\(\)\.int\(\)\.positive\(\)\.default\(8000\)/);
+  assert.match(config, /ARC_AUTH_VALIDATE_CACHE_TTL_MS: zod_1\.z\.coerce\.number\(\)\.int\(\)\.positive\(\)\.max\(60000\)\.default\(60000\)/);
   for (const path of ["/auth/login", "/auth/validate", "/auth/refresh", "/auth/me", "/health"]) assert.ok(config.includes(`"${path}"`));
-  assert.match(app, /app\.use\(config\.API_BASE_PATH, api\)/);
-  assert.match(app, /api\.use\("\/assessments", pbrAssessmentRouter\)/);
-  assert.match(app, /api\.use\("\/assessments", patentAssessmentRouter\)/);
-  assert.match(app, /api\.use\("\/protection-mechanisms", protectionMechanismsRouter\)/);
-  assert.match(app, /api\.use\("\/patent", patentsRouter\)/);
+  assert.match(app, /app\.use\(config_1\.config\.API_BASE_PATH, api\)/);
+  assert.match(app, /api\.use\("\/assessments", pbr_1\.pbrAssessmentRouter\)/);
+  assert.match(app, /api\.use\("\/assessments", patents_1\.patentAssessmentRouter\)/);
+  assert.match(app, /api\.use\("\/protection-mechanisms", protectionMechanisms_1\.default\)/);
+  assert.match(app, /api\.use\("\/patent", patents_1\.default\)/);
   assert.match(app, /windowMs: 15 \* 60_000, limit: 100/);
-  const auth = read("src/auth/arcAuthClient.ts");
+  const auth = read("src/auth/arcAuthClient.js");
   assert.doesNotMatch(auth, /accessToken|refreshToken|clientSecret|clientId/);
   const routes = {
-    "src/routes/disclosures.ts": [/router\.put\("\/:id"/, /router\.post\("\/:id\/submit"/, /router\.get\("\/:id\/submit"/, /router\.post\("\/:id\/assessments"/, /router\.get\("\/:id\/assessments"/],
-    "src/routes/assessments.ts": [/router\.put\("\/:id\/comments\/:window"/, /router\.post\("\/:id\/comments"/, /router\.post\("\/:id\/senior-signoff"/],
-    "src/routes/pbr.ts": [/assessmentRouter\.put\("\/:id\/pbr"/, /assessmentRouter\.post\("\/:id\/pbr\/strategy"/, /router\.put\("\/strategy\/:strategyId\/countries"/, /router\.get\("\/strategy\/:strategyId\/countries"/, /router\.post\("\/strategy\/:strategyId\/close"/, /router\.post\("\/applications\/:id\/submit-form"/],
-    "src/routes/patents.ts": [/assessmentRouter\.put\("\/:id\/patent"/, /assessmentRouter\.post\("\/:id\/patent\/strategy"/, /router\.post\("\/strategy\/:strategyId\/cases"/, /router\.post\("\/cases\/:id\/attorney"/, /router\.post\("\/cases\/:id\/review"/, /router\.post\("\/cases\/:id\/office-actions"/, /router\.post\("\/cases\/:id\/grant"/, /router\.post\("\/cases\/:id\/renewals"/, /router\.get\("\/renewals"/, /router\.post\("\/renewals\/:id\/instruct-attorney"/, /router\.post\("\/renewals\/:id\/mark-paid"/],
-    "src/routes/users.ts": [/router\.patch\("\/:id"/, /router\.post\("\/external-attorney"/, /router\.get\("\/external-attorney"/],
-    "src/routes/documents.ts": [/router\.post\("\/"/, /router\.get\("\/:id"/, /router\.get\("\/:id\/download"/, /router\.get\("\/:id\/view"/],
-    "src/routes/notifications.ts": [/router\.patch\("\/:id\/read"/, /req\.query\.unread/]
+    "src/routes/disclosures.js": [/router\.put\("\/:id"/, /router\.post\("\/:id\/submit"/, /router\.get\("\/:id\/submit"/, /router\.post\("\/:id\/assessments"/, /router\.get\("\/:id\/assessments"/],
+    "src/routes/assessments.js": [/router\.put\("\/:id\/comments\/:window"/, /router\.post\("\/:id\/comments"/, /router\.post\("\/:id\/senior-signoff"/],
+    "src/routes/pbr.js": [/assessmentRouter\.put\("\/:id\/pbr"/, /assessmentRouter\.post\("\/:id\/pbr\/strategy"/, /router\.put\("\/strategy\/:strategyId\/countries"/, /router\.get\("\/strategy\/:strategyId\/countries"/, /router\.post\("\/strategy\/:strategyId\/close"/, /router\.post\("\/applications\/:id\/submit-form"/],
+    "src/routes/patents.js": [/assessmentRouter\.put\("\/:id\/patent"/, /assessmentRouter\.post\("\/:id\/patent\/strategy"/, /router\.post\("\/strategy\/:strategyId\/cases"/, /router\.post\("\/cases\/:id\/attorney"/, /router\.post\("\/cases\/:id\/review"/, /router\.post\("\/cases\/:id\/office-actions"/, /router\.post\("\/cases\/:id\/grant"/, /router\.post\("\/cases\/:id\/renewals"/, /router\.get\("\/renewals"/, /router\.post\("\/renewals\/:id\/instruct-attorney"/, /router\.post\("\/renewals\/:id\/mark-paid"/],
+    "src/routes/users.js": [/router\.patch\("\/:id"/, /router\.post\("\/external-attorney"/, /router\.get\("\/external-attorney"/],
+    "src/routes/documents.js": [/router\.post\("\/"/, /router\.get\("\/:id"/, /router\.get\("\/:id\/download"/, /router\.get\("\/:id\/view"/],
+    "src/routes/notifications.js": [/router\.patch\("\/:id\/read"/, /req\.query\.unread/]
   };
   for (const [file, patterns] of Object.entries(routes)) {
     const source = read(file);
     for (const pattern of patterns) assert.match(source, pattern, `${file} should contain ${pattern}`);
   }
-  const middleware = read("src/auth/middleware.ts");
+  const middleware = read("src/auth/middleware.js");
   assert.match(middleware, /req\.user\.roles\.some/);
   assert.doesNotMatch(middleware, /req\.user\.role\b/);
-  const userRepository = read("src/auth/userRepository.ts");
+  const userRepository = read("src/auth/userRepository.js");
   assert.match(userRepository, /dbo\.UserRoles/);
   assert.match(userRepository, /first_authenticated_user/);
   assert.doesNotMatch(userRepository, /FIRST_ADMIN/);
-  const assessmentRoutes = read("src/routes/assessments.ts");
-  const disclosureRoutes = read("src/routes/disclosures.ts");
-  assert.match(assessmentRoutes, /protectionMechanismId: idSchema/);
-  assert.match(disclosureRoutes, /protectionMechanismId: idSchema/);
+  const assessmentRoutes = read("src/routes/assessments.js");
+  const disclosureRoutes = read("src/routes/disclosures.js");
+  assert.match(assessmentRoutes, /protectionMechanismId: validation_1\.idSchema/);
+  assert.match(disclosureRoutes, /protectionMechanismId: validation_1\.idSchema/);
   assert.match(disclosureRoutes, /INSERT dbo\.assessments\(disclosureId,assessorId,protectionMechanismId\)/);
-  assert.match(read("src/routes/protectionMechanisms.ts"), /WHERE isActive=1/);
+  assert.match(read("src/routes/protectionMechanisms.js"), /WHERE isActive=1/);
 });
 
 test("Compose uses backend storage, upload, and CORS configuration names", () => {
@@ -89,11 +89,11 @@ test("Compose uses backend storage, upload, and CORS configuration names", () =>
 });
 
 test("Deployment supports isolated database and designated admin bootstrap", () => {
-  const config = read("src/config.ts");
-  const repository = read("src/auth/userRepository.ts");
-  const deploy = read("src/db/deploy.ts");
-  assert.match(config, /BOOTSTRAP_ADMIN_EMAIL: z\.string\(\)\.email\(\)\.default\("ncubez@arc\.agric\.za"\)/);
-  assert.match(repository, /user\.email\.trim\(\)\.toLowerCase\(\) === config\.BOOTSTRAP_ADMIN_EMAIL/);
+  const config = read("src/config.js");
+  const repository = read("src/auth/userRepository.js");
+  const deploy = read("src/db/deploy.js");
+  assert.match(config, /BOOTSTRAP_ADMIN_EMAIL: zod_1\.z\.string\(\)\.email\(\)\.default\("ncubez@arc\.agric\.za"\)/);
+  assert.match(repository, /user\.email\.trim\(\)\.toLowerCase\(\) === config_1\.config\.BOOTSTRAP_ADMIN_EMAIL/);
   assert.match(deploy, /IF DB_ID\(/);
   assert.match(deploy, /CREATE DATABASE/);
   assert.match(read("db/create_database.sql"), /arc_ip_portal_reworked/);

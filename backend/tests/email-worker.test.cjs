@@ -25,10 +25,10 @@ for (const authorized of [true, false]) {
     };
     const restores = [
       installMock("nodemailer", { createTransport: () => sender }),
-      installMock("../dist/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25, SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
-      installMock("../dist/db/query.js", { query: mockQuery })
+      installMock("../src/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25, SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
+      installMock("../src/db/query.js", { query: mockQuery })
     ];
-    const workerPath = require.resolve("../dist/email/worker.js");
+    const workerPath = require.resolve("../src/email/worker.js");
     delete require.cache[workerPath];
     const previousError = console.error;
     console.error = () => {};
@@ -74,10 +74,10 @@ for (const shouldFail of [false, true]) {
     };
     const restores = [
       installMock("nodemailer", { createTransport: (options) => { calls.push({ options }); return sender; } }),
-      installMock("../dist/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25, SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
-      installMock("../dist/db/query.js", { query: mockQuery })
+      installMock("../src/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25, SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
+      installMock("../src/db/query.js", { query: mockQuery })
     ];
-    const workerPath = require.resolve("../dist/email/worker.js");
+    const workerPath = require.resolve("../src/email/worker.js");
     delete require.cache[workerPath];
     const previousError = console.error;
     console.error = () => {};
@@ -124,11 +124,11 @@ test("accepted assignment email uses contact data only for the disclosure creato
   };
   const restores = [
     installMock("nodemailer", { createTransport: () => sender }),
-    installMock("../dist/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25,
+    installMock("../src/config.js", { config: { SMTP_ENABLED: true, SMTP_HOST: "smtp.example.test", SMTP_PORT: 25,
       SMTP_SECURE: false, EMAIL_USER: "sender@example.test", PORTAL_BASE_URL: "https://portal.example.test" } }),
-    installMock("../dist/db/query.js", { query: mockQuery })
+    installMock("../src/db/query.js", { query: mockQuery })
   ];
-  const workerPath = require.resolve("../dist/email/worker.js");
+  const workerPath = require.resolve("../src/email/worker.js");
   delete require.cache[workerPath];
   let stop;
   try {

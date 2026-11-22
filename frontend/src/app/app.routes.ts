@@ -30,7 +30,8 @@ export const routes: Routes = [
       { path: '', component: WorkflowPageComponent, data: { title: 'Dashboard', endpoint: '/dashboard', dashboard: true } },
       { path: 'forbidden', component: WorkflowPageComponent, data: { title: 'Access denied', description: 'Your account does not have permission to view this page.' } },
       { path: 'search', component: SearchResultsComponent },
-      { path: 'legacy-assets', component: LegacyAssetsComponent, canActivate: [roleGuard], data: { title: 'Legacy IP assets', roles: managerRoles } },
+      { path: 'asset-register', component: LegacyAssetsComponent, canActivate: [roleGuard], data: { title: 'IP Asset Register', roles: managerRoles } },
+      { path: 'legacy-assets', redirectTo: 'asset-register', pathMatch: 'full' },
       { path: 'assignments', component: AssignmentListComponent, canActivate: [roleGuard], data: { title: 'Disclosure assignments', roles: managerRoles } },
       ...Object.keys(protectionTypes).map((workflow) => ({
         path: `workflows/${workflow}/disclosures/new`, component: WorkflowPageComponent,

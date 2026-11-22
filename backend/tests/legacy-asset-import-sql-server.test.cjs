@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 test("legacy asset import checks the source, replaces only approved assets, and rolls back atomically", {
   skip: process.env.RUN_DISCLOSURE_SQL_TESTS !== "1" || process.env.DB_NAME !== "arc_ip_correction_test_0649f6d2ed93"
 }, async () => {
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
   const pool = await getPool();
   const migration = fs.readFileSync(path.join(__dirname, "..", "db", "migrations", "20261121-import-legacy-ip-assets.sql"), "utf8");
   const bind = (request, first, second, fingerprint) => request

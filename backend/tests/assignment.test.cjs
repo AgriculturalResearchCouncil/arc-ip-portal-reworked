@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addBusinessDays } = require("../dist/workflow/assignment.js");
+const { addBusinessDays } = require("../src/workflow/assignment.js");
 
 test("assignment deadlines count South African weekdays and retain time", () => {
   const friday = new Date("2026-11-20T13:00:00Z");

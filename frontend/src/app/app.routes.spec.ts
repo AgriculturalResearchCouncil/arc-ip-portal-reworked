@@ -101,8 +101,8 @@ describe('application layout routes', () => {
     expect(route?.data?.['roles']).toEqual(['ADMIN', 'SENIOR_MANAGER']);
   });
 
-  it('restricts legacy assets in the route and sidebar to the roles allowed by the API', () => {
-    const route = shell?.children?.find((item) => item.path === 'legacy-assets');
+  it('restricts the IP Asset Register in the route and sidebar to the roles allowed by the API', () => {
+    const route = shell?.children?.find((item) => item.path === 'asset-register');
     expect(route?.component).toBe(LegacyAssetsComponent);
     expect(route?.canActivate).toContain(roleGuard);
     expect(route?.data?.['roles']).toEqual(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN']);
@@ -113,7 +113,7 @@ describe('application layout routes', () => {
         { provide: MenuController, useValue: {} }
       ] });
       const component = runInInjectionContext(injector, () => new AppShellComponent());
-      expect(!!component.visibleMenu.find((item) => item.path === '/legacy-assets'))
+      expect(!!component.visibleMenu.find((item) => item.path === '/asset-register'))
         .toBe(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role));
     }
   });

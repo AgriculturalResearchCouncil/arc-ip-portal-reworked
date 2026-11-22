@@ -12,15 +12,15 @@ test("me returns the identity validated by authentication middleware", async () 
   const express = require("express");
   const user = { id: 8, subject: "user", email: "user@arc.agric.za", name: "User", campus: "iscw", roles: ["USER"] };
   const restores = [
-    installMock("../dist/auth/middleware.js", { authenticate: (req, _res, next) => { req.user = user; next(); } }),
-    installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
+    installMock("../src/auth/middleware.js", { authenticate: (req, _res, next) => { req.user = user; next(); } }),
+    installMock("../src/auth/arcAuthClient.js", { arcAuthClient: {
       me: async () => { throw new Error("Unvalidated identity must not be used"); }
     } }),
-    installMock("../dist/auth/userRepository.js", {
+    installMock("../src/auth/userRepository.js", {
       provisionIdentity: async () => { throw new Error("Must not provision an unvalidated identity"); }
     })
   ];
-  const routePath = require.resolve("../dist/routes/auth.js");
+  const routePath = require.resolve("../src/routes/auth.js");
   delete require.cache[routePath];
   const app = express();
   app.use("/auth", require(routePath).default);
@@ -55,21 +55,21 @@ for (const matching of [true, false]) {
     const identity = { subject: "subject-1", email: "user@arc.agric.za", name: "User", roles: [], groups: [] };
     const user = { ...identity, id: 8, isActive: true, roles: ["USER"] };
     const restores = [
-      installMock("../dist/auth/arcAuthClient.js", { arcAuthClient: {
+      installMock("../src/auth/arcAuthClient.js", { arcAuthClient: {
         login: async () => ({ token: "test-token", expiresIn: "8h", user: {
           email: matching ? "user@arc.agric.za" : "other@arc.agric.za", phone: "(012) 123-4567"
         } }),
         validate: async () => identity
       } }),
-      installMock("../dist/auth/userRepository.js", { provisionIdentity: async () => { provisions++; return user; } }),
-      installMock("../dist/db/query.js", { query: async (statement, bind) => {
+      installMock("../src/auth/userRepository.js", { provisionIdentity: async () => { provisions++; return user; } }),
+      installMock("../src/db/query.js", { query: async (statement, bind) => {
         statements.push(statement);
         const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
         bind(request);
         return { rowsAffected: [1] };
       } })
     ];
-    const routePath = require.resolve("../dist/routes/auth.js");
+    const routePath = require.resolve("../src/routes/auth.js");
     delete require.cache[routePath];
     const app = express();
     app.use(express.json());

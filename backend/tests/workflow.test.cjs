@@ -5,7 +5,7 @@ const {
   assertDisclosureTransition,
   assertPbrReady,
   assertPatentTransition
-} = require("../dist/workflow/stateMachine");
+} = require("../src/workflow/stateMachine");
 
 test("disclosure submission requires 100 percent contribution and signatures", () => {
   assert.doesNotThrow(() => assertDisclosureCanSubmit([

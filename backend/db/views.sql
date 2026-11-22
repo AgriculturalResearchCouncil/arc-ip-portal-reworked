@@ -39,3 +39,61 @@ LEFT JOIN dbo.patent_cases pc ON pc.id=ar.patentCaseId
 LEFT JOIN dbo.Jurisdictions j ON j.id=ar.jurisdictionId
 LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=ar.protectionMechanismId;
 GO
+
+IF OBJECT_ID('dbo.legacy_ip_assets','U') IS NOT NULL
+EXEC(N'
+CREATE OR ALTER VIEW dbo.vw_UnifiedAssetRegister AS
+SELECT
+  ''legacy:'' + LOWER(CONVERT(VARCHAR(36), r.ip_record_id)) AS recordId,
+  ''LEGACY'' AS source,
+  LOWER(CONVERT(VARCHAR(36), r.ip_record_id)) AS sourceRecordId,
+  r.record_type AS recordType,
+  r.title,
+  r.status,
+  e.instituteName AS instituteName,
+  e.disclosureTitle,
+  e.protectionMechanismName,
+  e.jurisdictionName,
+  e.assetNumber,
+  e.filedAt,
+  e.grantedAt,
+  e.expiryDate,
+  r.confidentiality_level AS confidentialityLevel,
+  r.migration_source AS migrationSource,
+  e.assessmentStatus,
+  e.assignmentStatus,
+  e.commercialisationStatus,
+  r.created_at AS createdAt,
+  r.updated_at AS updatedAt
+FROM dbo.legacy_ip_assets r
+LEFT JOIN dbo.legacy_asset_enrichment e ON e.ipRecordId=r.ip_record_id
+UNION ALL
+SELECT
+  ''native:'' + CONVERT(VARCHAR(20), ar.id) AS recordId,
+  ''NATIVE'' AS source,
+  CONVERT(VARCHAR(20), ar.id) AS sourceRecordId,
+  ar.assetType AS recordType,
+  ar.assetName AS title,
+  ar.status,
+  d.campusName AS instituteName,
+  d.title AS disclosureTitle,
+  pm.name AS protectionMechanismName,
+  j.name AS jurisdictionName,
+  ar.assetNumber,
+  ar.filedAt,
+  ar.grantedAt,
+  ar.expiryDate,
+  NULL AS confidentialityLevel,
+  ''Portal workflow'' AS migrationSource,
+  COALESCE(a.status,''NOT_RECORDED'') AS assessmentStatus,
+  NULL AS assignmentStatus,
+  NULL AS commercialisationStatus,
+  ar.createdAt,
+  ar.updatedAt
+FROM dbo.asset_register ar
+JOIN dbo.disclosures d ON d.id=ar.disclosureId
+LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=ar.protectionMechanismId
+LEFT JOIN dbo.Jurisdictions j ON j.id=ar.jurisdictionId
+OUTER APPLY (SELECT TOP 1 status FROM dbo.assessments WHERE disclosureId=d.id ORDER BY createdAt DESC) a;
+');
+GO

@@ -9,10 +9,11 @@ process.env.DB_USER ||= "test";
 process.env.DB_PASSWORD ||= "test";
 
 test("legacy assets restrict access and validate pagination, search and detail requests", async () => {
-  const queryPath = require.resolve("../dist/db/query.js");
+  const queryPath = require.resolve("../src/db/query.js");
   const previous = require.cache[queryPath];
   const calls = [];
-  const id = "550e8400-e29b-41d4-a716-446655440000";
+  const sourceId = "550e8400-e29b-41d4-a716-446655440000";
+  const id = `legacy:${sourceId}`;
   require.cache[queryPath] = { id: queryPath, filename: queryPath, loaded: true, exports: {
     query: async (statement, bind) => {
       const inputs = {};
@@ -20,12 +21,12 @@ test("legacy assets restrict access and validate pagination, search and detail r
       bind(request);
       calls.push({ statement, inputs });
       if (statement.includes("COUNT_BIG")) {
-        return { recordsets: [[{ total: 3 }], [{ sourceId: id }]] };
+        return { recordsets: [[{ total: 3 }], [{ recordId: id, source: "LEGACY", sourceRecordId: sourceId }]] };
       }
-      return { recordset: inputs.id === id ? [{ sourceId: id, title: "Test" }] : [] };
+      return { recordset: inputs.id === sourceId ? [{ sourceId, recordId: id, title: "Test" }] : [] };
     }
   } };
-  const routePath = require.resolve("../dist/routes/legacyAssets.js");
+  const routePath = require.resolve("../src/routes/legacyAssets.js");
   delete require.cache[routePath];
   const app = express();
   app.use((req, _res, next) => {
@@ -52,7 +53,7 @@ test("legacy assets restrict access and validate pagination, search and detail r
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("cache-control"), "no-store");
       assert.deepEqual(await response.json(), {
-        items: [{ sourceId: id }], page: 2, pageSize: 1, total: 3, hasMore: true
+        items: [{ recordId: id, source: "LEGACY", sourceRecordId: sourceId }], page: 2, pageSize: 1, total: 3, hasMore: true
       });
       assert.equal(calls.at(-1).inputs.offset, 1);
       assert.equal(calls.at(-1).inputs.pattern, "%\\%\\_\\[\\\\%");
@@ -62,8 +63,8 @@ test("legacy assets restrict access and validate pagination, search and detail r
     }
     const detail = await get(`/${id}`, "ADMIN");
     assert.equal(detail.status, 200);
-    assert.equal((await detail.json()).asset.sourceId, id);
-    assert.equal((await get("/00000000-0000-0000-0000-000000000000", "ADMIN")).status, 404);
+    assert.equal((await detail.json()).asset.recordId, id);
+    assert.equal((await get("/legacy:00000000-0000-0000-0000-000000000000", "ADMIN")).status, 404);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     delete require.cache[routePath];

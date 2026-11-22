@@ -5,12 +5,12 @@ test("document list and details include uploader name without changing access", 
   skip: process.env.TEST_DOCUMENT_UPLOADER_SQL !== "true"
 }, async () => {
   const express = require("express");
-  const { getPool, closePool } = require("../dist/db/pool.js");
+  const { getPool, closePool } = require("../src/db/pool.js");
   const pool = await getPool();
   const app = express();
   let identity = { id: -1, roles: ["ADMIN"] };
   app.use((req, _res, next) => { req.user = identity; next(); });
-  app.use("/documents", require("../dist/routes/documents.js").default);
+  app.use("/documents", require("../src/routes/documents.js").default);
   app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

@@ -5,14 +5,14 @@ test("audit API resolves record names and pages without changing audit data", {
   skip: process.env.TEST_AUDIT_SQL !== "true"
 }, async () => {
   const express = require("express");
-  const { getPool, closePool } = require("../dist/db/pool.js");
+  const { getPool, closePool } = require("../src/db/pool.js");
   const pool = await getPool();
   const app = express();
   app.use((req, _res, next) => {
     req.user = { id: -1, roles: [req.header("x-test-role") || "ADMIN"] };
     next();
   });
-  app.use("/audit", require("../dist/routes/audit.js").default);
+  app.use("/audit", require("../src/routes/audit.js").default);
   app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

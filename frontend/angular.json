@@ -21,6 +21,11 @@
             "styles": ["src/global.scss"],
             "assets": [
               {
+                "glob": "web.config",
+                "input": ".",
+                "output": "/"
+              },
+              {
                 "glob": "**/*",
                 "input": "src/assets",
                 "output": "assets"
@@ -59,5 +64,8 @@
         }
       }
     }
+  },
+  "cli": {
+    "analytics": false
   }
 }

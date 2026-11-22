@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loginPhone } = require("../dist/auth/loginContact.js");
+const { loginPhone } = require("../src/auth/loginContact.js");
 
 test("accepts phone only for the matched validated identity", () => {
   const response = { user: { email: " Person@arc.agric.za ", phone: " (012) 123-4567 " } };

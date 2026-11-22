@@ -175,7 +175,7 @@ export class AppShellComponent {
     { path: '/workflows/trademark', label: 'Trademark', icon: 'document-outline', unavailable: true },
     { path: '/workflows/copyright', label: 'Copyright', icon: 'document-outline', unavailable: true },
     { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
-    { path: '/legacy-assets', label: 'Legacy IP assets', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
     { path: '/notifications', label: 'Notifications', icon: 'notifications-outline' },
     { path: '/audit', label: 'Audit log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }

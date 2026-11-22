@@ -5,23 +5,37 @@ import { IonicModule } from '@ionic/angular';
 import { ApiService } from '../core/api/api.service';
 
 interface LegacyAsset {
-  sourceId: string;
+  recordId: string;
+  source: 'LEGACY' | 'NATIVE';
+  sourceRecordId: string | number;
   recordType: string;
   title: string;
   status: string | null;
+  assetNumber: string | null;
+  filedAt: string | null;
+  grantedAt: string | null;
+  expiryDate: string | null;
+  instituteId: string | null;
+  ownerId: string | null;
 }
 
 interface LegacyAssetDetail extends LegacyAsset {
   description: string | null;
-  instituteId: string | null;
-  ownerId: string | null;
+  instituteName: string | null;
+  disclosureTitle: string | null;
+  protectionMechanismName: string | null;
+  jurisdictionName: string | null;
+  sourceId: string | null;
   confidentialityLevel: string | null;
-  migrationBatchId: string | null;
   migrationSource: string | null;
+  migrationBatchId: string | null;
   createdBy: string | null;
+  updatedBy: string | null;
   createdAt: string | null;
   updatedAt: string | null;
-  updatedBy: string | null;
+  assessmentStatus: string | null;
+  assignmentStatus: string | null;
+  commercialisationStatus: string | null;
 }
 
 interface LegacyAssetPage {
@@ -40,55 +54,80 @@ interface LegacyAssetPage {
       <main class="page-content">
         <ion-card>
           <ion-card-header>
-            <ion-card-title>Legacy IP assets</ion-card-title>
-            <ion-card-subtitle>Imported records from the previous system</ion-card-subtitle>
+            <ion-card-title>IP Asset Register</ion-card-title>
+            <ion-card-subtitle>Unified legacy and active portal IP assets</ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
-            <p>These are read-only legacy records. They are not yet linked to the portal's disclosures or filing workflows.</p>
+            <p>These records combine the previous system's IP register with approved assets recorded in this portal.</p>
             <form (ngSubmit)="search()" class="search-form">
               <ion-input label="Search title, type or status" labelPlacement="stacked"
                 [(ngModel)]="searchText" name="search" [maxlength]="100"></ion-input>
+              <ion-select label="Source" labelPlacement="stacked" [(ngModel)]="sourceFilter" name="source">
+                <ion-select-option value="ALL">All sources</ion-select-option>
+                <ion-select-option value="LEGACY">Legacy assets</ion-select-option>
+                <ion-select-option value="NATIVE">Portal assets</ion-select-option>
+              </ion-select>
+              <ion-select label="Type" labelPlacement="stacked" [(ngModel)]="typeFilter" name="recordType">
+                <ion-select-option value="">All types</ion-select-option>
+                <ion-select-option value="PBR">PBR</ion-select-option>
+                <ion-select-option value="PATENT">Patent</ion-select-option>
+                <ion-select-option value="TRADEMARK">Trademark</ion-select-option>
+                <ion-select-option value="DESIGN">Design</ion-select-option>
+                <ion-select-option value="COPYRIGHT">Copyright</ion-select-option>
+                <ion-select-option value="TRADE_SECRET">Trade secret</ion-select-option>
+                <ion-select-option value="LICENCE">Licence</ion-select-option>
+                <ion-select-option value="OTHER">Other</ion-select-option>
+              </ion-select>
+              <ion-input label="Status" labelPlacement="stacked" [(ngModel)]="statusFilter" name="status" [maxlength]="30"></ion-input>
               <ion-button type="submit" [disabled]="loading || detailLoading">Search</ion-button>
               <ion-button type="button" fill="outline" (click)="clearSearch()" [disabled]="loading || detailLoading">Clear</ion-button>
             </form>
             <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-            <p *ngIf="loading" role="status">Loading legacy assets…</p>
+            <p *ngIf="loading" role="status">Loading IP assets…</p>
             <p *ngIf="loaded && !loading && !error">{{ total }} record{{ total === 1 ? '' : 's' }} found.</p>
             <div class="table-wrap" *ngIf="items.length && !error">
               <table>
-                <caption class="visually-hidden">Legacy IP assets</caption>
-                <thead><tr><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
+                <caption class="visually-hidden">IP Asset Register</caption>
+                <thead><tr><th scope="col">Title</th><th scope="col">Source</th><th scope="col">Type</th><th scope="col">Asset number</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
                 <tbody>
                   <ng-container *ngFor="let asset of items">
                     <tr>
                       <td>{{ asset.title }}</td>
-                      <td>{{ asset.recordType }}</td><td>{{ asset.status || 'Not recorded' }}</td>
-                      <td><ion-button fill="clear" size="small" (click)="open(asset.sourceId)"
+                      <td>{{ asset.source === 'LEGACY' ? 'Legacy' : 'Portal' }}</td>
+                      <td>{{ asset.recordType }}</td>
+                      <td>{{ asset.assetNumber || 'Not recorded' }}</td>
+                      <td>{{ asset.status || 'Not recorded' }}</td>
+                      <td><ion-button fill="clear" size="small" (click)="open(asset.recordId)"
                         [disabled]="detailLoading || loading" [attr.aria-label]="'View ' + asset.title">View</ion-button></td>
                     </tr>
-                    <tr *ngIf="detailId === asset.sourceId">
-                      <td colspan="4">
-                        <section aria-label="Legacy asset details">
+                    <tr *ngIf="detailId === asset.recordId">
+                      <td colspan="6">
+                        <section aria-label="IP asset details">
                           <p *ngIf="detailLoading" role="status">Loading asset details…</p>
                           <ion-text color="danger" *ngIf="detailError"><p role="alert">{{ detailError }}</p></ion-text>
                           <ng-container *ngIf="selected as detail">
                             <h2>{{ detail.title }}</h2>
                             <dl>
                               <dt>Type</dt><dd>{{ detail.recordType }}</dd>
-                              <dt>Legacy status</dt><dd>{{ detail.status || 'Not recorded' }}</dd>
+                              <dt>Source</dt><dd>{{ detail.source === 'LEGACY' ? 'Legacy' : 'Portal' }}</dd>
+                              <dt>Status</dt><dd>{{ detail.status || 'Not recorded' }}</dd>
+                              <dt>Asset number</dt><dd>{{ detail.assetNumber || 'Not recorded' }}</dd>
+                              <dt>Filed</dt><dd>{{ detail.filedAt ? (detail.filedAt | date:'mediumDate') : 'Not recorded' }}</dd>
+                              <dt>Granted</dt><dd>{{ detail.grantedAt ? (detail.grantedAt | date:'mediumDate') : 'Not recorded' }}</dd>
+                              <dt>Expiry</dt><dd>{{ detail.expiryDate ? (detail.expiryDate | date:'mediumDate') : 'Not recorded' }}</dd>
                               <dt>Description</dt><dd class="description">{{ detail.description || 'Not recorded' }}</dd>
+                              <dt>Institute</dt><dd>{{ detail.instituteName || detail.instituteId || 'Not recorded' }}</dd>
+                              <dt>Disclosure</dt><dd>{{ detail.disclosureTitle || 'Not recorded' }}</dd>
+                              <dt>Protection mechanism</dt><dd>{{ detail.protectionMechanismName || 'Not recorded' }}</dd>
+                              <dt>Jurisdiction</dt><dd>{{ detail.jurisdictionName || 'Not recorded' }}</dd>
                               <dt>Confidentiality</dt><dd>{{ detail.confidentialityLevel || 'Not recorded' }}</dd>
                               <dt>Migration source</dt><dd>{{ detail.migrationSource || 'Not recorded' }}</dd>
                               <dt>Created</dt><dd>{{ detail.createdAt ? (detail.createdAt | date:'medium') : 'Not recorded' }}</dd>
                               <dt>Updated</dt><dd>{{ detail.updatedAt ? (detail.updatedAt | date:'medium') : 'Not recorded' }}</dd>
-                              <dt>Source record ID</dt><dd>{{ detail.sourceId }}</dd>
-                              <dt>Source institute ID</dt><dd>{{ detail.instituteId || 'Not recorded' }}</dd>
-                              <dt>Source owner ID</dt><dd>{{ detail.ownerId || 'Not recorded' }}</dd>
-                              <dt>Source creator ID</dt><dd>{{ detail.createdBy || 'Not recorded' }}</dd>
-                              <dt>Source updater ID</dt><dd>{{ detail.updatedBy || 'Not recorded' }}</dd>
-                              <dt>Source migration batch ID</dt><dd>{{ detail.migrationBatchId || 'Not recorded' }}</dd>
+                              <dt>Assessment</dt><dd>{{ detail.assessmentStatus || 'Not recorded' }}</dd>
+                              <dt>Assignment</dt><dd>{{ detail.assignmentStatus || 'Not recorded' }}</dd>
+                              <dt>Commercialisation</dt><dd>{{ detail.commercialisationStatus || 'Not recorded' }}</dd>
                             </dl>
-                            <p>Source IDs are not verified portal-account or disclosure links.</p>
                           </ng-container>
                           <ion-button *ngIf="!detailLoading" fill="outline" (click)="closeDetails()">Close details</ion-button>
                         </section>
@@ -98,8 +137,8 @@ interface LegacyAssetPage {
                 </tbody>
               </table>
             </div>
-            <p *ngIf="loaded && !loading && !error && !items.length">No legacy assets found.</p>
-            <nav class="pagination" aria-label="Legacy asset pages" *ngIf="loaded && !error && (items.length || page > 1)">
+            <p *ngIf="loaded && !loading && !error && !items.length">No IP assets found.</p>
+            <nav class="pagination" aria-label="IP asset pages" *ngIf="loaded && !error && (items.length || page > 1)">
               <ion-button fill="outline" size="small" (click)="load(page - 1)" [disabled]="loading || detailLoading || page <= 1">Previous</ion-button>
               <span>Page {{ page }}</span>
               <ion-button fill="outline" size="small" (click)="load(page + 1)" [disabled]="loading || detailLoading || !hasMore">Next</ion-button>
@@ -112,6 +151,7 @@ interface LegacyAssetPage {
   styles: [`
     .search-form { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin:16px 0; }
     .search-form ion-input { flex:1 1 260px; }
+    .search-form ion-select { flex:0 1 180px; }
     .table-wrap { overflow-x:auto; border:1px solid var(--app-border-light); border-radius:8px; }
     table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
     th,td { padding:12px; border-bottom:1px solid var(--app-border-light); vertical-align:top; overflow-wrap:anywhere; }
@@ -130,7 +170,13 @@ export class LegacyAssetsComponent implements OnInit {
   selected: LegacyAssetDetail | null = null;
   detailId: string | null = null;
   searchText = '';
+  sourceFilter: 'ALL' | 'LEGACY' | 'NATIVE' = 'ALL';
+  typeFilter = '';
+  statusFilter = '';
   private appliedSearch = '';
+  private appliedSource: 'ALL' | 'LEGACY' | 'NATIVE' = 'ALL';
+  private appliedType = '';
+  private appliedStatus = '';
   page = 1;
   total = 0;
   hasMore = false;
@@ -145,11 +191,17 @@ export class LegacyAssetsComponent implements OnInit {
   search(): void {
     if (this.loading || this.detailLoading) return;
     this.appliedSearch = this.searchText.trim();
+    this.appliedSource = this.sourceFilter;
+    this.appliedType = this.typeFilter;
+    this.appliedStatus = this.statusFilter.trim();
     this.load(1);
   }
 
   clearSearch(): void {
     this.searchText = '';
+    this.sourceFilter = 'ALL';
+    this.typeFilter = '';
+    this.statusFilter = '';
     this.search();
   }
 
@@ -158,7 +210,10 @@ export class LegacyAssetsComponent implements OnInit {
     this.closeDetails();
     this.loading = true;
     this.error = '';
-    this.api.get<LegacyAssetPage>('/legacy-assets', { page, pageSize: 50, search: this.appliedSearch }).subscribe({
+    this.api.get<LegacyAssetPage>('/asset-register', {
+      page, pageSize: 50, search: this.appliedSearch,
+      source: this.appliedSource, recordType: this.appliedType, status: this.appliedStatus
+    }).subscribe({
       next: (result) => {
         this.items = result.items;
         this.page = result.page;
@@ -184,7 +239,7 @@ export class LegacyAssetsComponent implements OnInit {
     this.detailId = id;
     this.detailError = '';
     this.detailLoading = true;
-    this.api.get<{ asset: LegacyAssetDetail }>(`/legacy-assets/${encodeURIComponent(id)}`).subscribe({
+    this.api.get<{ asset: LegacyAssetDetail }>(`/asset-register/${encodeURIComponent(id)}`).subscribe({
       next: ({ asset }) => {
         this.selected = asset;
         this.detailLoading = false;

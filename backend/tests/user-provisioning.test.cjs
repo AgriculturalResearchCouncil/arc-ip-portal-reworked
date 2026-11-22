@@ -45,10 +45,10 @@ for (const scenario of ["conflict", "email-collision", "update"]) {
       NVarChar: () => ({}), Int: {}, MAX: -1
     };
     const restores = [
-      installMock("../dist/db/pool.js", { getPool: async () => ({}), sql }),
-      installMock("../dist/config.js", { config: { BOOTSTRAP_ADMIN_EMAIL: "admin@arc.agric.za" } })
+      installMock("../src/db/pool.js", { getPool: async () => ({}), sql }),
+      installMock("../src/config.js", { config: { BOOTSTRAP_ADMIN_EMAIL: "admin@arc.agric.za" } })
     ];
-    const path = require.resolve("../dist/auth/userRepository.js");
+    const path = require.resolve("../src/auth/userRepository.js");
     delete require.cache[path];
     try {
       const { provisionIdentity } = require(path);

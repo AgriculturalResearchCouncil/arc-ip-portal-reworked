@@ -6,7 +6,7 @@ test("both assessment creation routes require a submitted disclosure and prevent
 }, async () => {
   const express = require("express");
   const { randomUUID } = require("node:crypto");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
   const pool = await getPool();
   const suffix = randomUUID();
   let userId;
@@ -27,8 +27,8 @@ test("both assessment creation routes require a submitted disclosure and prevent
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => { req.user = actor; next(); });
-    app.use("/assessments", require("../dist/routes/assessments.js").default);
-    app.use("/disclosures", require("../dist/routes/disclosures.js").default);
+    app.use("/assessments", require("../src/routes/assessments.js").default);
+    app.use("/disclosures", require("../src/routes/disclosures.js").default);
     app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
     server = await new Promise((resolve) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));

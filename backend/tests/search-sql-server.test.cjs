@@ -6,8 +6,8 @@ const path = require("node:path");
 const email = process.env.TEST_SEARCH_USER_EMAIL;
 
 test("SQL Server search returns user-linked records without exposing inaccessible records", { skip: !email }, async () => {
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
-  const source = fs.readFileSync(path.join(__dirname, "../dist/routes/search.js"), "utf8");
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
+  const source = fs.readFileSync(path.join(__dirname, "../src/routes/search.js"), "utf8");
   const match = source.match(/\(0, query_1\.query\)\(`([\s\S]*?)`,/);
   assert.ok(match, "compiled search SQL must be present");
   const statement = Function(`return \`${match[1]}\``)();
@@ -51,8 +51,8 @@ test("SQL Server search returns user-linked records without exposing inaccessibl
 
 test("relationship graph includes accessible linked records and excludes private records", { skip: !email }, async () => {
   const express = require("express");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
-  const router = require("../dist/routes/search.js").default;
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
+  const router = require("../src/routes/search.js").default;
   const pool = await getPool();
   const user = (await pool.request().input("email", sql.NVarChar(320), email)
     .query("SELECT id FROM dbo.users WHERE LOWER(email)=LOWER(@email)")).recordset[0];

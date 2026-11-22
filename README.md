@@ -355,7 +355,7 @@ Edit `backend/.env` to provide SQL Server credentials and other environment-spec
 | `DOCUMENT_STORAGE` | `database` or `filesystem`. |
 | `DOCUMENT_STORAGE_PATH` | Storage path when filesystem storage is enabled. |
 
-ARC Auth endpoint paths, request timeouts, database pool settings, and upload restrictions are also configurable; see `backend/.env.example` and `backend/src/config.ts`.
+ARC Auth endpoint paths, request timeouts, database pool settings, and upload restrictions are also configurable; see `backend/.env.example` and `backend/src/config.js`.
 
 The Angular application uses compile-time environment files:
 
@@ -374,7 +374,7 @@ npm run db:deploy
 npm run dev
 ```
 
-The development server uses port `3011` when configured with the supplied example environment. `GET http://localhost:3011/health` checks process readiness. For a compiled start, run `npm run build` followed by `npm start`.
+The development server uses port `3011` when configured with the supplied example environment. `GET http://localhost:3011/health` checks process readiness. For a normal start, run `npm start`; the JavaScript backend does not require a build.
 
 The disclosure directory search, ARC inventor signing and per-signer date/place fields require the current schema. Before upgrading an existing database, back it up and review the deployment scripts: `npm run db:migrate` reapplies `schema.sql`, `seed.sql`, and `views.sql` and is not a versioned migration. Deploy it before starting the updated backend. ARC Auth must provide the authenticated `/api/users/search` endpoint. The signed-in user's validated ARC campus is prefilled when available and remains editable. See the backend README for signing behavior and limitations.
 
@@ -412,15 +412,13 @@ For endpoint details, request/response fields, role requirements, and workflow r
 
 ## Development Workflow
 
-The backend and frontend are independent projects with separate dependencies, builds, and tests. Make changes in the relevant project, run its tests, and build both projects before deployment when both are affected.
+The backend and frontend are independent projects with separate dependencies and tests. Run the relevant tests and build the frontend before deploying frontend changes.
 
 ```powershell
 # Backend checks
 Set-Location backend
 npm test
 npm run test:sqlite
-npm run build
-
 # Frontend checks
 Set-Location ..\frontend
 npm test
@@ -433,9 +431,8 @@ Run each command from its project directory:
 
 | Project | Command | Purpose |
 |---|---|---|
-| Backend | `npm test` | Builds the API and runs Node.js contract and workflow tests |
+| Backend | `npm test` | Runs Node.js contract and workflow tests |
 | Backend | `npm run test:sqlite` | Runs selected relational and disclosure-submission tests using an in-memory SQLite fixture |
-| Backend | `npm run build` | TypeScript compile |
 | Frontend | `npm test` | Runs Vitest frontend unit tests |
 | Frontend | `npm run build` | Creates the production Angular build |
 
@@ -447,14 +444,15 @@ SQLite is only a test fixture; the application uses SQL Server.
 
 The frontend is a static Angular application hosted by IIS. The backend is a separate Node.js process or Windows service; IIS reverse-proxies API requests and does not run Express itself.
 
-1. Run `npm run build` in `frontend/`.
-2. Deploy the generated files from `frontend/dist/arc-lnr/browser/` to the IIS site directory.
-3. Configure IIS URL Rewrite and ARR to proxy `/api` requests to `http://localhost:3011`.
-4. Run the backend on port `3011` as a managed Node.js process or Windows service.
-5. Configure the backend environment with the deployment's SQL Server and ARC Auth settings.
-6. Enable HTTPS for the public portal and use HTTPS for production service endpoints where available.
+The production deployment target is `http://ARCGeoServer01.arc.local` on the local network:
 
-The production Angular environment uses `/api`, so browsers call the IIS origin and do not need direct access to the backend port. This repository does not include an IIS `web.config` or ARR provisioning script; configure the rewrite/proxy rule in the target IIS environment.
+1. Run `npm run build` in `frontend/`.
+2. Deploy `frontend/dist/arc-lnr/browser/` to the IIS site directory.
+3. The build includes `web.config`, which proxies `/api/*` to `http://127.0.0.1:8200/api/*` and rewrites Angular routes to `index.html`.
+4. Run the backend on port `8200` under PM2.
+5. Configure the backend environment with the deployment SQL Server and ARC Auth settings.
+
+Follow the complete [Windows PM2/IIS setup guide](DEPLOYMENT-WINDOWS-IIS.md).
 
 ## Docker Compose
 
@@ -527,7 +525,7 @@ Replace the URL with the configured `ARC_AUTH_BASE_URL` when it differs.
 - If the process specifically fails due to Node.js heap limits, run the compiled server with a larger heap:
 
 ```powershell
-node --max-old-space-size=4096 dist/server.js
+node --max-old-space-size=4096 src/server.js
 ```
 
 ### Health Checks

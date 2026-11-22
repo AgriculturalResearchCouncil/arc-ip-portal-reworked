@@ -6,10 +6,10 @@ const { randomUUID } = require("node:crypto");
 test("read-only legacy asset API returns every imported record and literal search results", {
   skip: process.env.RUN_LEGACY_ASSET_LIVE_READ_TEST !== "1"
 }, async () => {
-  const { config } = require("../dist/config.js");
+  const { config } = require("../src/config.js");
   assert.equal(config.DB_NAME, "arc_ip_portal_reworked", "live verification must target the approved destination");
-  const { getPool, closePool, sql } = require("../dist/db/pool.js");
-  const router = require("../dist/routes/legacyAssets.js").default;
+  const { getPool, closePool, sql } = require("../src/db/pool.js");
+  const router = require("../src/routes/legacyAssets.js").default;
   const app = express();
   app.use((req, _res, next) => { req.user = { roles: ["ADMIN"] }; next(); });
   app.use("/assets", router);
@@ -32,15 +32,15 @@ test("read-only legacy asset API returns every imported record and literal searc
       assert.equal(result.hasMore, page * 100 < count);
       assert.equal(result.items.length, Math.min(100, count - (page - 1) * 100));
       first ||= result.items[0];
-      for (const item of result.items) ids.add(item.sourceId);
+      for (const item of result.items) ids.add(item.recordId);
     }
     assert.equal(ids.size, count);
-    const detail = await fetch(`${base}/${first.sourceId}`);
+    const detail = await fetch(`${base}/${encodeURIComponent(first.recordId)}`);
     assert.equal(detail.status, 200);
     const asset = (await detail.json()).asset;
-    assert.equal(asset.sourceId, first.sourceId);
+    assert.equal(asset.recordId, first.recordId);
     assert.equal(asset.title, first.title);
-    const missing = await fetch(`${base}/${randomUUID()}`);
+    const missing = await fetch(`${base}/legacy:${randomUUID()}`);
     assert.equal(missing.status, 404);
     for (const term of [first.title.slice(0, 10), "%", "_", "["]) {
       const pattern = `%${term.replace(/[\\%_\[]/g, "\\$&")}%`;
