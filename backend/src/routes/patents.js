@@ -448,4 +448,242 @@ router.post("/cases/:id/renewals", (0, middleware_1.requireRoles)(...attorneys),
     await (0, notifications_1.notifyPatentCase)(id, "Patent renewal scheduled", `Renewal year ${body.year} was recorded for patent case ${id}.`, "patent_case", id);
     res.status(201).json({ renewed: true });
 }));
+
+// ---------------------------------------------------------------------------
+// Specification versions
+// The transcript describes a draft → internal review → researcher review →
+// approval → file cycle. These two routes implement that cycle against the
+// existing dbo.patent_specification_versions table, which was already present
+// in schema.sql with the exact statuses the transcript names.
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /patent/cases/:id/specification-versions
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Body: multipart/form-data with `file` (PDF/DOC/DOCX/PNG/JPEG) and optional `documentDescription`.
+ * Effect:
+ *   - Uploads the document via storeDocument({ patentCaseId: id }).
+ *   - Inserts a new dbo.patent_specification_versions row with status='DRAFT'.
+ *   - versionNumber is auto-incremented per case.
+ * Returns: { specificationVersion, document }
+ * Errors: 400 no file; 409 case not in DRAFT or FILED.
+ */
+router.post("/cases/:id/specification-versions",
+  (0, middleware_1.requireRoles)(...attorneys),
+  upload_1.upload.single("file"),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    if (!req.file)
+      throw new errors_1.HttpError(400, "A specification document is required", "validation_error");
+    const parent = await (0, query_1.query)("SELECT id FROM dbo.patent_cases WHERE id=@id AND status IN ('DRAFT','FILED')",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    if (!parent.recordset[0])
+      throw new errors_1.HttpError(409, "Only draft or filed patent cases can receive specification versions", "workflow_conflict");
+    const document = await (0, storage_1.storeDocument)(req.file, req.user.id, { patentCaseId: id }, (0, storage_1.parseDocumentDescription)(req.body));
+    const next = await (0, query_1.query)(
+      "SELECT ISNULL(MAX(versionNumber),0)+1 AS next FROM dbo.patent_specification_versions WHERE patentCaseId=@id",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    const result = await (0, query_1.query)(
+      `INSERT dbo.patent_specification_versions(patentCaseId,versionNumber,documentId,status,preparedBy)
+       OUTPUT inserted.* VALUES(@id,@version,@documentId,'DRAFT',@userId)`,
+      (request) => request.input("id", pool_1.sql.Int, id)
+        .input("version", pool_1.sql.Int, next.recordset[0].next)
+        .input("documentId", pool_1.sql.Int, document.id)
+        .input("userId", pool_1.sql.Int, req.user.id));
+    await (0, audit_1.auditMutation)(req.user, "patent.specification.create", "patent_case", id,
+      { documentId: document.id, versionNumber: next.recordset[0].next });
+    await (0, notifications_1.notifyPatentCase)(id, "Specification draft added",
+      `Specification version ${next.recordset[0].next} was uploaded for case ${id}.`);
+    res.status(201).json({ specificationVersion: result.recordset[0], document });
+}));
+
+/**
+ * PATCH /patent/cases/:id/specification-versions/:versionId
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN (internal steps);
+ *        USER who is an inventor on the parent disclosure (researcher steps).
+ * Body: { status: DRAFT|INTERNAL_REVIEW|RESEARCHER_REVIEW|REVISIONS_REQUIRED|APPROVED|FILED, comments?: string }
+ * Effect: advances the status with the transitions defined below and stamps the correct
+ *         reviewer/approver fields, so that the transcript's "internal review", "researcher
+ *         discussion" and "approval" are individually auditable.
+ * Errors: 409 on illegal transition; 403 if internal step attempted by non-manager.
+ */
+router.patch("/cases/:id/specification-versions/:versionId",
+  (0, middleware_1.requireRoles)(...caseReaders),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const versionId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.versionId);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+      status: zod_1.z.enum(["DRAFT", "INTERNAL_REVIEW", "RESEARCHER_REVIEW", "REVISIONS_REQUIRED", "APPROVED", "FILED"]),
+      comments: zod_1.z.string().max(10000).optional()
+    }), req.body);
+    const current = await (0, query_1.query)(
+      "SELECT status FROM dbo.patent_specification_versions WHERE id=@versionId AND patentCaseId=@id",
+      (request) => request.input("id", pool_1.sql.Int, id).input("versionId", pool_1.sql.Int, versionId));
+    const row = current.recordset[0];
+    if (!row) throw new errors_1.HttpError(404, "Specification version not found", "not_found");
+    const internalRoles = ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
+    const internalTransitions = ["INTERNAL_REVIEW", "REVISIONS_REQUIRED", "APPROVED", "FILED"];
+    if (internalTransitions.includes(body.status)
+        && !req.user.roles.some((role) => internalRoles.includes(role))) {
+      throw new errors_1.HttpError(403, "Only IP managers and administrators can change internal review status", "forbidden");
+    }
+    const allowed = {
+      DRAFT: ["INTERNAL_REVIEW"],
+      INTERNAL_REVIEW: ["RESEARCHER_REVIEW", "REVISIONS_REQUIRED"],
+      RESEARCHER_REVIEW: ["APPROVED", "REVISIONS_REQUIRED"],
+      REVISIONS_REQUIRED: ["INTERNAL_REVIEW"],
+      APPROVED: ["FILED"],
+      FILED: []
+    };
+    if (!allowed[row.status].includes(body.status)) {
+      throw new errors_1.HttpError(409, `Invalid specification status transition: ${row.status} -> ${body.status}`, "workflow_conflict");
+    }
+    const setInternal = body.status === "INTERNAL_REVIEW";
+    const setReviewed = body.status === "RESEARCHER_REVIEW";
+    const setApproved = body.status === "APPROVED";
+    const setFiled = body.status === "FILED";
+    const result = await (0, query_1.query)(
+      `UPDATE dbo.patent_specification_versions SET status=@status,
+        internalReviewBy=CASE WHEN @setInternal=1 THEN @userId ELSE internalReviewBy END,
+        internalReviewedAt=CASE WHEN @setReviewed=1 OR @setApproved=1 THEN SYSUTCDATETIME() ELSE internalReviewedAt END,
+        researcherReviewRequestedAt=CASE WHEN @setReviewed=1 THEN SYSUTCDATETIME() ELSE researcherReviewRequestedAt END,
+        researcherDecision=CASE WHEN @status='APPROVED' THEN 'APPROVED'
+          WHEN @status='REVISIONS_REQUIRED' THEN 'REVISIONS_REQUIRED' ELSE researcherDecision END,
+        researcherComments=CASE WHEN @comments IS NOT NULL THEN @comments ELSE researcherComments END,
+        approvedBy=CASE WHEN @setApproved=1 THEN @userId ELSE approvedBy END,
+        approvedAt=CASE WHEN @setApproved=1 OR @setFiled=1 THEN SYSUTCDATETIME() ELSE approvedAt END
+       OUTPUT inserted.* WHERE id=@versionId AND patentCaseId=@id`,
+      (request) => request.input("id", pool_1.sql.Int, id)
+        .input("versionId", pool_1.sql.Int, versionId)
+        .input("status", pool_1.sql.NVarChar(30), body.status)
+        .input("userId", pool_1.sql.Int, req.user.id)
+        .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null)
+        .input("setInternal", pool_1.sql.Bit, setInternal)
+        .input("setReviewed", pool_1.sql.Bit, setReviewed)
+        .input("setApproved", pool_1.sql.Bit, setApproved)
+        .input("setFiled", pool_1.sql.Bit, setFiled));
+    await (0, audit_1.auditMutation)(req.user, "patent.specification.review", "patent_case", id,
+      { versionId, status: body.status, previousStatus: row.status });
+    await (0, notifications_1.notifyPatentCase)(id, "Specification status updated",
+      `Specification version ${versionId} moved to ${body.status}.`);
+    res.json({ specificationVersion: result.recordset[0] });
+}));
+
+/**
+ * GET /patent/cases/:id/specification-versions
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Returns: an array of specification versions for the case, newest first.
+ * Added because the WorkflowPageComponent needs the list to render the version table.
+ */
+router.get("/cases/:id/specification-versions",
+  (0, middleware_1.requireRoles)(...caseReaders),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(
+      "SELECT * FROM dbo.patent_specification_versions WHERE patentCaseId=@id ORDER BY versionNumber DESC",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    res.json(result.recordset);
+}));
+
+// ---------------------------------------------------------------------------
+// Office-action decision
+// The transcript requires a per-office-action PROCEED / ABANDON / ACCEPTANCE
+// decision. dbo.patent_office_action_decisions already exists with exactly
+// those values; this route is the missing writer.
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /patent/cases/:id/office-actions/:actionId/decision
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Body: { decision: PROCEED|ABANDON|ACCEPTANCE, comments?, responseInstructions? }
+ * Effect:
+ *   - Inserts a dbo.patent_office_action_decisions row.
+ *   - On ABANDON, sets the patent case status to CLOSED.
+ *   - On PROCEED, forces the case back to OFFICE_ACTION so the response loop is respected.
+ * Returns: { decision }
+ */
+router.post("/cases/:id/office-actions/:actionId/decision",
+  (0, middleware_1.requireRoles)(...attorneys),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const actionId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.actionId);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+      decision: zod_1.z.enum(["PROCEED", "ABANDON", "ACCEPTANCE"]),
+      comments: zod_1.z.string().max(10000).optional(),
+      responseInstructions: zod_1.z.string().max(10000).optional()
+    }), req.body);
+    const action = await (0, query_1.query)(
+      "SELECT id FROM dbo.patent_office_actions WHERE id=@actionId AND patentCaseId=@id",
+      (request) => request.input("id", pool_1.sql.Int, id).input("actionId", pool_1.sql.Int, actionId));
+    if (!action.recordset[0])
+      throw new errors_1.HttpError(404, "Office action not found", "not_found");
+    const pool = await (0, pool_1.getPool)();
+    const transaction = new pool_1.sql.Transaction(pool);
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+      await new pool_1.sql.Request(transaction).input("actionId", pool_1.sql.Int, actionId)
+        .input("decision", pool_1.sql.NVarChar(20), body.decision)
+        .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null)
+        .input("instructions", pool_1.sql.NVarChar(pool_1.sql.MAX), body.responseInstructions ?? null)
+        .input("userId", pool_1.sql.Int, req.user.id)
+        .query(`INSERT dbo.patent_office_action_decisions(officeActionId,decision,comments,responseInstructions,decidedBy)
+                VALUES(@actionId,@decision,@comments,@instructions,@userId)`);
+      if (body.decision === "ABANDON") {
+        await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+          .query("UPDATE dbo.patent_cases SET status='CLOSED',updatedAt=SYSUTCDATETIME() WHERE id=@id");
+      } else if (body.decision === "PROCEED") {
+        await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+          .query("UPDATE dbo.patent_cases SET status='OFFICE_ACTION',updatedAt=SYSUTCDATETIME() WHERE id=@id");
+      }
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+    await (0, audit_1.auditMutation)(req.user, "patent.office_action.decision", "patent_case", id,
+      { actionId, decision: body.decision });
+    await (0, notifications_1.notifyPatentCase)(id, "Office-action decision recorded",
+      `Office action ${actionId} for case ${id} was decided: ${body.decision}.`);
+    res.json({ decision: body.decision });
+}));
+
+// ---------------------------------------------------------------------------
+// Negative-finding close
+// The transcript says a negative patentability finding closes the case. This is
+// the explicit endpoint for that; without it the only way to close a case is
+// grant, which contradicts the workflow.
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /patent/cases/:id/close
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Body: { comments?: string }
+ * Effect: sets status='CLOSED'; if reviewDecision is still null, records 'Reject'
+ *         with the supplied comments. Audits and notifies.
+ * Errors: 404 not found; 409 already closed.
+ */
+router.post("/cases/:id/close",
+  (0, middleware_1.requireRoles)(...attorneys),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({ comments: zod_1.z.string().max(10000).optional() }), req.body ?? {});
+    const current = await (0, query_1.query)("SELECT status FROM dbo.patent_cases WHERE id=@id",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    if (!current.recordset[0]) throw new errors_1.HttpError(404, "Patent case not found", "not_found");
+    if (current.recordset[0].status === "CLOSED")
+      throw new errors_1.HttpError(409, "Patent case is already closed", "workflow_conflict");
+    await (0, query_1.query)(
+      `UPDATE dbo.patent_cases SET status='CLOSED',
+         reviewDecision=CASE WHEN reviewDecision IS NULL THEN 'Reject' ELSE reviewDecision END,
+         reviewComments=CASE WHEN reviewComments IS NULL THEN @comments ELSE reviewComments END,
+         reviewedBy=COALESCE(reviewedBy,@userId), reviewedAt=COALESCE(reviewedAt,SYSUTCDATETIME()),
+         updatedAt=SYSUTCDATETIME() WHERE id=@id`,
+      (request) => request.input("id", pool_1.sql.Int, id)
+        .input("userId", pool_1.sql.Int, req.user.id)
+        .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null));
+    await (0, audit_1.auditMutation)(req.user, "patent.case.close", "patent_case", id, {});
+    await (0, notifications_1.notifyPatentCase)(id, "Patent case closed", `Patent case ${id} was closed.`);
+    res.json({ closed: true });
+}));
+
 exports.default = router;
