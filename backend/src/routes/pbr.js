@@ -258,7 +258,6 @@ router.post("/strategy/:strategyId/close", (0, middleware_1.requireRoles)("MANAG
     await (0, audit_1.auditMutation)(req.user, "pbr.close", "pbr", pbrId, { applicationId: app.id });
     const disclosureOwner = await (0, query_1.query)("SELECT createdBy FROM dbo.disclosures WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, strategy.recordset[0].disclosureId));
     await (0, notifications_1.notifyRoles)(["SENIOR_MANAGER"], "PBR report closed", `PBR strategy ${strategyId} has been closed.`, "pbr", pbrId);
-    await (0, notifications_1.notifyUsers)(disclosureOwner.recordset.map((row) => row.createdBy), "PBR application requested", `Complete the application form for PBR strategy ${strategyId}.`, "pbr_application", Number(app.id));
     res.json({ pbr: closedPbr, application: app });
 }));
 router.get("/", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
@@ -331,7 +330,6 @@ router.post("/:id/close", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_M
     await (0, audit_1.auditMutation)(req.user, "pbr.close", "pbr", id);
     const disclosure = await (0, query_1.query)("SELECT d.createdBy FROM dbo.pbrs p JOIN dbo.disclosures d ON d.id=p.disclosureId WHERE p.id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     await (0, notifications_1.notifyRoles)(["SENIOR_MANAGER"], "PBR report closed", `PBR report ${id} has been closed.`, "pbr", id);
-    await (0, notifications_1.notifyUsers)(disclosure.recordset.map((row) => row.createdBy), "PBR application requested", `Complete the application form for PBR report ${id}.`, "pbr", id);
     res.json({ pbr: result.recordset[0] });
 }));
 router.post("/:id/application", (0, middleware_1.requireRoles)("PATENT_ATTORNEY", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
