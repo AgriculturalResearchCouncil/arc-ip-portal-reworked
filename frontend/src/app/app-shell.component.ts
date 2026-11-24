@@ -212,6 +212,10 @@ export class AppShellComponent {
     { path: '/workflows/copyright', label: 'Copyright', icon: 'document-outline', unavailable: true },
     { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
     { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    // NEW: quick entry to the patent filing strategy form. Lands on the
+    // patents list because the strategy form needs a specific assessment id;
+    // the page's own list links to the right strategy from there.
+    { path: '/patents', label: 'Patent cases & strategies', icon: 'ribbon-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'], group: 'Resources' },
     { path: '/notifications', label: 'Notifications', icon: 'notifications-outline' },
     { path: '/audit', label: 'Audit log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }
