@@ -153,8 +153,25 @@ export class GlobalSearchComponent implements OnInit, OnDestroy {
     return searchKindIcons[kind];
   }
 
+  /**
+   * Short label for the dropdown's result-kind column.
+   * Typed as Record<SearchHit['kind'], string> so that adding a new member to
+   * SearchHitKind without updating this map is a compile-time error rather
+   * than a silent `undefined` at runtime. The `patent_specification` key was
+   * added alongside the new hit kind in search.models.ts; without it the
+   * production build fails with TS2322 / TS2339.
+   */
   kindLabel(kind: SearchHit['kind']): string {
-    return { disclosure: 'Disclosure', assessment: 'Assessment', patent: 'Patent', pbr: 'PBR', document: 'Document', person: 'Person' }[kind];
+    const labels: Record<SearchHit['kind'], string> = {
+      disclosure: 'Disclosure',
+      assessment: 'Assessment',
+      patent: 'Patent',
+      patent_specification: 'Specification',
+      pbr: 'PBR',
+      document: 'Document',
+      person: 'Person'
+    };
+    return labels[kind];
   }
 
   private reposition = (): void => {
