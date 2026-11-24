@@ -77,11 +77,67 @@ assessmentRouter.post("/:id/patent/priorart-doc", (0, middleware_1.requireRoles)
     await (0, audit_1.auditMutation)(req.user, "patent.prior_art.upload", "document", document.id, { assessmentId });
     res.status(201).json({ document });
 }));
-assessmentRouter.get("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+
+
+// ---------------------------------------------------------------------------
+// Filing strategy — structured form (replaces the free-form-only route)
+//
+// Structured body { recommendation, jurisdictionIds } is validated and stored
+// with a 200-word limit and jurisdiction existence check. Free-form payloads
+// keep working unchanged so existing callers do not break.
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /assessments/:id/patent/strategy
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Body (structured): { recommendation: string, jurisdictionIds: number[] }
+ * Body (legacy): arbitrary JSON, accepted unchanged.
+ * Effect:
+ *   - Structured body: enforce 200 words, validate jurisdiction IDs against
+ *     dbo.Jurisdictions, store { recommendation, jurisdictionIds }.
+ *   - Legacy body: store verbatim, as before.
+ * Returns: { strategy }
+ */
+assessmentRouter.post("/:id/patent/strategy",
+  (0, middleware_1.requireRoles)(...caseReaders),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const result = await (0, query_1.query)("SELECT * FROM dbo.patent_strategies WHERE assessmentId=@id ORDER BY id", (request) => request.input("id", pool_1.sql.Int, assessmentId));
-    res.json(result.recordset);
+    const body = req.body ?? {};
+    let stored;
+    if (body && typeof body === "object"
+        && typeof body.recommendation === "string"
+        && Array.isArray(body.jurisdictionIds)) {
+      const structured = (0, validation_1.parseBody)(zod_1.z.object({
+        recommendation: zod_1.z.string().trim().min(1).max(4000),
+        jurisdictionIds: zod_1.z.array(validation_1.idSchema).min(1).max(300)
+      }).refine((value) => new Set(value.jurisdictionIds).size === value.jurisdictionIds.length,
+        "Jurisdiction IDs must be unique"), body);
+      const words = structured.recommendation.trim().split(/\s+/).filter(Boolean).length;
+      if (words > 200)
+        throw new errors_1.HttpError(400, "Filing recommendation must not exceed 200 words", "validation_error");
+      const found = await (0, query_1.query)(
+        `SELECT id FROM dbo.Jurisdictions WHERE isActive=1 AND id IN (${structured.jurisdictionIds.map((_, index) => `@j${index}`).join(",")})`,
+        (request) => structured.jurisdictionIds.reduce((bound, jid, index) =>
+          bound.input(`j${index}`, pool_1.sql.Int, jid), request));
+      if (found.recordset.length !== structured.jurisdictionIds.length)
+        throw new errors_1.HttpError(400, "One or more jurisdictions are invalid", "validation_error");
+      stored = { recommendation: structured.recommendation, jurisdictionIds: structured.jurisdictionIds };
+    } else {
+      stored = (0, validation_1.parseBody)(zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()), body);
+    }
+    const assessment = await (0, query_1.query)("SELECT id FROM dbo.assessments WHERE id=@id",
+      (request) => request.input("id", pool_1.sql.Int, assessmentId));
+    if (!assessment.recordset[0]) throw new errors_1.HttpError(404, "Assessment not found", "not_found");
+    const result = await (0, query_1.query)(
+      "INSERT dbo.patent_strategies(assessmentId,strategyJson,createdBy) OUTPUT inserted.* VALUES(@id,@strategy,@userId)",
+      (request) => request.input("id", pool_1.sql.Int, assessmentId)
+        .input("strategy", pool_1.sql.NVarChar(pool_1.sql.MAX), JSON.stringify(stored))
+        .input("userId", pool_1.sql.Int, req.user.id));
+    const saved = result.recordset[0];
+    await (0, audit_1.auditMutation)(req.user, "patent.strategy.create", "patent_strategy", saved.id, { assessmentId });
+    res.status(201).json({ strategy: saved });
 }));
+
 
 assessmentRouter.post("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
