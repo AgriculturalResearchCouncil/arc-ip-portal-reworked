@@ -73,6 +73,10 @@ const actionLabels: Record<string, string> = {
   'patent.office_action.close': 'Closed office action',
   'patent.grant': 'Recorded patent grant',
   'patent.renewal.create': 'Created patent renewal',
+  'patent.specification.create': 'Uploaded specification version',
+  'patent.specification.review': 'Updated specification status',
+  'patent.office_action.decision': 'Recorded office-action decision',
+  'patent.case.close': 'Closed patent case',
   'pbr.application.submit': 'Submitted PBR application',
   'pbr.assessment.save': 'Saved PBR assessment',
   'pbr.strategy.create': 'Created PBR strategy',
@@ -96,6 +100,10 @@ const resourceLabels: Record<string, string> = {
 };
 
 const fieldLabels: Record<string, string> = {
+  
+  filingDate: 'Filing date',
+  priorityDate: 'Priority date',
+  jurisdictionId: 'Jurisdiction',
   title: 'Title', abstract: 'Abstract', description: 'Description',
   applicationNumber: 'Application number', isActive: 'Active status', roles: 'Roles'
 };
@@ -198,6 +206,7 @@ export class AuditLogComponent implements OnInit {
   loading = false;
   loaded = false;
   error = '';
+  
 
   ngOnInit(): void { this.load(1); }
 
