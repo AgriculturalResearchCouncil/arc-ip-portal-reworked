@@ -82,6 +82,7 @@ assessmentRouter.get("/:id/patent/strategy", (0, middleware_1.requireRoles)(...c
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_strategies WHERE assessmentId=@id ORDER BY id", (request) => request.input("id", pool_1.sql.Int, assessmentId));
     res.json(result.recordset);
 }));
+
 assessmentRouter.post("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const strategy = (0, validation_1.parseBody)(zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()), req.body);
@@ -94,6 +95,7 @@ assessmentRouter.post("/:id/patent/strategy", (0, middleware_1.requireRoles)(...
     await (0, audit_1.auditMutation)(req.user, "patent.strategy.create", "patent_strategy", saved.id, { assessmentId });
     res.status(201).json({ strategy: saved });
 }));
+
 router.post("/strategy/:strategyId/cases", (0, middleware_1.requireRoles)(...attorneys), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ title: validation_1.nonEmptyString.max(250).optional() }).default({}), req.body);
@@ -303,6 +305,8 @@ router.post("/cases/:id/children", (0, middleware_1.requireRoles)(...attorneys),
     await (0, notifications_1.notifyPatentCase)(patentCase.id, "Patent phase advanced", `${body.caseType} case ${patentCase.id} was created from case ${parentId}.`);
     res.status(201).json({ patentCase });
 }));
+
+
 router.post("/cases/:id/file", (0, middleware_1.requireRoles)(...attorneys), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const { applicationNumber } = (0, validation_1.parseBody)(zod_1.z.object({ applicationNumber: zod_1.z.string().trim().min(1).max(100).optional() }), req.body);
@@ -313,6 +317,8 @@ router.post("/cases/:id/file", (0, middleware_1.requireRoles)(...attorneys), (0,
     await (0, notifications_1.notifyPatentCase)(id, "Patent case filed", `Patent case ${id} was filed.`);
     res.json({ patentCase: result.recordset[0] });
 }));
+
+
 router.post("/cases/:id/office-actions", (0, middleware_1.requireRoles)(...attorneys), upload_1.upload.single("file"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ dueDate: zod_1.z.coerce.date(), description: validation_1.nonEmptyString }), req.body);
