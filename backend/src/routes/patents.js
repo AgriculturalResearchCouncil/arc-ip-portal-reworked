@@ -307,17 +307,96 @@ router.post("/cases/:id/children", (0, middleware_1.requireRoles)(...attorneys),
 }));
 
 
-router.post("/cases/:id/file", (0, middleware_1.requireRoles)(...attorneys), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const { applicationNumber } = (0, validation_1.parseBody)(zod_1.z.object({ applicationNumber: zod_1.z.string().trim().min(1).max(100).optional() }), req.body);
-    const result = await (0, query_1.query)("UPDATE dbo.patent_cases SET status='FILED',applicationNumber=COALESCE(@number,applicationNumber),updatedAt=SYSUTCDATETIME() OUTPUT inserted.* WHERE id=@id AND status='DRAFT'", (request) => request.input("id", pool_1.sql.Int, id).input("number", pool_1.sql.NVarChar(100), applicationNumber ?? null));
-    if (!result.recordset[0])
-        throw new errors_1.HttpError(409, "Patent case not found or cannot be filed", "workflow_conflict");
-    await (0, audit_1.auditMutation)(req.user, "patent.case.file", "patent_case", id);
-    await (0, notifications_1.notifyPatentCase)(id, "Patent case filed", `Patent case ${id} was filed.`);
-    res.json({ patentCase: result.recordset[0] });
-}));
+// ---------------------------------------------------------------------------
+// Filing with bibliographic data (replaces the previous minimal route)
+//
+// The transcript names four bibliographic fields captured at filing
+// (application number, filing date, priority date, jurisdiction) and says they
+// feed the asset register. This route captures all four and MERGEs the
+// asset_register row at filing so filed-but-not-yet-granted patents appear in
+// /asset-register. Grant continues to update the same row.
+// ---------------------------------------------------------------------------
 
+/**
+ * POST /patent/cases/:id/file
+ * Roles: MANAGER_IP | SENIOR_MANAGER | PATENT_ATTORNEY | ADMIN
+ * Body: { applicationNumber: string, filingDate: ISO date, priorityDate: ISO date, jurisdictionId: number }
+ * Effect:
+ *   - Validates the jurisdiction is active.
+ *   - Writes the four fields to dbo.patent_cases and sets status='FILED'
+ *     (only from DRAFT).
+ *   - MERGEs a row in dbo.asset_register keyed on patentCaseId, with filedAt
+ *     and jurisdictionId. Grant updates the same row.
+ * Returns: { patentCase }
+ * Errors: 400 invalid jurisdiction; 404 not found; 409 case not in DRAFT.
+ */
+router.post("/cases/:id/file",
+  (0, middleware_1.requireRoles)(...attorneys),
+  (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+      applicationNumber: zod_1.z.string().trim().min(1).max(100),
+      filingDate: zod_1.z.coerce.date(),
+      priorityDate: zod_1.z.coerce.date(),
+      jurisdictionId: validation_1.idSchema
+    }), req.body);
+    const jurisdiction = await (0, query_1.query)(
+      "SELECT id FROM dbo.Jurisdictions WHERE id=@id AND isActive=1",
+      (request) => request.input("id", pool_1.sql.Int, body.jurisdictionId));
+    if (!jurisdiction.recordset[0])
+      throw new errors_1.HttpError(400, "Select an active jurisdiction", "validation_error");
+    const caseRow = await (0, query_1.query)(
+      "SELECT disclosureId,title,status FROM dbo.patent_cases WHERE id=@id",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    const patentCase = caseRow.recordset[0];
+    if (!patentCase) throw new errors_1.HttpError(404, "Patent case not found", "not_found");
+    if (patentCase.status !== "DRAFT")
+      throw new errors_1.HttpError(409, "Only draft patent cases can be filed", "workflow_conflict");
+    const pool = await (0, pool_1.getPool)();
+    const transaction = new pool_1.sql.Transaction(pool);
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+      await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+        .input("number", pool_1.sql.NVarChar(100), body.applicationNumber)
+        .input("filingDate", pool_1.sql.Date, body.filingDate)
+        .input("priorityDate", pool_1.sql.Date, body.priorityDate)
+        .input("jurisdictionId", pool_1.sql.Int, body.jurisdictionId)
+        .query(`UPDATE dbo.patent_cases SET status='FILED',applicationNumber=@number,
+          filingDate=@filingDate,priorityDate=@priorityDate,jurisdictionId=@jurisdictionId,
+          updatedAt=SYSUTCDATETIME() WHERE id=@id`);
+      await new pool_1.sql.Request(transaction)
+        .input("disclosureId", pool_1.sql.Int, patentCase.disclosureId)
+        .input("patentCaseId", pool_1.sql.Int, id)
+        .input("jurisdictionId", pool_1.sql.Int, body.jurisdictionId)
+        .input("title", pool_1.sql.NVarChar(250), patentCase.title)
+        .input("number", pool_1.sql.NVarChar(100), body.applicationNumber)
+        .input("filedAt", pool_1.sql.Date, body.filingDate)
+        .query(`MERGE dbo.asset_register WITH (HOLDLOCK) AS target
+          USING (SELECT @patentCaseId AS patentCaseId) AS source
+            ON target.patentCaseId=source.patentCaseId
+          WHEN MATCHED THEN UPDATE SET status='ACTIVE',assetNumber=@number,filedAt=@filedAt,
+            jurisdictionId=@jurisdictionId,updatedAt=SYSUTCDATETIME()
+          WHEN NOT MATCHED THEN INSERT(disclosureId,patentCaseId,jurisdictionId,protectionMechanismId,
+            assetType,assetName,assetNumber,status,filedAt)
+            VALUES(@disclosureId,@patentCaseId,@jurisdictionId,
+              (SELECT id FROM dbo.ProtectionMechanisms WHERE code='PATENT'),
+              'PATENT',@title,@number,'ACTIVE',@filedAt);`);
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+    await (0, audit_1.auditMutation)(req.user, "patent.case.file", "patent_case", id, {
+      applicationNumber: body.applicationNumber,
+      jurisdictionId: body.jurisdictionId,
+      filingDate: body.filingDate.toISOString().slice(0, 10)
+    });
+    await (0, notifications_1.notifyPatentCase)(id, "Patent case filed",
+      `Patent case ${id} was filed with application ${body.applicationNumber}.`);
+    const updated = await (0, query_1.query)("SELECT * FROM dbo.patent_cases WHERE id=@id",
+      (request) => request.input("id", pool_1.sql.Int, id));
+    res.json({ patentCase: updated.recordset[0] });
+}));
 
 router.post("/cases/:id/office-actions", (0, middleware_1.requireRoles)(...attorneys), upload_1.upload.single("file"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
