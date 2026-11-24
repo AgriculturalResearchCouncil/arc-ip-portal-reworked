@@ -132,38 +132,38 @@ interface PortalDocument {
 
 @Component({
   standalone: true,
-imports: [
-  CommonModule,
-  FormsModule,
-  RouterLink,
-  IonContent,
-  IonCard,
-  IonCardHeader,
-  IonCardTitle,
-  IonCardSubtitle,
-  IonCardContent,
-  IonButton,
-  IonIcon,
-  IonText,
-  IonNote,
-  IonAccordionGroup,
-  IonAccordion,
-  IonItem,
-  IonLabel,
-  IonTextarea,
-  IonSelect,
-  IonSelectOption,
-  IonInput,
-  IonCheckbox,
-  FileUploadComponent,
-  SignaturePadComponent,
-  ArcUserPickerComponent,
-  CountryPickerComponent,
-  WindowCommenterComponent,
-  DocumentUploadComponent,
-  DisclosureAssessmentsComponent,
-  DisclosureContextComponent
-],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    IonContent,
+    IonCard,
+    IonCardHeader,
+    IonCardTitle,
+    IonCardSubtitle,
+    IonCardContent,
+    IonButton,
+    IonIcon,
+    IonText,
+    IonNote,
+    IonAccordionGroup,
+    IonAccordion,
+    IonItem,
+    IonLabel,
+    IonTextarea,
+    IonSelect,
+    IonSelectOption,
+    IonInput,
+    IonCheckbox,
+    FileUploadComponent,
+    SignaturePadComponent,
+    ArcUserPickerComponent,
+    CountryPickerComponent,
+    WindowCommenterComponent,
+    DocumentUploadComponent,
+    DisclosureAssessmentsComponent,
+    DisclosureContextComponent
+  ],
   template: `
     <ion-content>
       <main class="page-content" [class.dashboard-page]="dashboard">
@@ -654,6 +654,50 @@ imports: [
               <h2>Prior-art / case documents</h2>
               <app-file-upload *ngIf="!isPatentAssessment || assessmentEditable" [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
                 [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
+                          <!-- Patent filing, specification versions and close (new) -->
+            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+              <ion-card-header><ion-card-title>File patent case</ion-card-title></ion-card-header>
+              <ion-card-content>
+                <ion-item><ion-input label="Application number" labelPlacement="stacked"
+                  [(ngModel)]="patentFiling.applicationNumber"></ion-input></ion-item>
+                <ion-item><ion-input type="date" label="Filing date" labelPlacement="stacked"
+                  [(ngModel)]="patentFiling.filingDate"></ion-input></ion-item>
+                <ion-item><ion-input type="date" label="Priority date" labelPlacement="stacked"
+                  [(ngModel)]="patentFiling.priorityDate"></ion-input></ion-item>
+                <ion-item>
+                  <ion-select label="Jurisdiction" labelPlacement="stacked"
+                    [(ngModel)]="patentFiling.jurisdictionId">
+                    <ion-select-option *ngFor="let j of jurisdictions" [value]="j.id">{{ j.name }}</ion-select-option>
+                  </ion-select>
+                </ion-item>
+                <ion-button (click)="filePatentCase()"
+                  [disabled]="loading || !patentFiling.applicationNumber || !patentFiling.filingDate || !patentFiling.priorityDate || !patentFiling.jurisdictionId">
+                  File case
+                </ion-button>
+              </ion-card-content>
+            </ion-card>
+
+            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+              <ion-card-header><ion-card-title>Specification versions</ion-card-title></ion-card-header>
+              <ion-card-content>
+                <app-file-upload [uploadPath]="'/patent/cases/' + recordId + '/specification-versions'"
+                  [endpointMetadata]="{ patentCaseId: recordId }"
+                  [allowedMimeTypes]="['application/pdf']" accept=".pdf"
+                  (uploaded)="load()"></app-file-upload>
+                <ion-item *ngFor="let v of specificationVersions">
+                  <ion-label>v{{ v.versionNumber }} · {{ v.status }}</ion-label>
+                  <ion-button size="small" fill="clear" (click)="updateSpecificationStatus(v)">Update</ion-button>
+                </ion-item>
+              </ion-card-content>
+            </ion-card>
+
+            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+              <ion-card-header><ion-card-title>Close patent case</ion-card-title></ion-card-header>
+              <ion-card-content>
+                <ion-textarea label="Reason" labelPlacement="stacked" [(ngModel)]="closeReason"></ion-textarea>
+                <ion-button color="danger" (click)="closePatentCase()" [disabled]="loading">Close case</ion-button>
+              </ion-card-content>
+            </ion-card>
               <app-window-commenter *ngFor="let window of patentWindows"
                 [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
                 (commentAdded)="markCommented($event)"></app-window-commenter>
@@ -787,10 +831,10 @@ export class WorkflowPageComponent {
   ];
   readonly uploadMetadata: Record<string, string | number> = this.recordId
     ? {
-        [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
-          ? 'patentCaseId'
-          : 'assessmentReportId']: this.recordId
-      }
+      [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
+        ? 'patentCaseId'
+        : 'assessmentReportId']: this.recordId
+    }
     : {};
   readonly uploadPath = String(this.route.snapshot.data['uploadPath'] ?? (
     this.isDisclosure && this.recordId
@@ -805,16 +849,16 @@ export class WorkflowPageComponent {
     || this.routePath.includes('office-actions')
     ? ['application/pdf']
     : this.isDisclosure ? [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'image/png',
-        'image/jpeg'
-      ] : [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-      ];
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'image/png',
+      'image/jpeg'
+    ] : [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ];
   decision = '';
   decisionComments = '';
   decisionHistory: AssessmentDecision[] = [];
@@ -903,11 +947,96 @@ export class WorkflowPageComponent {
   payloadText = '{}';
   downloadingId: number | null = null;
 
+
   constructor() {
     if (this.endpoint && !this.dashboard && !this.canCreate) this.load();
     if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
     if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
   }
+
+  // --- Patent filing, specification versions and close (new) -------------
+  // These back the small cards that expose the three new patent routes from
+  // the patent case page. They are only populated when routePath is
+  // 'patents/cases/<id>'.
+  patentFiling = {
+    applicationNumber: '',
+    filingDate: '',
+    priorityDate: '',
+    jurisdictionId: null as number | null
+  };
+  closeReason = '';
+  specificationVersions: Array<{ id: number; versionNumber: number; status: string }> = [];
+  jurisdictions: Array<{ id: number; name: string }> = [];
+
+  /**
+   * Loads the case context (existing jurisdiction), the specification versions
+   * and the jurisdiction list. Called from load() for the case page only.
+   * NOTE: /countries returns country records; if you prefer real jurisdictions
+   *       (dbo.Jurisdictions), add a /jurisdictions endpoint and point here.
+   */
+  private loadPatentContext(): void {
+    if (!this.recordId) return;
+    this.api.get<{ patentCase: { jurisdictionId: number | null } }>(`/patent/cases/${this.recordId}`)
+      .subscribe({
+        next: (ctx) => {
+          if (ctx.patentCase.jurisdictionId) this.patentFiling.jurisdictionId = ctx.patentCase.jurisdictionId;
+          this.changeDetector.markForCheck();
+        }
+      });
+    this.api.get<Array<{ id: number; versionNumber: number; status: string }>>(
+      `/patent/cases/${this.recordId}/specification-versions`)
+      .subscribe({ next: (rows) => { this.specificationVersions = rows; this.changeDetector.markForCheck(); } });
+    this.api.get<Array<{ id: number; name: string }>>('/countries')
+      .subscribe({ next: (rows) => { this.jurisdictions = rows; this.changeDetector.markForCheck(); } });
+  }
+
+  /** Submits the bibliographic filing fields. Backend writes the asset row. */
+  filePatentCase(): void {
+    if (!this.recordId || this.loading || !this.patentFiling.jurisdictionId
+      || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
+      || !this.patentFiling.priorityDate) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(`/patent/cases/${this.recordId}/file`, this.patentFiling).subscribe({
+      next: () => { this.loading = false; this.load(); },
+      error: (error: unknown) => {
+        console.error('Patent case could not be filed', error);
+        this.error = 'Could not file the patent case. Check the fields and retry.';
+        this.loading = false;
+      }
+    });
+  }
+
+  /** Prompt-based transition for a specification version. */
+  updateSpecificationStatus(version: { id: number; status: string }): void {
+    const status = window.prompt('New status?', version.status);
+    if (!status) return;
+    this.api.patch(`/patent/cases/${this.recordId}/specification-versions/${version.id}`, { status })
+      .subscribe({
+        next: () => this.load(),
+        error: (error: unknown) => {
+          console.error('Specification status could not be updated', error);
+          this.error = 'Could not update the specification status.';
+        }
+      });
+  }
+
+  /** Closes the case on a negative finding. */
+  closePatentCase(): void {
+    if (!this.recordId || this.loading) return;
+    this.loading = true;
+    this.api.post(`/patent/cases/${this.recordId}/close`, { comments: this.closeReason || undefined })
+      .subscribe({
+        next: () => { this.loading = false; this.load(); },
+        error: (error: unknown) => {
+          console.error('Patent case could not be closed', error);
+          this.error = 'Could not close the patent case.';
+          this.loading = false;
+        }
+      });
+  }
+
+
 
   get assetSubtitle(): string {
     let name = '';
@@ -1206,6 +1335,7 @@ export class WorkflowPageComponent {
         if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') this.loadPriorArt();
         if (this.isPbrAssessment || (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PBR')) this.loadPbr();
         if (this.recordId && this.routePath === `assessments/${this.recordId}`) this.loadDecisionHistory();
+        if (this.routePath === `patents/cases/${this.recordId}`) this.loadPatentContext();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
