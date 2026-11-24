@@ -251,6 +251,18 @@ router.post("/:id/senior-signoff", (0, middleware_1.requireRoles)("SENIOR_MANAGE
         await (0, notifications_1.notifyRoles)(["MANAGER_IP"], "PBR assessment decision", `${decisionMessage} Review the PBR recommendation and next steps.`, "assessment", id);
         await (0, notifications_1.notifyUsers)(disclosure.recordset.map((row) => row.createdBy), "PBR decision recorded", `${decisionMessage} Follow the PBR application prompt if one is available.`, "assessment", id);
     }
+     // Default chosen: notify the disclosure creator only when the senior manager
+    // signs off a PBR decision, matching Dr Modisakeng's transcript. The existing
+    // close routes no longer notify the creator.
+    if (modes.hasPbr && body.decision !== "AdditionalInfoRequired") {
+        await (0, notifications_1.notifyUsers)(
+            disclosure.recordset.map((row) => row.createdBy),
+            "PBR application ready",
+            `The PBR assessment for disclosure ${disclosureId} has been signed off. Complete the PBR application form for the approved protection strategy.`,
+            "pbr",
+            disclosureId
+        );
+    }
     if (modes.hasPatent) {
         await (0, notifications_1.notifyRoles)(["MANAGER_IP"], "Patent assessment decision", `${decisionMessage} Review patent strategy and filing next steps.`, "assessment", id);
         await (0, notifications_1.notifyUsers)(disclosure.recordset.map((row) => row.createdBy), "Patent decision recorded", decisionMessage, "assessment", id);
