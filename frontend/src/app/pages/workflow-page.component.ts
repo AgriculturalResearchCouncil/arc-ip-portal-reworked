@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-// import { IonicModule } from '@ionic/angular';
 import { ApiService } from '../core/api/api.service';
 import { AuthService } from '../core/auth/auth.service';
 import { AssessmentService } from '../core/services/assessment.service';
@@ -300,7 +299,7 @@ interface PortalDocument {
                   <ion-button (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
                 </ion-card-content>
               </ion-card>
-              <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && (!isPatentAssessment || assessmentEditable)">
+              <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && !isPatentStrategy && (!isPatentAssessment || assessmentEditable)">
                 <ion-accordion value="create">
                   <ion-item slot="header"><ion-label>Create record</ion-label></ion-item>
                   <div slot="content" class="ion-padding">
@@ -654,7 +653,58 @@ interface PortalDocument {
               <h2>Prior-art / case documents</h2>
               <app-file-upload *ngIf="!isPatentAssessment || assessmentEditable" [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
                 [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
-                          <!-- Patent filing, specification versions and close (new) -->
+              <app-window-commenter *ngFor="let window of patentWindows"
+                [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
+                (commentAdded)="markCommented($event)"></app-window-commenter>
+            </section>
+            <!-- -----------------------------------------------------------------
+                 Patent filing strategy form (new).
+                 Shown only on /patents/strategy/:id. Backend route
+                 POST /assessments/:id/patent/strategy now accepts
+                 { recommendation, jurisdictionIds } and enforces the 200-word
+                 limit and jurisdiction existence check. The frontend therefore
+                 collects exactly those two values here.
+                 ----------------------------------------------------------------- -->
+            <section *ngIf="isPatentStrategy && recordId">
+              <ion-card>
+                <ion-card-header>
+                  <ion-card-title>Patent filing strategy</ion-card-title>
+                  <ion-card-subtitle>Recommendation (max 200 words) and target jurisdictions</ion-card-subtitle>
+                </ion-card-header>
+                <ion-card-content>
+                  <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+                  <ion-item>
+                    <ion-textarea label="Filing recommendation (max 200 words)" labelPlacement="stacked"
+                      [(ngModel)]="patentStrategy.recommendation" [maxlength]="4000" [autoGrow]="true"></ion-textarea>
+                  </ion-item>
+                  <ion-note color="warning" *ngIf="strategyWordCount > 200">
+                    {{ strategyWordCount }} words — the recommendation must be 200 words or fewer.
+                  </ion-note>
+                  <ion-note *ngIf="strategyWordCount <= 200 && strategyWordCount > 0">
+                    {{ strategyWordCount }} words.
+                  </ion-note>
+                  <h3>Target jurisdictions</h3>
+                  <app-country-picker [(selectedIds)]="patentStrategy.jurisdictionIds"></app-country-picker>
+                  <ion-note *ngIf="patentStrategy.jurisdictionIds.length === 0" color="warning">
+                    Select at least one jurisdiction.
+                  </ion-note>
+                  <ion-note *ngIf="patentStrategy.jurisdictionIds.length > 0">
+                    {{ patentStrategy.jurisdictionIds.length }} jurisdiction(s) selected.
+                  </ion-note>
+                  <div class="form-actions">
+                    <ion-button (click)="savePatentStrategy()"
+                      [disabled]="loading || !strategyValid">
+                      {{ loading ? 'Saving…' : 'Save strategy' }}
+                    </ion-button>
+                  </div>
+                </ion-card-content>
+              </ion-card>
+            </section>
+            <!-- -----------------------------------------------------------------
+                 Patent case page cards (new, from earlier delivery):
+                 File patent case, Specification versions, Close patent case.
+                 Plus the office-action decision card added in this change.
+                 ----------------------------------------------------------------- -->
             <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
               <ion-card-header><ion-card-title>File patent case</ion-card-title></ion-card-header>
               <ion-card-content>
@@ -691,6 +741,55 @@ interface PortalDocument {
               </ion-card-content>
             </ion-card>
 
+            <!-- -----------------------------------------------------------------
+                 Office-action decision card (new).
+                 Lists every office action on the case and lets the user record
+                 PROCEED / ABANDON / ACCEPTANCE with optional comments.
+                 The backend route is POST /patent/cases/:id/office-actions/:actionId/decision.
+                 ----------------------------------------------------------------- -->
+            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+              <ion-card-header>
+                <ion-card-title>Office-action decisions</ion-card-title>
+                <ion-card-subtitle>Record PROCEED, ABANDON or ACCEPTANCE against an office action</ion-card-subtitle>
+              </ion-card-header>
+              <ion-card-content>
+                <p *ngIf="loadingOfficeActions" role="status">Loading office actions…</p>
+                <ion-text color="danger" *ngIf="officeActionsError"><p role="alert">{{ officeActionsError }}</p></ion-text>
+                <p *ngIf="!loadingOfficeActions && !officeActionsError && !officeActions.length">
+                  No office actions recorded for this case.
+                </p>
+                <div *ngFor="let action of officeActions" class="office-action-block">
+                  <ion-item lines="none">
+                    <ion-label>
+                      <h3>Office action #{{ action.id }}</h3>
+                      <p>Due {{ action.dueDate | date:'mediumDate' }} · {{ action.status }}</p>
+                      <p *ngIf="action.description">{{ action.description }}</p>
+                    </ion-label>
+                  </ion-item>
+                  <ion-item>
+                    <ion-select label="Decision" labelPlacement="stacked"
+                      [(ngModel)]="officeActionDecision[action.id]">
+                      <ion-select-option value="PROCEED">Proceed (send to attorney for response)</ion-select-option>
+                      <ion-select-option value="ABANDON">Abandon (close the case)</ion-select-option>
+                      <ion-select-option value="ACCEPTANCE">Acceptance / grant</ion-select-option>
+                    </ion-select>
+                  </ion-item>
+                  <ion-item>
+                    <ion-textarea label="Comments" labelPlacement="stacked"
+                      [(ngModel)]="officeActionComments[action.id]" [autoGrow]="true"></ion-textarea>
+                  </ion-item>
+                  <ion-item>
+                    <ion-textarea label="Instructions to attorney (optional)" labelPlacement="stacked"
+                      [(ngModel)]="officeActionInstructions[action.id]" [autoGrow]="true"></ion-textarea>
+                  </ion-item>
+                  <ion-button size="small" fill="outline" (click)="recordOfficeActionDecision(action)"
+                    [disabled]="loading || !officeActionDecision[action.id]">
+                    Record decision
+                  </ion-button>
+                </div>
+              </ion-card-content>
+            </ion-card>
+
             <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
               <ion-card-header><ion-card-title>Close patent case</ion-card-title></ion-card-header>
               <ion-card-content>
@@ -698,10 +797,7 @@ interface PortalDocument {
                 <ion-button color="danger" (click)="closePatentCase()" [disabled]="loading">Close case</ion-button>
               </ion-card-content>
             </ion-card>
-              <app-window-commenter *ngFor="let window of patentWindows"
-                [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
-                (commentAdded)="markCommented($event)"></app-window-commenter>
-            </section>
+
             <section *ngIf="routePath === 'documents'">
               <div class="section-heading upload-heading">
                 <div><h2>Upload a document</h2><p>Choose an IP record and add a supporting document.</p></div>
@@ -777,6 +873,8 @@ interface PortalDocument {
     .upload-heading { margin:26px 0 14px; padding-top:20px; border-top:1px solid var(--app-border-light); }
     .upload-heading h2 { margin:0 0 5px; color:var(--app-text); font-size:16px; }
     .document-upload { display:block; padding:18px; border:1px solid var(--app-border-light); border-radius:8px; background:var(--app-background-secondary); }
+    .office-action-block { border:1px solid var(--app-border-light); border-radius:8px; padding:12px; margin-bottom:12px; background:var(--app-background-secondary); }
+    .office-action-block ion-button { margin-top:8px; }
     @media (max-width:1100px) { .dashboard-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:640px) { .dashboard-links { grid-template-columns:1fr; } .form-grid { grid-template-columns:1fr; gap:0; } .section-heading { align-items:flex-start; flex-direction:column; } .section-heading ion-button { align-self:flex-end; } .form-actions ion-button { width:100%; } .record-list { grid-template-columns:1fr; } }
   `]
@@ -816,6 +914,8 @@ export class WorkflowPageComponent {
   readonly isCountrySelection = this.routePath.endsWith('/countries');
   readonly isPatent = this.routePath.startsWith('patents');
   readonly isPatentAssessment = /^patents\/assessment\/\d+$/.test(this.routePath);
+  // NEW: the filing strategy page is the only one where the structured form is shown.
+  readonly isPatentStrategy = /^patents\/strategy\/\d+$/.test(this.routePath);
   readonly isDocuments = this.routePath === 'documents';
   get canManageAssessments(): boolean {
     return this.auth.user?.roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role)) ?? false;
@@ -831,10 +931,10 @@ export class WorkflowPageComponent {
   ];
   readonly uploadMetadata: Record<string, string | number> = this.recordId
     ? {
-      [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
-        ? 'patentCaseId'
-        : 'assessmentReportId']: this.recordId
-    }
+        [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
+          ? 'patentCaseId'
+          : 'assessmentReportId']: this.recordId
+      }
     : {};
   readonly uploadPath = String(this.route.snapshot.data['uploadPath'] ?? (
     this.isDisclosure && this.recordId
@@ -849,16 +949,16 @@ export class WorkflowPageComponent {
     || this.routePath.includes('office-actions')
     ? ['application/pdf']
     : this.isDisclosure ? [
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'image/png',
-      'image/jpeg'
-    ] : [
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-    ];
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'image/png',
+        'image/jpeg'
+      ] : [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ];
   decision = '';
   decisionComments = '';
   decisionHistory: AssessmentDecision[] = [];
@@ -947,17 +1047,16 @@ export class WorkflowPageComponent {
   payloadText = '{}';
   downloadingId: number | null = null;
 
+  // --- Patent filing strategy form (new) --------------------------------
+  // Backs the structured form on /patents/strategy/:id. The backend accepts
+  // { recommendation, jurisdictionIds }, enforces the 200-word limit and
+  // validates the jurisdiction ids against dbo.Jurisdictions.
+  patentStrategy = {
+    recommendation: '',
+    jurisdictionIds: [] as number[]
+  };
 
-  constructor() {
-    if (this.endpoint && !this.dashboard && !this.canCreate) this.load();
-    if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
-    if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
-  }
-
-  // --- Patent filing, specification versions and close (new) -------------
-  // These back the small cards that expose the three new patent routes from
-  // the patent case page. They are only populated when routePath is
-  // 'patents/cases/<id>'.
+  // --- Patent filing, specification versions and close (new) -----------
   patentFiling = {
     applicationNumber: '',
     filingDate: '',
@@ -968,75 +1067,19 @@ export class WorkflowPageComponent {
   specificationVersions: Array<{ id: number; versionNumber: number; status: string }> = [];
   jurisdictions: Array<{ id: number; name: string }> = [];
 
-  /**
-   * Loads the case context (existing jurisdiction), the specification versions
-   * and the jurisdiction list. Called from load() for the case page only.
-   * NOTE: /countries returns country records; if you prefer real jurisdictions
-   *       (dbo.Jurisdictions), add a /jurisdictions endpoint and point here.
-   */
-  private loadPatentContext(): void {
-    if (!this.recordId) return;
-    this.api.get<{ patentCase: { jurisdictionId: number | null } }>(`/patent/cases/${this.recordId}`)
-      .subscribe({
-        next: (ctx) => {
-          if (ctx.patentCase.jurisdictionId) this.patentFiling.jurisdictionId = ctx.patentCase.jurisdictionId;
-          this.changeDetector.markForCheck();
-        }
-      });
-    this.api.get<Array<{ id: number; versionNumber: number; status: string }>>(
-      `/patent/cases/${this.recordId}/specification-versions`)
-      .subscribe({ next: (rows) => { this.specificationVersions = rows; this.changeDetector.markForCheck(); } });
-    this.api.get<Array<{ id: number; name: string }>>('/countries')
-      .subscribe({ next: (rows) => { this.jurisdictions = rows; this.changeDetector.markForCheck(); } });
+  // --- Office-action decision (new) ------------------------------------
+  officeActions: Array<{ id: number; dueDate: string; description: string; status: string }> = [];
+  officeActionDecision: Record<number, 'PROCEED' | 'ABANDON' | 'ACCEPTANCE' | null> = {};
+  officeActionComments: Record<number, string> = {};
+  officeActionInstructions: Record<number, string> = {};
+  officeActionsError = '';
+  loadingOfficeActions = false;
+
+  constructor() {
+    if (this.endpoint && !this.dashboard && !this.canCreate) this.load();
+    if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
+    if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
   }
-
-  /** Submits the bibliographic filing fields. Backend writes the asset row. */
-  filePatentCase(): void {
-    if (!this.recordId || this.loading || !this.patentFiling.jurisdictionId
-      || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
-      || !this.patentFiling.priorityDate) return;
-    this.loading = true;
-    this.error = '';
-    this.api.post(`/patent/cases/${this.recordId}/file`, this.patentFiling).subscribe({
-      next: () => { this.loading = false; this.load(); },
-      error: (error: unknown) => {
-        console.error('Patent case could not be filed', error);
-        this.error = 'Could not file the patent case. Check the fields and retry.';
-        this.loading = false;
-      }
-    });
-  }
-
-  /** Prompt-based transition for a specification version. */
-  updateSpecificationStatus(version: { id: number; status: string }): void {
-    const status = window.prompt('New status?', version.status);
-    if (!status) return;
-    this.api.patch(`/patent/cases/${this.recordId}/specification-versions/${version.id}`, { status })
-      .subscribe({
-        next: () => this.load(),
-        error: (error: unknown) => {
-          console.error('Specification status could not be updated', error);
-          this.error = 'Could not update the specification status.';
-        }
-      });
-  }
-
-  /** Closes the case on a negative finding. */
-  closePatentCase(): void {
-    if (!this.recordId || this.loading) return;
-    this.loading = true;
-    this.api.post(`/patent/cases/${this.recordId}/close`, { comments: this.closeReason || undefined })
-      .subscribe({
-        next: () => { this.loading = false; this.load(); },
-        error: (error: unknown) => {
-          console.error('Patent case could not be closed', error);
-          this.error = 'Could not close the patent case.';
-          this.loading = false;
-        }
-      });
-  }
-
-
 
   get assetSubtitle(): string {
     let name = '';
@@ -1311,6 +1354,16 @@ export class WorkflowPageComponent {
       && (this.pbr.conclusion !== 'Suitable' || protectability.every(Boolean));
   }
 
+  // --- Patent filing strategy validators (new) --------------------------
+  get strategyWordCount(): number {
+    return this.wordCount(this.patentStrategy.recommendation);
+  }
+  get strategyValid(): boolean {
+    return this.patentStrategy.recommendation.trim().length > 0
+      && this.strategyWordCount <= 200
+      && this.patentStrategy.jurisdictionIds.length > 0;
+  }
+
   private wordCount(value: string): number {
     return value.trim().split(/\s+/).filter(Boolean).length;
   }
@@ -1336,6 +1389,7 @@ export class WorkflowPageComponent {
         if (this.isPbrAssessment || (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PBR')) this.loadPbr();
         if (this.recordId && this.routePath === `assessments/${this.recordId}`) this.loadDecisionHistory();
         if (this.routePath === `patents/cases/${this.recordId}`) this.loadPatentContext();
+        if (this.isPatentStrategy) this.loadPatentStrategy();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -1346,6 +1400,189 @@ export class WorkflowPageComponent {
         this.changeDetector.markForCheck();
       }
     });
+  }
+
+  // Loads the existing filing strategy for the current assessment, so the
+  // structured form shows the last saved values instead of an empty form.
+  private loadPatentStrategy(): void {
+    if (!this.recordId) return;
+    this.api.get<Array<{ strategyJson: string }>>(`/assessments/${this.recordId}/patent/strategy`).subscribe({
+      next: (rows) => {
+        const latest = rows[rows.length - 1];
+        if (!latest?.strategyJson) return;
+        try {
+          const parsed = JSON.parse(latest.strategyJson) as unknown;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const record = parsed as Record<string, unknown>;
+            if (typeof record['recommendation'] === 'string') {
+              this.patentStrategy.recommendation = record['recommendation'];
+            }
+            if (Array.isArray(record['jurisdictionIds'])) {
+              this.patentStrategy.jurisdictionIds = record['jurisdictionIds']
+                .filter((value): value is number => typeof value === 'number' && Number.isInteger(value));
+            }
+          }
+        } catch (error) {
+          console.error('Saved patent strategy could not be parsed', error);
+        }
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        // 404 means no strategy has been saved yet, which is not an error.
+        if (error instanceof HttpErrorResponse && error.status !== 404) {
+          console.error('Patent strategy could not be loaded', error);
+        }
+      }
+    });
+  }
+
+  /**
+   * Loads the case context (existing jurisdiction), the specification versions,
+   * the jurisdiction list, and the office actions for the case page.
+   */
+  private loadPatentContext(): void {
+    if (!this.recordId) return;
+    this.api.get<{ patentCase: { jurisdictionId: number | null } }>(`/patent/cases/${this.recordId}`)
+      .subscribe({ next: (ctx) => {
+        if (ctx.patentCase.jurisdictionId) this.patentFiling.jurisdictionId = ctx.patentCase.jurisdictionId;
+        this.changeDetector.markForCheck();
+      }});
+    this.api.get<Array<{ id: number; versionNumber: number; status: string }>>(
+      `/patent/cases/${this.recordId}/specification-versions`)
+      .subscribe({ next: (rows) => { this.specificationVersions = rows; this.changeDetector.markForCheck(); }});
+    this.api.get<Array<{ id: number; name: string }>>('/countries')
+      .subscribe({ next: (rows) => { this.jurisdictions = rows; this.changeDetector.markForCheck(); }});
+    this.loadOfficeActions();
+  }
+
+  /**
+   * Loads the office actions for the current case so the decision card can
+   * present them. Uses the existing GET route from patents.js.
+   */
+  private loadOfficeActions(): void {
+    if (!this.recordId) return;
+    this.loadingOfficeActions = true;
+    this.officeActionsError = '';
+    this.api.get<Array<{ id: number; dueDate: string; description: string; status: string }>>(
+      `/patent/cases/${this.recordId}/office-actions`)
+      .subscribe({
+        next: (rows) => {
+          this.officeActions = rows;
+          this.loadingOfficeActions = false;
+          this.changeDetector.markForCheck();
+        },
+        error: (error: unknown) => {
+          console.error('Office actions could not be loaded', error);
+          this.officeActionsError = 'Could not load office actions for this case.';
+          this.loadingOfficeActions = false;
+          this.changeDetector.markForCheck();
+        }
+      });
+  }
+
+  /** Submits the structured filing strategy. */
+  savePatentStrategy(): void {
+    if (!this.recordId || this.loading || !this.strategyValid) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(`/assessments/${this.recordId}/patent/strategy`, {
+      recommendation: this.patentStrategy.recommendation.trim(),
+      jurisdictionIds: this.patentStrategy.jurisdictionIds
+    }).subscribe({
+      next: () => {
+        this.loading = false;
+        // After saving a strategy the manager usually proceeds to create a
+        // provisional case from it; navigate to the strategy's children page.
+        void this.router.navigate(['/patents/strategy', this.recordId, 'cases']);
+      },
+      error: (error: unknown) => {
+        console.error('Patent strategy could not be saved', error);
+        const detail: unknown = error instanceof HttpErrorResponse ? error.error : null;
+        const message = detail && typeof detail === 'object' && 'error' in detail
+          ? (detail as { error?: { message?: unknown } }).error?.message : null;
+        this.error = typeof message === 'string'
+          ? message
+          : 'Could not save the patent filing strategy. Check the recommendation length and selected jurisdictions.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  /** Submits the bibliographic filing fields. Backend writes the asset row. */
+  filePatentCase(): void {
+    if (!this.recordId || this.loading || !this.patentFiling.jurisdictionId
+        || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
+        || !this.patentFiling.priorityDate) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(`/patent/cases/${this.recordId}/file`, this.patentFiling).subscribe({
+      next: () => { this.loading = false; this.load(); },
+      error: (error: unknown) => {
+        console.error('Patent case could not be filed', error);
+        this.error = 'Could not file the patent case. Check the fields and retry.';
+        this.loading = false;
+      }
+    });
+  }
+
+  /** Prompt-based transition for a specification version. */
+  updateSpecificationStatus(version: { id: number; status: string }): void {
+    const status = window.prompt('New status?', version.status);
+    if (!status) return;
+    this.api.patch(`/patent/cases/${this.recordId}/specification-versions/${version.id}`, { status })
+      .subscribe({
+        next: () => this.load(),
+        error: (error: unknown) => {
+          console.error('Specification status could not be updated', error);
+          this.error = 'Could not update the specification status.';
+        }
+      });
+  }
+
+  /**
+   * Records a PROCEED / ABANDON / ACCEPTANCE decision against one office
+   * action. Backend sets the case status accordingly: ABANDON closes the
+   * case, PROCEED keeps it in OFFICE_ACTION for the response loop.
+   */
+  recordOfficeActionDecision(action: { id: number }): void {
+    const decision = this.officeActionDecision[action.id];
+    if (!this.recordId || this.loading || !decision) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post(`/patent/cases/${this.recordId}/office-actions/${action.id}/decision`, {
+      decision,
+      comments: this.officeActionComments[action.id]?.trim() || undefined,
+      responseInstructions: this.officeActionInstructions[action.id]?.trim() || undefined
+    }).subscribe({
+      next: () => {
+        this.loading = false;
+        this.officeActionDecision[action.id] = null;
+        this.officeActionComments[action.id] = '';
+        this.officeActionInstructions[action.id] = '';
+        this.load();
+      },
+      error: (error: unknown) => {
+        console.error('Office-action decision could not be recorded', error);
+        this.error = 'Could not record the office-action decision.';
+        this.loading = false;
+      }
+    });
+  }
+
+  /** Closes the case on a negative finding. */
+  closePatentCase(): void {
+    if (!this.recordId || this.loading) return;
+    this.loading = true;
+    this.api.post(`/patent/cases/${this.recordId}/close`, { comments: this.closeReason || undefined })
+      .subscribe({
+        next: () => { this.loading = false; this.load(); },
+        error: (error: unknown) => {
+          console.error('Patent case could not be closed', error);
+          this.error = 'Could not close the patent case.';
+          this.loading = false;
+        }
+      });
   }
 
   documentRow(row: unknown): PortalDocument {
