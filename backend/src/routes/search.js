@@ -90,6 +90,23 @@ async function findSearchResults(q, limit, user) {
            AND (asset.assetName LIKE @pattern ESCAPE '\\' OR asset.assetNumber LIKE @pattern ESCAPE '\\'
              OR asset.status LIKE @pattern ESCAPE '\\' OR CONVERT(NVARCHAR(10),asset.expiryDate,23) LIKE @pattern ESCAPE '\\')))
        UNION ALL
+       -- ------------------------------------------------------------------
+       -- Specification versions as their own hit kind (new).
+       -- Gate on @privileged because specification drafts are internal.
+       -- The label surfaces the version number and the meta surfaces the
+       -- status so a search for "APPROVED" or "v2" finds the right rows.
+       -- ------------------------------------------------------------------
+       SELECT 'patent_specification' AS kind,v.id,
+         CONCAT('Specification v',v.versionNumber) AS label,
+         c.title AS sublabel,v.status AS meta,c.id AS parentId,v.createdAt AS updatedAt
+       FROM dbo.patent_specification_versions v
+       JOIN dbo.patent_cases c ON c.id=v.patentCaseId
+       WHERE @privileged=1
+         AND (CONVERT(NVARCHAR(20),v.versionNumber) LIKE @pattern ESCAPE '\\'
+              OR v.status LIKE @pattern ESCAPE '\\'
+              OR c.title LIKE @pattern ESCAPE '\\'
+              OR CONVERT(NVARCHAR(20),c.id)=@q)
+       UNION ALL
        SELECT 'pbr' AS kind,a.id,COALESCE(a.applicationNumber,d.title) AS label,
          d.title AS sublabel,a.status AS meta,d.id AS parentId,a.createdAt AS updatedAt
        FROM dbo.pbr_applications a
