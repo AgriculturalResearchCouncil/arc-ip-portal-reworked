@@ -592,10 +592,11 @@ router.get("/cases/:id/specification-versions",
 }));
 
 // ---------------------------------------------------------------------------
-// Office-action decision
-// The transcript requires a per-office-action PROCEED / ABANDON / ACCEPTANCE
-// decision. dbo.patent_office_action_decisions already exists with exactly
-// those values; this route is the missing writer.
+// Office-action decision (new)
+//
+// The transcript requires an explicit PROCEED / ABANDON / ACCEPTANCE decision
+// after each office action. dbo.patent_office_action_decisions already stores
+// these values; this route is the missing writer.
 // ---------------------------------------------------------------------------
 
 /**
@@ -605,8 +606,10 @@ router.get("/cases/:id/specification-versions",
  * Effect:
  *   - Inserts a dbo.patent_office_action_decisions row.
  *   - On ABANDON, sets the patent case status to CLOSED.
- *   - On PROCEED, forces the case back to OFFICE_ACTION so the response loop is respected.
+ *   - On PROCEED, forces the case back to OFFICE_ACTION so the response loop
+ *     is respected.
  * Returns: { decision }
+ * Errors: 404 office action not found.
  */
 router.post("/cases/:id/office-actions/:actionId/decision",
   (0, middleware_1.requireRoles)(...attorneys),
