@@ -28,6 +28,52 @@ export class PatentService {
     return this.api.post(`/patent/cases/${caseId}/office-actions/${officeActionId}/respond`, payload);
   }
   grant(id: number) { return this.api.post(`/patent/cases/${id}/grant`, {}); }
+    /**
+   * Records a filing with the four bibliographic fields the transcript names
+   * (application number, filing date, priority date, jurisdiction). The backend
+   * writes the asset_register row at filing time.
+   */
+  fileCase(id: number, payload: {
+    applicationNumber: string;
+    filingDate: string;
+    priorityDate: string;
+    jurisdictionId: number;
+  }) {
+    return this.api.post(`/patent/cases/${id}/file`, payload);
+  }
+  /**
+   * Uploads a new specification version for the case. Multipart body: `file`
+   * plus optional `documentDescription`. Uses manual FormData because the
+   * shared upload helper does not append metadata.
+   */
+  addSpecificationVersion(id: number, file: File, documentDescription?: string) {
+    const form = new FormData();
+    form.append('file', file);
+    if (documentDescription?.trim()) form.append('documentDescription', documentDescription.trim());
+    return this.api.post(`/patent/cases/${id}/specification-versions`, form);
+  }
+
+  /** Advances a specification version through the review lifecycle. */
+  updateSpecificationVersion(caseId: number, versionId: number, payload: {
+    status: string;
+    comments?: string;
+  }) {
+    return this.api.patch(`/patent/cases/${caseId}/specification-versions/${versionId}`, payload);
+  }
+
+  /** Records PROCEED / ABANDON / ACCEPTANCE against an office action. */
+  decideOfficeAction(caseId: number, actionId: number, payload: {
+    decision: 'PROCEED' | 'ABANDON' | 'ACCEPTANCE';
+    comments?: string;
+    responseInstructions?: string;
+  }) {
+    return this.api.post(`/patent/cases/${caseId}/office-actions/${actionId}/decision`, payload);
+  }
+
+  /** Closes the case on a negative patentability finding. */
+  closeCase(id: number, payload: { comments?: string }) {
+    return this.api.post(`/patent/cases/${id}/close`, payload);
+  }
   private upload<T>(path: string, file: File) {
     const form = new FormData();
     form.append('file', file);
