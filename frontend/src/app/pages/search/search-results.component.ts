@@ -4,7 +4,14 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, map, of, Subject, switchMap } from 'rxjs';
-import { RelationshipGraph, SearchHit, SearchHitKind, isSearchableQuery, searchHitRoute, searchKindIcons } from '../../core/search/search.models';
+import {
+  RelationshipGraph,
+  SearchHit,
+  SearchHitKind,
+  isSearchableQuery,
+  searchHitRoute,
+  searchKindIcons
+} from '../../core/search/search.models';
 import { SearchService } from '../../core/search/search.service';
 import { RelationshipGraphComponent } from './relationship-graph.component';
 
@@ -74,7 +81,23 @@ export class SearchResultsComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
-  readonly groupOrder: SearchHitKind[] = ['person', 'disclosure', 'assessment', 'patent', 'pbr', 'document'];
+  /**
+   * Display order for the result groups.
+   * 'patent_specification' is added because SearchHitKind now includes it; it
+   * sits right after 'patent' so versions appear next to their parent cases.
+   * Without this entry, specification hits would be received from the backend
+   * but never grouped or rendered.
+   */
+  readonly groupOrder: SearchHitKind[] = [
+    'person',
+    'disclosure',
+    'assessment',
+    'patent',
+    'patent_specification',
+    'pbr',
+    'document'
+  ];
+
   private readonly searchRequests$ = new Subject<string>();
   private readonly graphRequests$ = new Subject<string>();
   query = '';
@@ -152,8 +175,23 @@ export class SearchResultsComponent {
     void this.router.navigate(searchHitRoute(hit));
   }
 
+  /**
+   * Human-readable label for each result group.
+   * Typed as Record<SearchHitKind, string> so that adding a new member to
+   * SearchHitKind without updating this map is a compile-time error rather
+   * than a silent undefined at runtime.
+   */
   kindLabel(kind: SearchHitKind): string {
-    return { disclosure: 'Disclosures', assessment: 'Assessments', patent: 'Patents', pbr: 'Plant Breeders’ Rights', document: 'Documents', person: 'People' }[kind];
+    const labels: Record<SearchHitKind, string> = {
+      disclosure: 'Disclosures',
+      assessment: 'Assessments',
+      patent: 'Patents',
+      patent_specification: 'Specification versions',
+      pbr: 'Plant Breeders’ Rights',
+      document: 'Documents',
+      person: 'People'
+    };
+    return labels[kind];
   }
 
   kindIcon(kind: SearchHitKind): string {
