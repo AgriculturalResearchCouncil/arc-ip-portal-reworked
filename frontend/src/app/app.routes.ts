@@ -59,6 +59,8 @@ export const routes: Routes = [
       { path: 'pbr/assessment/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'PBR assessment', endpoint: '/assessments', roles: managerRoles } },
       { path: 'patents', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent cases', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/assessment/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Prior-art assessment', endpoint: '/assessments/:id/patent', appendId: false, method: 'PUT', uploadPath: '/assessments/:id/patent/priorart-doc', roles: managerRoles } },
+      // NEW: the strategy page now uses a dedicated structured form and is the
+      // only place the recommendation + jurisdictionIds are collected.
       { path: 'patents/strategy/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent filing strategy', endpoint: '/assessments/:id/patent/strategy', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'patents/strategy/:id/cases', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create provisional patent case', endpoint: '/patent/strategy/:id/cases', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'patents/cases/:id/children', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create PCT or national-phase case', endpoint: '/patent/cases/:id/children', appendId: false, method: 'POST', roles: managerRoles } },
@@ -68,20 +70,19 @@ export const routes: Routes = [
       { path: 'patents/cases/:id/office-actions', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent office actions', endpoint: '/patent/cases/:id/office-actions', appendId: false, method: 'POST', uploadPath: '/patent/cases/:id/office-actions', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
       { path: 'patents/cases/:id/office-actions/:oaId/respond', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Respond to office action', endpoint: '/patent/cases/:id/office-actions/:oaId/respond', appendId: false, method: 'POST', roles: ['PATENT_ATTORNEY', ...managerRoles] } },
       { path: 'patents/cases/:id/office-actions/:oaId/close', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Close office action', endpoint: '/patent/cases/:id/office-actions/:oaId/close', appendId: false, method: 'POST', roles: managerRoles } },
+      // NEW: office-action decision. The card on the case page calls this
+      // route, and this route exists so the WorkflowPageComponent template
+      // can also be reached directly if needed.
+      { path: 'patents/cases/:id/office-actions/:actionId/decision', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Record office-action decision', endpoint: '/patent/cases/:id/office-actions/:actionId/decision', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/cases/:id/grant', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Record patent grant', endpoint: '/patent/cases/:id/grant', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'patents/renewals', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent renewals', endpoint: '/patent/renewals', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/renewals/:id/instruct-attorney', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Instruct patent attorney', endpoint: '/patent/renewals/:id/instruct-attorney', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
       { path: 'patents/renewals/:id/mark-paid', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Mark renewal paid', endpoint: '/patent/renewals/:id/mark-paid', appendId: false, method: 'POST', roles: managerRoles } },
       { path: 'patents/renewals/:id', component: AssetRecordDetailComponent, canActivate: [roleGuard], data: { kind: 'renewal', roles: [...managerRoles, 'PATENT_ATTORNEY'] } },
-            // -------------------------------------------------------------------
-      // Patent specification versions, office-action decision, filing and close.
-      // Each route is driven by WorkflowPageComponent through data.endpoint and
-      // data.method; the component already substitutes every :param in the path.
-      // -------------------------------------------------------------------
+      // NEW: file, specification versions, close, and the case detail page.
       { path: 'patents/cases/:id/file', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'File patent case', endpoint: '/patent/cases/:id/file', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/cases/:id/specification-versions', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Upload specification version', endpoint: '/patent/cases/:id/specification-versions', appendId: false, method: 'POST', uploadPath: '/patent/cases/:id/specification-versions', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/cases/:id/specification-versions/:versionId', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Update specification status', endpoint: '/patent/cases/:id/specification-versions/:versionId', appendId: false, method: 'PATCH', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
-      { path: 'patents/cases/:id/office-actions/:actionId/decision', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Record office-action decision', endpoint: '/patent/cases/:id/office-actions/:actionId/decision', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/cases/:id/close', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Close patent case', endpoint: '/patent/cases/:id/close', appendId: false, method: 'POST', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'patents/cases/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Patent case', endpoint: '/patent/cases', roles: [...managerRoles, 'PATENT_ATTORNEY', 'ADMIN'] } },
       { path: 'documents', component: WorkflowPageComponent, data: { title: 'Documents', endpoint: '/documents' } },
