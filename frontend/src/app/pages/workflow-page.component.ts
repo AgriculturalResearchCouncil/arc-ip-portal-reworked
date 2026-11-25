@@ -88,6 +88,23 @@ interface DisclosureExternalParty {
   contributionPercent: number;
 }
 
+// Interfaces for the new Dashboard layout
+interface PortfolioStat {
+  category: string;
+  count: number;
+  activeCount?: number;
+}
+interface DashboardMetrics {
+  totalIpAssets: number;
+  activeIpAssets: number;
+  activeLicences: number;
+  grantedPatents: number;
+  pendingDisclosures: number;
+  activeResearchers: number;
+  commercialisations: number;
+  portfolioBreakdown: PortfolioStat[];
+}
+
 const recordTableColumns: Record<string, RecordTableColumn[]> = {
   disclosures: [
     { key: 'projectName', label: 'Project' }, { key: 'requestedProtectionMechanismName', label: 'Requested protection' },
@@ -166,46 +183,135 @@ interface PortalDocument {
   template: `
     <ion-content>
       <main class="page-content" [class.dashboard-page]="dashboard">
-        <ion-card>
-          <ion-card-header class="page-card-header">
-            <div class="page-card-heading" [class.resource-heading]="isDocuments">
-              <span class="resource-eyebrow" *ngIf="isDocuments">Resources</span>
-              <ion-card-title>{{ pageTitle }}</ion-card-title>
-              <ion-card-subtitle *ngIf="assetSubtitle as subtitle">[{{ subtitle }}]</ion-card-subtitle>
-              <ion-card-subtitle *ngIf="isDocuments">Supporting documents for your IP records</ion-card-subtitle>
+        
+        <!-- ================================================================= -->
+        <!-- DASHBOARD VIEW (Only visible when route is the root '/')          -->
+        <!-- ================================================================= -->
+        <ng-container *ngIf="dashboard">
+          <div class="dashboard-header">
+            <h1>Dashboard</h1>
+            <p>Overview of Intellectual Property</p>
+          </div>
+
+          <div *ngIf="loadingDashboard" class="dashboard-loading">
+            <ion-icon name="refresh-outline" class="spin"></ion-icon> Loading metrics...
+          </div>
+
+          <ng-container *ngIf="!loadingDashboard && dashboardMetrics">
+            
+            <!-- Top Stat Cards -->
+            <div class="stat-grid">
+              <div class="stat-card">
+                <span class="stat-label">TOTAL IP ASSETS</span>
+                <span class="stat-value">{{ dashboardMetrics.totalIpAssets }}</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">ACTIVE IP ASSETS</span>
+                <span class="stat-value">{{ dashboardMetrics.activeIpAssets }}</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">ACTIVE LICENCES</span>
+                <span class="stat-value">{{ dashboardMetrics.activeLicences }}</span>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">GRANTED PATENTS</span>
+                <span class="stat-value">{{ dashboardMetrics.grantedPatents }}</span>
+              </div>
             </div>
-            <div class="page-card-actions" *ngIf="!dashboard && endpoint && !canCreate">
-              <ion-button *ngIf="routePath === 'disclosures'" [routerLink]="['/disclosures/new']">New disclosure</ion-button>
-              <ion-button fill="outline" (click)="load()" [disabled]="loading">
-                <ion-icon name="refresh-outline" slot="start"></ion-icon>
-                {{ loading ? 'Loading…' : 'Refresh' }}
-              </ion-button>
+
+            <!-- Portfolio Breakdown Chart -->
+            <div class="breakdown-section">
+              <div class="breakdown-header">
+                <h2>IP Portfolio Breakdown</h2>
+                <span class="total-badge">Total: {{ dashboardMetrics.totalIpAssets }}</span>
+              </div>
+              <div class="breakdown-list">
+                <div class="breakdown-item" *ngFor="let item of dashboardMetrics.portfolioBreakdown">
+                  <div class="breakdown-labels">
+                    <span class="breakdown-name">{{ item.category | uppercase }}</span>
+                    <span class="breakdown-count">{{ item.count }}</span>
+                  </div>
+                  <div class="bar-bg">
+                    <!-- Width is proportional to the max count to look nice, or just standard percentage -->
+                    <div class="bar-fill" [style.width.%]="(item.count / dashboardMetrics.totalIpAssets) * 100"></div>
+                  </div>
+                  <div class="active-labels" *ngIf="item.activeCount !== undefined && item.activeCount > 0">
+                    <span class="active-pill">Active: {{ item.activeCount }}</span>
+                  </div>
+                </div>
+              </div>
             </div>
-          </ion-card-header>
-          <ion-card-content>
-            <p *ngIf="description">{{ description }}</p>
-            <ng-container *ngIf="dashboard">
-              <section class="dashboard-links" aria-label="Portal sections">
-                <ion-card *ngFor="let link of links" class="dashboard-card"
-                  [routerLink]="link.path" button="true">
-                  <ion-card-content>
-                    <ion-icon [name]="link.icon" aria-hidden="true"></ion-icon>
-                    <div class="dashboard-card-copy">
-                      <h2>{{ link.label }}</h2>
-                      <p>{{ link.description }}</p>
-                    </div>
-                    <ion-icon name="chevron-forward" class="dashboard-card-arrow" aria-hidden="true"></ion-icon>
-                  </ion-card-content>
-                </ion-card>
-              </section>
-            </ng-container>
-            <ng-container *ngIf="!dashboard && endpoint">
+
+            <!-- Key Metrics -->
+            <div class="key-metrics-section">
+              <h2>Key Metrics</h2>
+              <div class="stat-grid key-grid">
+                <div class="stat-card small">
+                  <span class="stat-label">Total Disclosures</span>
+                  <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span>
+                </div>
+                <div class="stat-card small">
+                  <span class="stat-label">Pending Disclosures</span>
+                  <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span> 
+                </div>
+                <div class="stat-card small">
+                  <span class="stat-label">Active Researchers</span>
+                  <span class="stat-value">{{ dashboardMetrics.activeResearchers }}</span>
+                </div>
+                <div class="stat-card small">
+                  <span class="stat-label">Commercialisations</span>
+                  <span class="stat-value">{{ dashboardMetrics.commercialisations }}</span>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Quick Links Grid -->
+          <section class="dashboard-links" aria-label="Portal sections">
+            <ion-card *ngFor="let link of links" class="dashboard-card" [routerLink]="link.path" button="true">
+              <ion-card-content>
+                <ion-icon [name]="link.icon" aria-hidden="true"></ion-icon>
+                <div class="dashboard-card-copy">
+                  <h2>{{ link.label }}</h2>
+                  <p>{{ link.description }}</p>
+                </div>
+                <ion-icon name="chevron-forward" class="dashboard-card-arrow" aria-hidden="true"></ion-icon>
+              </ion-card-content>
+            </ion-card>
+          </section>
+        </ng-container>
+
+        <!-- ================================================================= -->
+        <!-- NON-DASHBOARD VIEWS (Original logic)                              -->
+        <!-- ================================================================= -->
+        <ng-container *ngIf="!dashboard">
+          <ion-card>
+            <ion-card-header class="page-card-header">
+              <div class="page-card-heading" [class.resource-heading]="isDocuments">
+                <span class="resource-eyebrow" *ngIf="isDocuments">Resources</span>
+                <ion-card-title>{{ pageTitle }}</ion-card-title>
+                <ion-card-subtitle *ngIf="assetSubtitle as subtitle">[{{ subtitle }}]</ion-card-subtitle>
+                <ion-card-subtitle *ngIf="isDocuments">Supporting documents for your IP records</ion-card-subtitle>
+              </div>
+              <div class="page-card-actions" *ngIf="endpoint && !canCreate">
+                <ion-button *ngIf="routePath === 'disclosures'" [routerLink]="['/disclosures/new']">New disclosure</ion-button>
+                <ion-button fill="outline" (click)="load()" [disabled]="loading">
+                  <ion-icon name="refresh-outline" slot="start"></ion-icon>
+                  {{ loading ? 'Loading…' : 'Refresh' }}
+                </ion-button>
+              </div>
+            </ion-card-header>
+            <ion-card-content>
+              <p *ngIf="description">{{ description }}</p>
+              
               <div class="page-toolbar" *ngIf="!canCreate && (isDocuments || routePath === 'disclosures')">
                 <p *ngIf="isDocuments">Browse, preview and download files linked to disclosures you created or contributed to as an inventor, including their assessments and patent cases.</p>
                 <p *ngIf="routePath === 'disclosures'">Use one ARC IP Disclosure Form for all applicable protection types.</p>
               </div>
               <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+              
               <ng-container *ngIf="rows.length && !canCreate">
+                <!-- Document Library -->
                 <section *ngIf="isDocuments; else recordCards" class="document-library" aria-label="Uploaded documents">
                 <h2 class="document-library-title">Documents for my IP records</h2>
                 <div class="record-table-wrap data-table-container">
@@ -243,6 +349,8 @@ interface PortalDocument {
                   </table>
                 </div>
                 </section>
+                
+                <!-- General Record Table -->
                 <ng-template #recordCards>
                   <div *ngIf="isRecordTable; else genericRecords" class="record-table-wrap data-table-container">
                     <table class="record-table">
@@ -287,18 +395,14 @@ interface PortalDocument {
                   </ng-template>
                 </ng-template>
               </ng-container>
+
               <div class="empty-state" *ngIf="!canCreate && !rows.length && loaded && !error">
                 <ion-icon [name]="isDocuments ? 'documents-outline' : 'folder-open-outline'"></ion-icon>
                 <h2>{{ isDocuments ? 'No documents yet' : 'No records found' }}</h2>
                 <p *ngIf="isDocuments">Documents linked to disclosures you created or are listed on as an inventor will appear here.</p>
               </div>
-              <ion-card *ngIf="isAssessmentSubmit">
-                <ion-card-content>
-                  <p>This sends the assessment to senior management for review. Check that the assessment and relevant comments are complete first.</p>
-                  <ion-note color="warning">The system does not yet verify all required assessment work before submission.</ion-note>
-                  <ion-button (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
-                </ion-card-content>
-              </ion-card>
+              
+              <!-- Generic Create JSON Accordion -->
               <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && !isPatentStrategy && (!isPatentAssessment || assessmentEditable)">
                 <ion-accordion value="create">
                   <ion-item slot="header"><ion-label>Create record</ion-label></ion-item>
@@ -309,6 +413,8 @@ interface PortalDocument {
                   </div>
                 </ion-accordion>
               </ion-accordion-group>
+
+              <!-- Assessment Creation Form -->
               <ion-card *ngIf="canCreate && isAssessmentCreation">
                 <ion-card-header><ion-card-title>Start IP assessment</ion-card-title></ion-card-header>
                 <ion-card-content>
@@ -328,489 +434,519 @@ interface PortalDocument {
                   </ion-button>
                 </ion-card-content>
               </ion-card>
-            </ng-container>
-            <section *ngIf="isDisclosure">
-              <div *ngIf="routePath === 'disclosures/' + recordId && disclosureStatus === 'DRAFT'" class="form-actions">
-                <ion-button (click)="submitDisclosure()" [disabled]="loading">Submit disclosure</ion-button>
-              </div>
-              <app-disclosure-assessments *ngIf="routePath === 'disclosures/' + recordId && canManageAssessments"
-                [disclosureId]="recordId" [disclosureStatus]="disclosureStatus"></app-disclosure-assessments>
-              <app-disclosure-context *ngIf="routePath === 'disclosures/' + recordId"
-                [disclosureId]="recordId"></app-disclosure-context>
-              <ion-card *ngIf="isNewDisclosure" class="disclosure-form">
-                <ion-card-header><ion-card-title>{{ disclosureFormTitle }}</ion-card-title></ion-card-header>
-                <ion-card-content>
-                  <p class="form-intro">Select the primary protection type you are requesting. The IP team can assess this disclosure for additional types after submission.</p>
-                  <p class="form-intro">Scroll through the form for project details, contributors, the attachment, declaration and technical specification questions 2.1–2.14.</p>
-                  <ion-item>
-                    <ion-select label="Requested protection type" labelPlacement="stacked" placeholder="Select a protection type"
-                      [disabled]="!!workflowProtectionCode"
-                      [(ngModel)]="selectedProtectionMechanismId" required>
-                      <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id">
-                        {{ mechanism.name }}
-                      </ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <ion-note *ngIf="workflowProtectionCode">This protection type is set by the selected workflow.</ion-note>
-                  <ion-note *ngIf="loading && !protectionMechanisms.length">Loading protection types…</ion-note>
-                  <ion-note *ngIf="loaded && !loading && !error && !protectionMechanisms.length">No active protection types are available. Contact an administrator.</ion-note>
-                  <ion-button *ngIf="error && (!protectionMechanisms.length || (workflowProtectionCode && !selectedProtectionMechanismId))" fill="clear" (click)="loadProtectionMechanisms()">Retry loading protection types</ion-button>
-                  <section class="form-section">
-                    <h3>Project details</h3>
-                    <div class="form-grid">
-                      <ion-item><ion-input type="date" label="Disclosure date" labelPlacement="stacked" [(ngModel)]="disclosure.date"></ion-input></ion-item>
-                      <ion-item><ion-input label="Campus" labelPlacement="stacked" [(ngModel)]="disclosure.campusName"></ion-input></ion-item>
-                      <app-arc-user-picker label="Senior research manager / equivalent" [(value)]="disclosure.seniorResearchManagerName"></app-arc-user-picker>
-                      <ion-item><ion-input label="1. Title of the invention" labelPlacement="stacked" [(ngModel)]="disclosure.title" required></ion-input></ion-item>
-                      <ion-item><ion-input label="Name of research project" labelPlacement="stacked" [(ngModel)]="disclosure.projectName" required></ion-input></ion-item>
-                      <ion-item><ion-input label="Research project code" labelPlacement="stacked" [(ngModel)]="disclosure.projectCode"></ion-input></ion-item>
-                    </div>
-                    <ion-item><ion-textarea label="Broad project description" labelPlacement="stacked" [(ngModel)]="disclosure.broadDescription" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="Summary of new IP" labelPlacement="stacked" [(ngModel)]="disclosure.summaryNewIP" [autoGrow]="true"></ion-textarea></ion-item>
-                  </section>
-                  <section class="form-section">
-                  <div class="section-heading">
-                    <div><h3>Inventors and enablers</h3><p>Add each contributor and their share of the work. Select your own ARC account from the suggestions to sign here; other ARC inventors sign after the draft is saved.</p></div>
-                    <ion-button fill="outline" size="small" (click)="addInventor()">Add inventor</ion-button>
-                  </div>
-                  <ion-card *ngFor="let inventor of inventors; let i = index" class="contributor-card">
-                    <ion-card-content>
-                      <div class="form-grid">
-                        <app-arc-user-picker label="Full name" [value]="inventor.fullName"
-                          (valueChange)="setInventorName(i, $event)" (selected)="setInventorAccount(i, $event?.username)"></app-arc-user-picker>
-                        <ion-item><ion-input label="Campus / company" labelPlacement="stacked" [(ngModel)]="inventor.campusCompany"></ion-input></ion-item>
-                        <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="inventor.idPassport"></ion-input></ion-item>
-                        <ion-item>
-                          <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality"
-                            [(ngModel)]="inventor.nationality">
-                            <ion-select-option value="">Not specified</ion-select-option>
-                            <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
-                              {{ country.name }} ({{ country.alpha2 }})
-                            </ion-select-option>
-                          </ion-select>
-                        </ion-item>
-                        <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
-                          [(ngModel)]="inventor.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
-                      </div>
-                      <ion-note *ngIf="inventor.arcUsername && !isOwnInventor(inventor)">After saving the draft, this ARC inventor must log in and sign on the disclosure details page.</ion-note>
-                      <ion-note *ngIf="isOwnInventor(inventor)">You can sign your own entry now, or save the draft and sign later.</ion-note>
-                      <ion-note *ngIf="!inventor.arcUsername">For a contributor without an ARC account, collect their signature in person.</ion-note>
-                      <ng-container *ngIf="!inventor.arcUsername || isOwnInventor(inventor)">
-                        <div class="form-grid">
-                          <ion-item><ion-input type="date" label="Signature date" labelPlacement="stacked" [(ngModel)]="inventor.signatureDate"></ion-input></ion-item>
-                          <ion-item><ion-input label="Signature place" labelPlacement="stacked" maxlength="250" [(ngModel)]="inventor.signaturePlace"></ion-input></ion-item>
-                        </div>
-                        <app-signature-pad (signature)="setInventorSignature(i, $event)"></app-signature-pad>
-                      </ng-container>
-                      <div class="contributor-actions" *ngIf="inventors.length > 1">
-                        <ion-button size="small" color="medium" fill="clear" (click)="removeInventor(i)">Remove inventor</ion-button>
-                      </div>
-                    </ion-card-content>
-                  </ion-card>
-                  </section>
-                  <section class="form-section">
-                  <div class="section-heading">
-                    <div><h3>External parties</h3><p>Include external collaborators and their share of the same 100% contribution total.</p></div>
-                    <ion-button fill="outline" size="small" (click)="addExternalParty()">Add external party</ion-button>
-                  </div>
-                  <ion-card *ngFor="let party of externalParties; let i = index" class="contributor-card">
-                    <ion-card-content>
-                      <div class="form-grid">
-                        <ion-item><ion-input label="Name" labelPlacement="stacked" [(ngModel)]="party.fullName"></ion-input></ion-item>
-                        <ion-item><ion-input label="Company" labelPlacement="stacked" [(ngModel)]="party.company"></ion-input></ion-item>
-                        <ion-item><ion-input label="Capacity" labelPlacement="stacked" [(ngModel)]="party.capacity"></ion-input></ion-item>
-                        <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="party.idPassport"></ion-input></ion-item>
-                        <ion-item>
-                          <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality" [(ngModel)]="party.nationality">
-                            <ion-select-option value="">Not specified</ion-select-option>
-                            <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
-                              {{ country.name }} ({{ country.alpha2 }})
-                            </ion-select-option>
-                          </ion-select>
-                        </ion-item>
-                        <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
-                          [(ngModel)]="party.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
-                      </div>
-                      <div class="contributor-actions">
-                        <ion-button size="small" color="medium" fill="clear" (click)="removeExternalParty(i)">Remove party</ion-button>
-                      </div>
-                    </ion-card-content>
-                  </ion-card>
-                  <ion-note>Combined contribution total: {{ contributionTotal }}% (must equal 100%).</ion-note>
-                  </section>
-                  <section class="form-section">
-                    <h3>Attach detailed IP description</h3>
-                    <p class="section-description">Optional: select a PDF, Word document, PNG or JPEG (up to 25 MB). It will be attached when the draft is saved. You can also attach files to the saved draft.</p>
-                    <app-file-upload [deferred]="true" [disabled]="loading" [allowedMimeTypes]="uploadMimeTypes"
-                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
-                      (selectionChange)="setDisclosureAttachment($event)"
-                      (descriptionChange)="disclosureAttachmentDescription = $event"></app-file-upload>
-                  </section>
-                  <section class="form-section declaration-section">
-                    <h3>Declaration and signatures</h3>
-                    <p class="section-description">By confirming, the inventors and enablers declare that this is a full and complete disclosure of the IP developed in the project in the course and scope of their ARC employment.</p>
-                    <p class="section-description">Each inventor's signature, date and place are entered in the Inventors and enablers section above. Other ARC inventors sign their own entries after the draft is saved.</p>
-                    <div class="form-grid">
-                      <ion-item><ion-input type="date" label="Declaration date" labelPlacement="stacked" [(ngModel)]="disclosure.declarationDate"></ion-input></ion-item>
-                      <ion-item><ion-input label="Place" labelPlacement="stacked" [(ngModel)]="disclosure.declarationPlace"></ion-input></ion-item>
-                    </div>
-                    <ion-item lines="none" class="declaration-check">
-                      <ion-checkbox slot="start" [(ngModel)]="disclosure.declarationConfirmed"></ion-checkbox>
-                      <ion-label>I confirm the declaration on behalf of the listed inventors and enablers.</ion-label>
+
+              <!-- Disclosure Specific Logic -->
+              <section *ngIf="isDisclosure">
+                <div *ngIf="routePath === 'disclosures/' + recordId && disclosureStatus === 'DRAFT'" class="form-actions">
+                  <ion-button (click)="submitDisclosure()" [disabled]="loading">Submit disclosure</ion-button>
+                </div>
+                <app-disclosure-assessments *ngIf="routePath === 'disclosures/' + recordId && canManageAssessments"
+                  [disclosureId]="recordId" [disclosureStatus]="disclosureStatus"></app-disclosure-assessments>
+                <app-disclosure-context *ngIf="routePath === 'disclosures/' + recordId"
+                  [disclosureId]="recordId"></app-disclosure-context>
+                
+                <ion-card *ngIf="isNewDisclosure" class="disclosure-form">
+                  <ion-card-header><ion-card-title>{{ disclosureFormTitle }}</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <p class="form-intro">Select the primary protection type you are requesting. The IP team can assess this disclosure for additional types after submission.</p>
+                    <p class="form-intro">Scroll through the form for project details, contributors, the attachment, declaration and technical specification questions 2.1–2.14.</p>
+                    <ion-item>
+                      <ion-select label="Requested protection type" labelPlacement="stacked" placeholder="Select a protection type"
+                        [disabled]="!!workflowProtectionCode"
+                        [(ngModel)]="selectedProtectionMechanismId" required>
+                        <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id">
+                          {{ mechanism.name }}
+                        </ion-select-option>
+                      </ion-select>
                     </ion-item>
-                  </section>
-                  <section class="form-section">
-                    <h3>2. Technical specification guideline</h3>
-                    <p class="section-description">Describe the invention for the IP team and a patent or PBR specialist. The invention title is in Project details above; use these questions for the technical description.</p>
-                    <ion-item><ion-textarea label="2.1 Prior art description and its limitations" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorArtDescription" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.2 Purpose of the invention and advantages over prior art" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.purposeOfInvention" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.3 Description of the invention, process, method or system" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.inventionDescription" [autoGrow]="true"></ion-textarea></ion-item>
-                    <p class="section-description">Include novel aspects, alternative forms and possible modifications.</p>
-                    <ion-item><ion-textarea label="2.4 Examples and experimental data" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.examples" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.5 Drawings, diagrams or schematics to include" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.drawingsDiagrams" [autoGrow]="true"></ion-textarea></ion-item>
-                    <p class="section-description">Select a supporting file above or add more files to the saved draft.</p>
-                    <div class="form-grid">
-                      <ion-item><ion-textarea label="2.6 Estimated South African market size (R)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.marketSize" [autoGrow]="true"></ion-textarea></ion-item>
-                      <ion-item><ion-textarea label="2.7 Who needs the invention? Include potential customers, five companies with similar products and why they need it" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.potentialUsers" [autoGrow]="true"></ion-textarea></ion-item>
+                    <ion-note *ngIf="workflowProtectionCode">This protection type is set by the selected workflow.</ion-note>
+                    <ion-note *ngIf="loading && !protectionMechanisms.length">Loading protection types…</ion-note>
+                    <ion-note *ngIf="loaded && !loading && !error && !protectionMechanisms.length">No active protection types are available. Contact an administrator.</ion-note>
+                    <ion-button *ngIf="error && (!protectionMechanisms.length || (workflowProtectionCode && !selectedProtectionMechanismId))" fill="clear" (click)="loadProtectionMechanisms()">Retry loading protection types</ion-button>
+                    
+                    <section class="form-section">
+                      <h3>Project details</h3>
+                      <div class="form-grid">
+                        <ion-item><ion-input type="date" label="Disclosure date" labelPlacement="stacked" [(ngModel)]="disclosure.date"></ion-input></ion-item>
+                        <ion-item><ion-input label="Campus" labelPlacement="stacked" [(ngModel)]="disclosure.campusName"></ion-input></ion-item>
+                        <app-arc-user-picker label="Senior research manager / equivalent" [(value)]="disclosure.seniorResearchManagerName"></app-arc-user-picker>
+                        <ion-item><ion-input label="1. Title of the invention" labelPlacement="stacked" [(ngModel)]="disclosure.title" required></ion-input></ion-item>
+                        <ion-item><ion-input label="Name of research project" labelPlacement="stacked" [(ngModel)]="disclosure.projectName" required></ion-input></ion-item>
+                        <ion-item><ion-input label="Research project code" labelPlacement="stacked" [(ngModel)]="disclosure.projectCode"></ion-input></ion-item>
+                      </div>
+                      <ion-item><ion-textarea label="Broad project description" labelPlacement="stacked" [(ngModel)]="disclosure.broadDescription" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="Summary of new IP" labelPlacement="stacked" [(ngModel)]="disclosure.summaryNewIP" [autoGrow]="true"></ion-textarea></ion-item>
+                    </section>
+                    
+                    <section class="form-section">
+                      <div class="section-heading">
+                        <div><h3>Inventors and enablers</h3><p>Add each contributor and their share of the work. Select your own ARC account from the suggestions to sign here; other ARC inventors sign after the draft is saved.</p></div>
+                        <ion-button fill="outline" size="small" (click)="addInventor()">Add inventor</ion-button>
+                      </div>
+                      <ion-card *ngFor="let inventor of inventors; let i = index" class="contributor-card">
+                        <ion-card-content>
+                          <div class="form-grid">
+                            <app-arc-user-picker label="Full name" [value]="inventor.fullName"
+                              (valueChange)="setInventorName(i, $event)" (selected)="setInventorAccount(i, $event?.username)"></app-arc-user-picker>
+                            <ion-item><ion-input label="Campus / company" labelPlacement="stacked" [(ngModel)]="inventor.campusCompany"></ion-input></ion-item>
+                            <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="inventor.idPassport"></ion-input></ion-item>
+                            <ion-item>
+                              <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality"
+                                [(ngModel)]="inventor.nationality">
+                                <ion-select-option value="">Not specified</ion-select-option>
+                                <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
+                                  {{ country.name }} ({{ country.alpha2 }})
+                                </ion-select-option>
+                              </ion-select>
+                            </ion-item>
+                            <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
+                              [(ngModel)]="inventor.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
+                          </div>
+                          <ion-note *ngIf="inventor.arcUsername && !isOwnInventor(inventor)">After saving the draft, this ARC inventor must log in and sign on the disclosure details page.</ion-note>
+                          <ion-note *ngIf="isOwnInventor(inventor)">You can sign your own entry now, or save the draft and sign later.</ion-note>
+                          <ion-note *ngIf="!inventor.arcUsername">For a contributor without an ARC account, collect their signature in person.</ion-note>
+                          <ng-container *ngIf="!inventor.arcUsername || isOwnInventor(inventor)">
+                            <div class="form-grid">
+                              <ion-item><ion-input type="date" label="Signature date" labelPlacement="stacked" [(ngModel)]="inventor.signatureDate"></ion-input></ion-item>
+                              <ion-item><ion-input label="Signature place" labelPlacement="stacked" maxlength="250" [(ngModel)]="inventor.signaturePlace"></ion-input></ion-item>
+                            </div>
+                            <app-signature-pad (signature)="setInventorSignature(i, $event)"></app-signature-pad>
+                          </ng-container>
+                          <div class="contributor-actions" *ngIf="inventors.length > 1">
+                            <ion-button size="small" color="medium" fill="clear" (click)="removeInventor(i)">Remove inventor</ion-button>
+                          </div>
+                        </ion-card-content>
+                      </ion-card>
+                    </section>
+                    
+                    <section class="form-section">
+                      <div class="section-heading">
+                        <div><h3>External parties</h3><p>Include external collaborators and their share of the same 100% contribution total.</p></div>
+                        <ion-button fill="outline" size="small" (click)="addExternalParty()">Add external party</ion-button>
+                      </div>
+                      <ion-card *ngFor="let party of externalParties; let i = index" class="contributor-card">
+                        <ion-card-content>
+                          <div class="form-grid">
+                            <ion-item><ion-input label="Name" labelPlacement="stacked" [(ngModel)]="party.fullName"></ion-input></ion-item>
+                            <ion-item><ion-input label="Company" labelPlacement="stacked" [(ngModel)]="party.company"></ion-input></ion-item>
+                            <ion-item><ion-input label="Capacity" labelPlacement="stacked" [(ngModel)]="party.capacity"></ion-input></ion-item>
+                            <ion-item><ion-input label="ID / passport number" labelPlacement="stacked" maxlength="100" [(ngModel)]="party.idPassport"></ion-input></ion-item>
+                            <ion-item>
+                              <ion-select label="Nationality" labelPlacement="stacked" placeholder="Select nationality" [(ngModel)]="party.nationality">
+                                <ion-select-option value="">Not specified</ion-select-option>
+                                <ion-select-option *ngFor="let country of nationalities" [value]="country.alpha2">
+                                  {{ country.name }} ({{ country.alpha2 }})
+                                </ion-select-option>
+                              </ion-select>
+                            </ion-item>
+                            <ion-item><ion-input type="number" label="Contribution percentage" labelPlacement="stacked"
+                              [(ngModel)]="party.contributionPercent" min="0" max="100" step="0.01"></ion-input></ion-item>
+                          </div>
+                          <div class="contributor-actions">
+                            <ion-button size="small" color="medium" fill="clear" (click)="removeExternalParty(i)">Remove party</ion-button>
+                          </div>
+                        </ion-card-content>
+                      </ion-card>
+                      <ion-note>Combined contribution total: {{ contributionTotal }}% (must equal 100%).</ion-note>
+                    </section>
+                    
+                    <section class="form-section">
+                      <h3>Attach detailed IP description</h3>
+                      <p class="section-description">Optional: select a PDF, Word document, PNG or JPEG (up to 25 MB). It will be attached when the draft is saved. You can also attach files to the saved draft.</p>
+                      <app-file-upload [deferred]="true" [disabled]="loading" [allowedMimeTypes]="uploadMimeTypes"
+                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+                        (selectionChange)="setDisclosureAttachment($event)"
+                        (descriptionChange)="disclosureAttachmentDescription = $event"></app-file-upload>
+                    </section>
+                    
+                    <section class="form-section declaration-section">
+                      <h3>Declaration and signatures</h3>
+                      <p class="section-description">By confirming, the inventors and enablers declare that this is a full and complete disclosure of the IP developed in the project in the course and scope of their ARC employment.</p>
+                      <p class="section-description">Each inventor's signature, date and place are entered in the Inventors and enablers section above. Other ARC inventors sign their own entries after the draft is saved.</p>
+                      <div class="form-grid">
+                        <ion-item><ion-input type="date" label="Declaration date" labelPlacement="stacked" [(ngModel)]="disclosure.declarationDate"></ion-input></ion-item>
+                        <ion-item><ion-input label="Place" labelPlacement="stacked" [(ngModel)]="disclosure.declarationPlace"></ion-input></ion-item>
+                      </div>
+                      <ion-item lines="none" class="declaration-check">
+                        <ion-checkbox slot="start" [(ngModel)]="disclosure.declarationConfirmed"></ion-checkbox>
+                        <ion-label>I confirm the declaration on behalf of the listed inventors and enablers.</ion-label>
+                      </ion-item>
+                    </section>
+                    
+                    <section class="form-section">
+                      <h3>2. Technical specification guideline</h3>
+                      <p class="section-description">Describe the invention for the IP team and a patent or PBR specialist. The invention title is in Project details above; use these questions for the technical description.</p>
+                      <ion-item><ion-textarea label="2.1 Prior art description and its limitations" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorArtDescription" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.2 Purpose of the invention and advantages over prior art" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.purposeOfInvention" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.3 Description of the invention, process, method or system" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.inventionDescription" [autoGrow]="true"></ion-textarea></ion-item>
+                      <p class="section-description">Include novel aspects, alternative forms and possible modifications.</p>
+                      <ion-item><ion-textarea label="2.4 Examples and experimental data" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.examples" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.5 Drawings, diagrams or schematics to include" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.drawingsDiagrams" [autoGrow]="true"></ion-textarea></ion-item>
+                      <p class="section-description">Select a supporting file above or add more files to the saved draft.</p>
+                      <div class="form-grid">
+                        <ion-item><ion-textarea label="2.6 Estimated South African market size (R)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.marketSize" [autoGrow]="true"></ion-textarea></ion-item>
+                        <ion-item><ion-textarea label="2.7 Who needs the invention? Include potential customers, five companies with similar products and why they need it" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.potentialUsers" [autoGrow]="true"></ion-textarea></ion-item>
+                      </div>
+                      <ion-item><ion-textarea label="2.8 Further work required to prove the invention" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.furtherWork" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.9 Previous disclosure (type, date and supporting copy, if available)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.10 Planned publication or disclosure in the next six months (type and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.plannedDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.11 Public use or sale, including tests or experiments (describe and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.publicUseOrSale" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.12 Related developments by others (include citations)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relatedDevelopments" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.13 Other persons or companies who may claim to have supported the research" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.otherResearchSupport" [autoGrow]="true"></ion-textarea></ion-item>
+                      <ion-item><ion-textarea label="2.14 Agreements that may affect commercial use (research, material transfer, NDA or funding)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relevantAgreements" [autoGrow]="true"></ion-textarea></ion-item>
+                    </section>
+                    <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+                    <ion-note color="warning" *ngIf="!disclosureFormValid">Select a protection type, add an invention title and project name, complete the declaration, and ensure each ARC inventor is unique, manual contributors have signatures, external parties have names, and all contributions total 100% with at most two decimal places.</ion-note>
+                    <div class="form-actions">
+                      <ion-button class="primary-form-action" (click)="createDisclosure()" [disabled]="loading || !disclosureFormValid">
+                        {{ loading ? 'Saving…' : 'Save draft' }}
+                      </ion-button>
                     </div>
-                    <ion-item><ion-textarea label="2.8 Further work required to prove the invention" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.furtherWork" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.9 Previous disclosure (type, date and supporting copy, if available)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.priorDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.10 Planned publication or disclosure in the next six months (type and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.plannedDisclosure" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.11 Public use or sale, including tests or experiments (describe and date)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.publicUseOrSale" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.12 Related developments by others (include citations)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relatedDevelopments" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.13 Other persons or companies who may claim to have supported the research" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.otherResearchSupport" [autoGrow]="true"></ion-textarea></ion-item>
-                    <ion-item><ion-textarea label="2.14 Agreements that may affect commercial use (research, material transfer, NDA or funding)" labelPlacement="stacked" [(ngModel)]="disclosure.technicalDetails.relevantAgreements" [autoGrow]="true"></ion-textarea></ion-item>
-                  </section>
-                  <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-                  <ion-note color="warning" *ngIf="!disclosureFormValid">Select a protection type, add an invention title and project name, complete the declaration, and ensure each ARC inventor is unique, manual contributors have signatures, external parties have names, and all contributions total 100% with at most two decimal places.</ion-note>
-                  <div class="form-actions">
-                    <ion-button class="primary-form-action" (click)="createDisclosure()" [disabled]="loading || !disclosureFormValid">
-                      {{ loading ? 'Saving…' : 'Save draft' }}
-                    </ion-button>
-                  </div>
-                </ion-card-content>
-              </ion-card>
-              <h3 *ngIf="recordId">Attach detailed IP description or drawings</h3>
-              <app-file-upload *ngIf="recordId" [endpointMetadata]="uploadMetadata"
-                [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"
-                accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></app-file-upload>
-            </section>
-            <section *ngIf="isAssessment && recordId">
-              <p *ngIf="routePath === 'assessments/' + recordId && assessmentStatus" class="assessment-completion">
-                {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
-              </p>
-              <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
-              <div *ngIf="routePath === 'assessments/' + recordId" class="workflow-actions">
-                <p *ngIf="assessmentStatus === 'IN_PROGRESS'">In progress: the IP team should complete the relevant assessment before submitting it for senior review.</p>
-                <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
-                <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
-                <p *ngIf="returnedAssessmentComments">Returned for additional information: {{ returnedAssessmentComments }}</p>
-                <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
-                <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
-              </div>
-              <ion-card *ngIf="routePath === 'assessments/' + recordId">
-                <ion-card-header><ion-card-title>Senior decision history</ion-card-title></ion-card-header>
+                  </ion-card-content>
+                </ion-card>
+                <h3 *ngIf="recordId">Attach detailed IP description or drawings</h3>
+                <app-file-upload *ngIf="recordId" [endpointMetadata]="uploadMetadata"
+                  [uploadPath]="uploadPath" [allowedMimeTypes]="uploadMimeTypes"
+                  accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></app-file-upload>
+              </section>
+
+              <!-- Assessment Specific Logic -->
+              <section *ngIf="isAssessment && recordId">
+                <p *ngIf="routePath === 'assessments/' + recordId && assessmentStatus" class="assessment-completion">
+                  {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+                </p>
+                <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
+                <div *ngIf="routePath === 'assessments/' + recordId" class="workflow-actions">
+                  <p *ngIf="assessmentStatus === 'IN_PROGRESS'">In progress: the IP team should complete the relevant assessment before submitting it for senior review.</p>
+                  <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
+                  <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
+                  <p *ngIf="returnedAssessmentComments">Returned for additional information: {{ returnedAssessmentComments }}</p>
+                  <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
+                  <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
+                </div>
+                <ion-card *ngIf="routePath === 'assessments/' + recordId">
+                  <ion-card-header><ion-card-title>Senior decision history</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <ion-text color="danger" *ngIf="decisionHistoryError"><p role="alert">{{ decisionHistoryError }}</p></ion-text>
+                    <ion-button *ngIf="decisionHistoryError" fill="clear" (click)="loadDecisionHistory()">Retry</ion-button>
+                    <p *ngFor="let entry of decisionHistory">
+                      {{ entry.decision }} · {{ entry.decidedBy }} · {{ entry.createdAt | date:'medium' }}<br>
+                      {{ entry.comments || 'Comments were not captured in this historical event.' }}
+                    </p>
+                  </ion-card-content>
+                </ion-card>
+                <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
+                  <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <p>Record the search, relevant prior art and its implications for the invention.</p>
+                    <p *ngIf="priorArtLoading">Loading prior-art assessment…</p>
+                    <ion-text color="danger" *ngIf="priorArtError"><p role="alert">{{ priorArtError }}</p></ion-text>
+                    <ion-textarea *ngIf="priorArtReady" label="Written prior-art review" labelPlacement="stacked"
+                      [(ngModel)]="priorArtReview" [maxlength]="10000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea>
+                    <div *ngIf="priorArtLegacyFields">
+                      <h3>Previously recorded prior-art information</h3>
+                      <pre>{{ priorArtLegacyFields | json }}</pre>
+                    </div>
+                    <ion-button *ngIf="assessmentEditable && priorArtReady" (click)="savePriorArt()"
+                      [disabled]="loading || !priorArtReview.trim()">Save prior-art review</ion-button>
+                    <p *ngIf="priorArtSaved">Prior-art review saved.</p>
+                    <h3>Supporting document (optional)</h3>
+                    <app-file-upload *ngIf="assessmentEditable" [uploadPath]="'/assessments/' + recordId + '/patent/priorart-doc'"
+                      [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="['application/pdf']" accept=".pdf"></app-file-upload>
+                    <app-window-commenter *ngFor="let window of patentWindows"
+                      [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
+                      (commentAdded)="markCommented($event)"></app-window-commenter>
+                  </ion-card-content>
+                </ion-card>
+                <ion-card *ngIf="assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
+                  <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <ion-item>
+                      <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="decision">
+                        <ion-select-option value="Suitable">Suitable</ion-select-option>
+                        <ion-select-option value="AdditionalInfoRequired">Additional information required</ion-select-option>
+                        <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
+                      </ion-select>
+                    </ion-item>
+                    <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
+                    <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
+                    <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                    <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
+                    <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
+                  </ion-card-content>
+                </ion-card>
+                <h2>Assessment window comments</h2>
+                <app-window-commenter *ngFor="let window of assessmentWindows"
+                  [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
+                  (commentAdded)="markCommented($event)"></app-window-commenter>
+                <app-file-upload *ngIf="assessmentEditable" [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
+              </section>
+
+              <!-- PBR Specific Logic -->
+              <section *ngIf="recordId && (isPbrAssessment || (routePath === 'assessments/' + recordId && assessmentMechanism === 'PBR'))">
+                <p *ngIf="isPbrAssessment && assessmentStatus" class="assessment-completion">
+                  {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+                </p>
+                <app-disclosure-context *ngIf="isPbrAssessment" [assessmentId]="recordId"></app-disclosure-context>
+                <p *ngIf="pbrLoading">Loading PBR assessment…</p>
+                <ion-text color="danger" *ngIf="pbrLoadError"><p role="alert">{{ pbrLoadError }}</p></ion-text>
+                <ion-card *ngIf="pbrReady">
+                  <ion-card-header><ion-card-title>Protectability assessment</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <ion-item><ion-textarea label="Variety overview (max 200 words)" labelPlacement="stacked"
+                      [(ngModel)]="pbr.varietyOverview" [maxlength]="2000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Innovation and novelty" labelPlacement="stacked"
+                      [(ngModel)]="pbr.innovationNovelty" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Commercial potential" labelPlacement="stacked"
+                      [(ngModel)]="pbr.commercialPotential" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Strategic alignment" labelPlacement="stacked"
+                      [(ngModel)]="pbr.strategicAlignment" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Ownership confirmation (max 1500 characters)" labelPlacement="stacked"
+                      [(ngModel)]="pbr.ownershipConfirmation" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Collaborator and third-party rights (max 1500 characters)" labelPlacement="stacked"
+                      [(ngModel)]="pbr.collaboratorRights" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item><ion-textarea label="Funding, MTA, research, ABS and employment review (max 1500 characters)" labelPlacement="stacked"
+                      [(ngModel)]="pbr.fundingAgreements" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
+                    <ion-item>
+                      <ion-select label="Conclusion" labelPlacement="stacked" [(ngModel)]="pbr.conclusion" [disabled]="!assessmentEditable">
+                        <ion-select-option value="Suitable">Suitable</ion-select-option>
+                        <ion-select-option value="AdditionalData">Additional data</ion-select-option>
+                        <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
+                      </ion-select>
+                    </ion-item>
+                    <ion-item *ngFor="let property of pbrProperties">
+                      <ion-select [label]="property.label" labelPlacement="stacked" [(ngModel)]="pbr[property.key]" [disabled]="!assessmentEditable">
+                        <ion-select-option [value]="true">Yes</ion-select-option>
+                        <ion-select-option [value]="false">No</ion-select-option>
+                      </ion-select>
+                    </ion-item>
+                    <p *ngIf="pbrMissingAnswers.length">No recorded answer: {{ pbrMissingAnswers.join(', ') }}.</p>
+                    <ion-note color="warning" *ngIf="assessmentEditable && !pbrValid">
+                      Check the 200-word overview limit, 150-word strategic limits, 1500-character ownership limits, and four protectability answers.
+                    </ion-note>
+                    <ion-button *ngIf="assessmentEditable" (click)="savePbr()" [disabled]="loading || !pbrValid">Save PBR assessment</ion-button>
+                  </ion-card-content>
+                </ion-card>
+                <p>Record a written review of relevant prior varieties or developments, including sources and their implications. Supporting documents are optional.</p>
+                <app-window-commenter *ngFor="let window of pbrWindows"
+                  [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
+                  (commentAdded)="markCommented($event)"></app-window-commenter>
+                <ion-card *ngIf="isPbrAssessment && assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
+                  <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <ion-item>
+                      <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="decision">
+                        <ion-select-option value="Suitable">Suitable</ion-select-option>
+                        <ion-select-option value="AdditionalInfoRequired">Additional information required</ion-select-option>
+                        <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
+                      </ion-select>
+                    </ion-item>
+                    <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
+                    <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
+                    <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
+                    <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
+                    <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
+                  </ion-card-content>
+                </ion-card>
+                <ion-card *ngIf="isPbrAssessment">
+                  <ion-card-header><ion-card-title>Protection strategy countries</ion-card-title></ion-card-header>
+                  <ion-card-content>
+                    <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
+                    <ion-note *ngIf="selectedCountryIds.length === 0" color="warning">Select at least one country before closing the report.</ion-note>
+                  </ion-card-content>
+                </ion-card>
+              </section>
+              
+              <!-- Country Selection Specific Logic -->
+              <section *ngIf="isCountrySelection">
+                <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
+                <ion-button (click)="create()" [disabled]="!selectedCountryIds.length || loading">
+                  Save selected countries
+                </ion-button>
+              </section>
+
+              <!-- Patent Prior Art Assessment (Existing) -->
+              <section *ngIf="isPatent && recordId && !isPatentStrategy">
+                <p *ngIf="isPatentAssessment && patentAssessmentStatus" class="assessment-completion">
+                  {{ patentAssessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
+                </p>
+                <app-disclosure-context *ngIf="routePath === 'patents/assessment/' + recordId"
+                  [assessmentId]="recordId"></app-disclosure-context>
+                <h2>Prior-art / case documents</h2>
+                <app-file-upload *ngIf="!isPatentAssessment || assessmentEditable" [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
+                  [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
+                <app-window-commenter *ngFor="let window of patentWindows"
+                  [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
+                  (commentAdded)="markCommented($event)"></app-window-commenter>
+              </section>
+
+              <!-- Patent Filing Strategy Form (New) -->
+              <section *ngIf="isPatentStrategy && recordId">
+                <ion-card>
+                  <ion-card-header>
+                    <ion-card-title>Patent filing strategy</ion-card-title>
+                    <ion-card-subtitle>Recommendation (max 200 words) and target jurisdictions</ion-card-subtitle>
+                  </ion-card-header>
+                  <ion-card-content>
+                    <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+                    <ion-item>
+                      <ion-textarea label="Filing recommendation (max 200 words)" labelPlacement="stacked"
+                        [(ngModel)]="patentStrategy.recommendation" [maxlength]="4000" [autoGrow]="true"></ion-textarea>
+                    </ion-item>
+                    <ion-note color="warning" *ngIf="strategyWordCount > 200">
+                      {{ strategyWordCount }} words — the recommendation must be 200 words or fewer.
+                    </ion-note>
+                    <ion-note *ngIf="strategyWordCount <= 200 && strategyWordCount > 0">
+                      {{ strategyWordCount }} words.
+                    </ion-note>
+                    <h3>Target jurisdictions</h3>
+                    <app-country-picker [(selectedIds)]="patentStrategy.jurisdictionIds"></app-country-picker>
+                    <ion-note *ngIf="patentStrategy.jurisdictionIds.length === 0" color="warning">
+                      Select at least one jurisdiction.
+                    </ion-note>
+                    <ion-note *ngIf="patentStrategy.jurisdictionIds.length > 0">
+                      {{ patentStrategy.jurisdictionIds.length }} jurisdiction(s) selected.
+                    </ion-note>
+                    <div class="form-actions">
+                      <ion-button (click)="savePatentStrategy()" [disabled]="loading || !strategyValid">
+                        {{ loading ? 'Saving…' : 'Save strategy' }}
+                      </ion-button>
+                    </div>
+                  </ion-card-content>
+                </ion-card>
+              </section>
+
+              <!-- Patent Case Page Cards (File, Specification, Close, Office Action Decision) -->
+              <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+                <ion-card-header><ion-card-title>File patent case</ion-card-title></ion-card-header>
                 <ion-card-content>
-                  <ion-text color="danger" *ngIf="decisionHistoryError"><p role="alert">{{ decisionHistoryError }}</p></ion-text>
-                  <ion-button *ngIf="decisionHistoryError" fill="clear" (click)="loadDecisionHistory()">Retry</ion-button>
-                  <p *ngFor="let entry of decisionHistory">
-                    {{ entry.decision }} · {{ entry.decidedBy }} · {{ entry.createdAt | date:'medium' }}<br>
-                    {{ entry.comments || 'Comments were not captured in this historical event.' }}
-                  </p>
-                </ion-card-content>
-              </ion-card>
-              <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
-                <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
-                <ion-card-content>
-                  <p>Record the search, relevant prior art and its implications for the invention.</p>
-                  <p *ngIf="priorArtLoading">Loading prior-art assessment…</p>
-                  <ion-text color="danger" *ngIf="priorArtError"><p role="alert">{{ priorArtError }}</p></ion-text>
-                  <ion-textarea *ngIf="priorArtReady" label="Written prior-art review" labelPlacement="stacked"
-                    [(ngModel)]="priorArtReview" [maxlength]="10000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea>
-                  <div *ngIf="priorArtLegacyFields">
-                    <h3>Previously recorded prior-art information</h3>
-                    <pre>{{ priorArtLegacyFields | json }}</pre>
-                  </div>
-                  <ion-button *ngIf="assessmentEditable && priorArtReady" (click)="savePriorArt()"
-                    [disabled]="loading || !priorArtReview.trim()">Save prior-art review</ion-button>
-                  <p *ngIf="priorArtSaved">Prior-art review saved.</p>
-                  <h3>Supporting document (optional)</h3>
-                  <app-file-upload *ngIf="assessmentEditable" [uploadPath]="'/assessments/' + recordId + '/patent/priorart-doc'"
-                    [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="['application/pdf']" accept=".pdf"></app-file-upload>
-                  <app-window-commenter *ngFor="let window of patentWindows"
-                    [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
-                    (commentAdded)="markCommented($event)"></app-window-commenter>
-                </ion-card-content>
-              </ion-card>
-              <ion-card *ngIf="assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
-                <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
-                <ion-card-content>
+                  <ion-item><ion-input label="Application number" labelPlacement="stacked" [(ngModel)]="patentFiling.applicationNumber"></ion-input></ion-item>
+                  <ion-item><ion-input type="date" label="Filing date" labelPlacement="stacked" [(ngModel)]="patentFiling.filingDate"></ion-input></ion-item>
+                  <ion-item><ion-input type="date" label="Priority date" labelPlacement="stacked" [(ngModel)]="patentFiling.priorityDate"></ion-input></ion-item>
                   <ion-item>
-                    <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="decision">
-                      <ion-select-option value="Suitable">Suitable</ion-select-option>
-                      <ion-select-option value="AdditionalInfoRequired">Additional information required</ion-select-option>
-                      <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
+                    <ion-select label="Jurisdiction" labelPlacement="stacked" [(ngModel)]="patentFiling.jurisdictionId">
+                      <ion-select-option *ngFor="let j of jurisdictions" [value]="j.id">{{ j.name }}</ion-select-option>
                     </ion-select>
                   </ion-item>
-                  <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
-                  <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
-                  <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
-                  <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
-                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
+                  <ion-button (click)="filePatentCase()"
+                    [disabled]="loading || !patentFiling.applicationNumber || !patentFiling.filingDate || !patentFiling.priorityDate || !patentFiling.jurisdictionId">
+                    File case
+                  </ion-button>
                 </ion-card-content>
               </ion-card>
-              <h2>Assessment window comments</h2>
-              <app-window-commenter *ngFor="let window of assessmentWindows"
-                [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
-                (commentAdded)="markCommented($event)"></app-window-commenter>
-              <app-file-upload *ngIf="assessmentEditable" [endpointMetadata]="uploadMetadata" [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
-            </section>
-            <section *ngIf="recordId && (isPbrAssessment || (routePath === 'assessments/' + recordId && assessmentMechanism === 'PBR'))">
-              <p *ngIf="isPbrAssessment && assessmentStatus" class="assessment-completion">
-                {{ assessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
-              </p>
-              <app-disclosure-context *ngIf="isPbrAssessment" [assessmentId]="recordId"></app-disclosure-context>
-              <p *ngIf="pbrLoading">Loading PBR assessment…</p>
-              <ion-text color="danger" *ngIf="pbrLoadError"><p role="alert">{{ pbrLoadError }}</p></ion-text>
-              <ion-card *ngIf="pbrReady">
-                <ion-card-header><ion-card-title>Protectability assessment</ion-card-title></ion-card-header>
+
+              <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+                <ion-card-header><ion-card-title>Specification versions</ion-card-title></ion-card-header>
                 <ion-card-content>
-                  <ion-item><ion-textarea label="Variety overview (max 200 words)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.varietyOverview" [maxlength]="2000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Innovation and novelty" labelPlacement="stacked"
-                    [(ngModel)]="pbr.innovationNovelty" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Commercial potential" labelPlacement="stacked"
-                    [(ngModel)]="pbr.commercialPotential" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Strategic alignment" labelPlacement="stacked"
-                    [(ngModel)]="pbr.strategicAlignment" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Ownership confirmation (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.ownershipConfirmation" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Collaborator and third-party rights (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.collaboratorRights" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item><ion-textarea label="Funding, MTA, research, ABS and employment review (max 1500 characters)" labelPlacement="stacked"
-                    [(ngModel)]="pbr.fundingAgreements" [maxlength]="1500" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea></ion-item>
-                  <ion-item>
-                    <ion-select label="Conclusion" labelPlacement="stacked" [(ngModel)]="pbr.conclusion" [disabled]="!assessmentEditable">
-                      <ion-select-option value="Suitable">Suitable</ion-select-option>
-                      <ion-select-option value="AdditionalData">Additional data</ion-select-option>
-                      <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
-                    </ion-select>
+                  <app-file-upload [uploadPath]="'/patent/cases/' + recordId + '/specification-versions'"
+                    [endpointMetadata]="{ patentCaseId: recordId }"
+                    [allowedMimeTypes]="['application/pdf']" accept=".pdf"
+                    (uploaded)="load()"></app-file-upload>
+                  <ion-item *ngFor="let v of specificationVersions">
+                    <ion-label>v{{ v.versionNumber }} · {{ v.status }}</ion-label>
+                    <ion-button size="small" fill="clear" (click)="updateSpecificationStatus(v)">Update</ion-button>
                   </ion-item>
-                  <ion-item *ngFor="let property of pbrProperties">
-                    <ion-select [label]="property.label" labelPlacement="stacked" [(ngModel)]="pbr[property.key]" [disabled]="!assessmentEditable">
-                      <ion-select-option [value]="true">Yes</ion-select-option>
-                      <ion-select-option [value]="false">No</ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <p *ngIf="pbrMissingAnswers.length">No recorded answer: {{ pbrMissingAnswers.join(', ') }}.</p>
-                  <ion-note color="warning" *ngIf="assessmentEditable && !pbrValid">
-                    Check the 200-word overview limit, 150-word strategic limits, 1500-character ownership limits, and four protectability answers.
-                  </ion-note>
-                  <ion-button *ngIf="assessmentEditable" (click)="savePbr()" [disabled]="loading || !pbrValid">Save PBR assessment</ion-button>
                 </ion-card-content>
               </ion-card>
-              <p>Record a written review of relevant prior varieties or developments, including sources and their implications. Supporting documents are optional.</p>
-              <app-window-commenter *ngFor="let window of pbrWindows"
-                [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
-                (commentAdded)="markCommented($event)"></app-window-commenter>
-              <ion-card *ngIf="isPbrAssessment && assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
-                <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
-                <ion-card-content>
-                  <ion-item>
-                    <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="decision">
-                      <ion-select-option value="Suitable">Suitable</ion-select-option>
-                      <ion-select-option value="AdditionalInfoRequired">Additional information required</ion-select-option>
-                      <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
-                  <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
-                  <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
-                  <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
-                  <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
-                </ion-card-content>
-              </ion-card>
-              <ion-card *ngIf="isPbrAssessment">
-                <ion-card-header><ion-card-title>Protection strategy countries</ion-card-title></ion-card-header>
-                <ion-card-content>
-                  <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
-                  <ion-note *ngIf="selectedCountryIds.length === 0" color="warning">Select at least one country before closing the report.</ion-note>
-                </ion-card-content>
-              </ion-card>
-            </section>
-            <section *ngIf="isCountrySelection">
-              <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
-              <ion-button (click)="create()" [disabled]="!selectedCountryIds.length || loading">
-                Save selected countries
-              </ion-button>
-            </section>
-            <section *ngIf="isPatent && recordId">
-              <p *ngIf="isPatentAssessment && patentAssessmentStatus" class="assessment-completion">
-                {{ patentAssessmentStatus === 'SIGNED_OFF' ? 'Assessment complete (signed off)' : 'Assessment not complete' }}
-              </p>
-              <app-disclosure-context *ngIf="routePath === 'patents/assessment/' + recordId"
-                [assessmentId]="recordId"></app-disclosure-context>
-              <h2>Prior-art / case documents</h2>
-              <app-file-upload *ngIf="!isPatentAssessment || assessmentEditable" [uploadPath]="uploadPath" [endpointMetadata]="uploadMetadata"
-                [allowedMimeTypes]="uploadMimeTypes"></app-file-upload>
-              <app-window-commenter *ngFor="let window of patentWindows"
-                [assessmentId]="recordId" [windowKey]="window" [readOnly]="isPatentAssessment && !assessmentEditable"
-                (commentAdded)="markCommented($event)"></app-window-commenter>
-            </section>
-            <!-- -----------------------------------------------------------------
-                 Patent filing strategy form (new).
-                 Shown only on /patents/strategy/:id. Backend route
-                 POST /assessments/:id/patent/strategy now accepts
-                 { recommendation, jurisdictionIds } and enforces the 200-word
-                 limit and jurisdiction existence check. The frontend therefore
-                 collects exactly those two values here.
-                 ----------------------------------------------------------------- -->
-            <section *ngIf="isPatentStrategy && recordId">
-              <ion-card>
+
+              <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
                 <ion-card-header>
-                  <ion-card-title>Patent filing strategy</ion-card-title>
-                  <ion-card-subtitle>Recommendation (max 200 words) and target jurisdictions</ion-card-subtitle>
+                  <ion-card-title>Office-action decisions</ion-card-title>
+                  <ion-card-subtitle>Record PROCEED, ABANDON or ACCEPTANCE against an office action</ion-card-subtitle>
                 </ion-card-header>
                 <ion-card-content>
-                  <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
-                  <ion-item>
-                    <ion-textarea label="Filing recommendation (max 200 words)" labelPlacement="stacked"
-                      [(ngModel)]="patentStrategy.recommendation" [maxlength]="4000" [autoGrow]="true"></ion-textarea>
-                  </ion-item>
-                  <ion-note color="warning" *ngIf="strategyWordCount > 200">
-                    {{ strategyWordCount }} words — the recommendation must be 200 words or fewer.
-                  </ion-note>
-                  <ion-note *ngIf="strategyWordCount <= 200 && strategyWordCount > 0">
-                    {{ strategyWordCount }} words.
-                  </ion-note>
-                  <h3>Target jurisdictions</h3>
-                  <app-country-picker [(selectedIds)]="patentStrategy.jurisdictionIds"></app-country-picker>
-                  <ion-note *ngIf="patentStrategy.jurisdictionIds.length === 0" color="warning">
-                    Select at least one jurisdiction.
-                  </ion-note>
-                  <ion-note *ngIf="patentStrategy.jurisdictionIds.length > 0">
-                    {{ patentStrategy.jurisdictionIds.length }} jurisdiction(s) selected.
-                  </ion-note>
-                  <div class="form-actions">
-                    <ion-button (click)="savePatentStrategy()"
-                      [disabled]="loading || !strategyValid">
-                      {{ loading ? 'Saving…' : 'Save strategy' }}
+                  <p *ngIf="loadingOfficeActions" role="status">Loading office actions…</p>
+                  <ion-text color="danger" *ngIf="officeActionsError"><p role="alert">{{ officeActionsError }}</p></ion-text>
+                  <p *ngIf="!loadingOfficeActions && !officeActionsError && !officeActions.length">
+                    No office actions recorded for this case.
+                  </p>
+                  <div *ngFor="let action of officeActions" class="office-action-block">
+                    <ion-item lines="none">
+                      <ion-label>
+                        <h3>Office action #{{ action.id }}</h3>
+                        <p>Due {{ action.dueDate | date:'mediumDate' }} · {{ action.status }}</p>
+                        <p *ngIf="action.description">{{ action.description }}</p>
+                      </ion-label>
+                    </ion-item>
+                    <ion-item>
+                      <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="officeActionDecision[action.id]">
+                        <ion-select-option value="PROCEED">Proceed (send to attorney for response)</ion-select-option>
+                        <ion-select-option value="ABANDON">Abandon (close the case)</ion-select-option>
+                        <ion-select-option value="ACCEPTANCE">Acceptance / grant</ion-select-option>
+                      </ion-select>
+                    </ion-item>
+                    <ion-item>
+                      <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="officeActionComments[action.id]" [autoGrow]="true"></ion-textarea>
+                    </ion-item>
+                    <ion-item>
+                      <ion-textarea label="Instructions to attorney (optional)" labelPlacement="stacked" [(ngModel)]="officeActionInstructions[action.id]" [autoGrow]="true"></ion-textarea>
+                    </ion-item>
+                    <ion-button size="small" fill="outline" (click)="recordOfficeActionDecision(action)"
+                      [disabled]="loading || !officeActionDecision[action.id]">
+                      Record decision
                     </ion-button>
                   </div>
                 </ion-card-content>
               </ion-card>
-            </section>
-            <!-- -----------------------------------------------------------------
-                 Patent case page cards (new, from earlier delivery):
-                 File patent case, Specification versions, Close patent case.
-                 Plus the office-action decision card added in this change.
-                 ----------------------------------------------------------------- -->
-            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
-              <ion-card-header><ion-card-title>File patent case</ion-card-title></ion-card-header>
-              <ion-card-content>
-                <ion-item><ion-input label="Application number" labelPlacement="stacked"
-                  [(ngModel)]="patentFiling.applicationNumber"></ion-input></ion-item>
-                <ion-item><ion-input type="date" label="Filing date" labelPlacement="stacked"
-                  [(ngModel)]="patentFiling.filingDate"></ion-input></ion-item>
-                <ion-item><ion-input type="date" label="Priority date" labelPlacement="stacked"
-                  [(ngModel)]="patentFiling.priorityDate"></ion-input></ion-item>
-                <ion-item>
-                  <ion-select label="Jurisdiction" labelPlacement="stacked"
-                    [(ngModel)]="patentFiling.jurisdictionId">
-                    <ion-select-option *ngFor="let j of jurisdictions" [value]="j.id">{{ j.name }}</ion-select-option>
-                  </ion-select>
-                </ion-item>
-                <ion-button (click)="filePatentCase()"
-                  [disabled]="loading || !patentFiling.applicationNumber || !patentFiling.filingDate || !patentFiling.priorityDate || !patentFiling.jurisdictionId">
-                  File case
-                </ion-button>
-              </ion-card-content>
-            </ion-card>
 
-            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
-              <ion-card-header><ion-card-title>Specification versions</ion-card-title></ion-card-header>
-              <ion-card-content>
-                <app-file-upload [uploadPath]="'/patent/cases/' + recordId + '/specification-versions'"
-                  [endpointMetadata]="{ patentCaseId: recordId }"
-                  [allowedMimeTypes]="['application/pdf']" accept=".pdf"
-                  (uploaded)="load()"></app-file-upload>
-                <ion-item *ngFor="let v of specificationVersions">
-                  <ion-label>v{{ v.versionNumber }} · {{ v.status }}</ion-label>
-                  <ion-button size="small" fill="clear" (click)="updateSpecificationStatus(v)">Update</ion-button>
-                </ion-item>
-              </ion-card-content>
-            </ion-card>
+              <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
+                <ion-card-header><ion-card-title>Close patent case</ion-card-title></ion-card-header>
+                <ion-card-content>
+                  <ion-textarea label="Reason" labelPlacement="stacked" [(ngModel)]="closeReason"></ion-textarea>
+                  <ion-button color="danger" (click)="closePatentCase()" [disabled]="loading">Close case</ion-button>
+                </ion-card-content>
+              </ion-card>
 
-            <!-- -----------------------------------------------------------------
-                 Office-action decision card (new).
-                 Lists every office action on the case and lets the user record
-                 PROCEED / ABANDON / ACCEPTANCE with optional comments.
-                 The backend route is POST /patent/cases/:id/office-actions/:actionId/decision.
-                 ----------------------------------------------------------------- -->
-            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
-              <ion-card-header>
-                <ion-card-title>Office-action decisions</ion-card-title>
-                <ion-card-subtitle>Record PROCEED, ABANDON or ACCEPTANCE against an office action</ion-card-subtitle>
-              </ion-card-header>
-              <ion-card-content>
-                <p *ngIf="loadingOfficeActions" role="status">Loading office actions…</p>
-                <ion-text color="danger" *ngIf="officeActionsError"><p role="alert">{{ officeActionsError }}</p></ion-text>
-                <p *ngIf="!loadingOfficeActions && !officeActionsError && !officeActions.length">
-                  No office actions recorded for this case.
-                </p>
-                <div *ngFor="let action of officeActions" class="office-action-block">
-                  <ion-item lines="none">
-                    <ion-label>
-                      <h3>Office action #{{ action.id }}</h3>
-                      <p>Due {{ action.dueDate | date:'mediumDate' }} · {{ action.status }}</p>
-                      <p *ngIf="action.description">{{ action.description }}</p>
-                    </ion-label>
-                  </ion-item>
-                  <ion-item>
-                    <ion-select label="Decision" labelPlacement="stacked"
-                      [(ngModel)]="officeActionDecision[action.id]">
-                      <ion-select-option value="PROCEED">Proceed (send to attorney for response)</ion-select-option>
-                      <ion-select-option value="ABANDON">Abandon (close the case)</ion-select-option>
-                      <ion-select-option value="ACCEPTANCE">Acceptance / grant</ion-select-option>
-                    </ion-select>
-                  </ion-item>
-                  <ion-item>
-                    <ion-textarea label="Comments" labelPlacement="stacked"
-                      [(ngModel)]="officeActionComments[action.id]" [autoGrow]="true"></ion-textarea>
-                  </ion-item>
-                  <ion-item>
-                    <ion-textarea label="Instructions to attorney (optional)" labelPlacement="stacked"
-                      [(ngModel)]="officeActionInstructions[action.id]" [autoGrow]="true"></ion-textarea>
-                  </ion-item>
-                  <ion-button size="small" fill="outline" (click)="recordOfficeActionDecision(action)"
-                    [disabled]="loading || !officeActionDecision[action.id]">
-                    Record decision
-                  </ion-button>
+              <!-- Document Upload Logic -->
+              <section *ngIf="routePath === 'documents'">
+                <div class="section-heading upload-heading">
+                  <div><h2>Upload a document</h2><p>Choose an IP record and add a supporting document.</p></div>
                 </div>
-              </ion-card-content>
-            </ion-card>
+                <app-document-upload class="document-upload" (uploaded)="load()"></app-document-upload>
+              </section>
 
-            <ion-card *ngIf="routePath === 'patents/cases/' + recordId">
-              <ion-card-header><ion-card-title>Close patent case</ion-card-title></ion-card-header>
-              <ion-card-content>
-                <ion-textarea label="Reason" labelPlacement="stacked" [(ngModel)]="closeReason"></ion-textarea>
-                <ion-button color="danger" (click)="closePatentCase()" [disabled]="loading">Close case</ion-button>
-              </ion-card-content>
-            </ion-card>
-
-            <section *ngIf="routePath === 'documents'">
-              <div class="section-heading upload-heading">
-                <div><h2>Upload a document</h2><p>Choose an IP record and add a supporting document.</p></div>
-              </div>
-              <app-document-upload class="document-upload" (uploaded)="load()"></app-document-upload>
-            </section>
-          </ion-card-content>
-        </ion-card>
+            </ion-card-content>
+          </ion-card>
+        </ng-container>
       </main>
     </ion-content>
   `,
   styles: [`
     .dashboard-page { max-width:none; }
+    .dashboard-header { margin-bottom: 24px; }
+    .dashboard-header h1 { margin: 0 0 8px; font-size: 24px; color: var(--app-text); }
+    .dashboard-header p { margin: 0; color: var(--app-text-muted); font-size: 14px; }
+    
+    .dashboard-loading { display: flex; align-items: center; gap: 8px; color: var(--app-text-muted); font-size: 14px; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 32px; }
+    .stat-card { background: #fff; border: 1px solid var(--app-border); border-radius: 8px; padding: 20px; display: flex; flex-direction: column; box-shadow: 0 2px 8px rgba(0,0,0,.02); }
+    .stat-label { font-size: 11px; font-weight: 600; color: var(--app-text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .stat-value { font-size: 32px; font-weight: 700; color: var(--app-text); line-height: 1; }
+    .key-grid .stat-card { padding: 16px; }
+    .key-grid .stat-value { font-size: 24px; }
+
+    .breakdown-section { background: #fff; border: 1px solid var(--app-border); border-radius: 8px; padding: 24px; margin-bottom: 32px; box-shadow: 0 2px 8px rgba(0,0,0,.02); }
+    .breakdown-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .breakdown-header h2 { margin: 0; font-size: 16px; font-weight: 650; color: var(--app-text); }
+    .total-badge { font-size: 12px; color: var(--app-text-muted); font-weight: 600; }
+
+    .breakdown-list { display: flex; flex-direction: column; gap: 20px; }
+    .breakdown-item { display: flex; flex-direction: column; gap: 6px; }
+    .breakdown-labels { display: flex; justify-content: space-between; align-items: flex-end; }
+    .breakdown-name { font-size: 12px; color: var(--app-text); text-transform: uppercase; font-weight: 500; }
+    .breakdown-count { font-size: 14px; font-weight: 600; color: var(--app-text); }
+    
+    .bar-bg { width: 100%; height: 6px; background: var(--app-background-secondary); border-radius: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--ion-color-primary); border-radius: 3px; }
+    
+    .active-labels { display: flex; margin-top: 2px; }
+    .active-pill { font-size: 10px; color: var(--ion-color-primary); font-weight: 500; }
+    
+    .key-metrics-section h2 { margin: 0 0 16px; font-size: 16px; font-weight: 650; color: var(--app-text); }
+
     .dashboard-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:20px; }
     .dashboard-card { margin:0; cursor:pointer; transition:background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
     .dashboard-card:hover { background:var(--app-surface-hover); box-shadow:var(--app-shadow-md); transform:translateY(-2px); }
@@ -820,6 +956,8 @@ interface PortalDocument {
     .dashboard-card-copy h2 { margin:0; color:var(--app-text); font-size:15px; font-weight:650; }
     .dashboard-card-copy p { margin:6px 0 0; color:var(--app-text-muted); font-size:12px; line-height:1.45; }
     .dashboard-card .dashboard-card-arrow { color:var(--app-text-muted); font-size:18px; }
+
+    /* Non-Dashboard Styles */
     .disclosure-form { max-width:1000px; margin:20px auto; }
     .disclosure-form > ion-card-header { border-bottom:0; padding-bottom:4px; }
     .disclosure-form > ion-card-content { padding-top:8px; }
@@ -875,6 +1013,7 @@ interface PortalDocument {
     .document-upload { display:block; padding:18px; border:1px solid var(--app-border-light); border-radius:8px; background:var(--app-background-secondary); }
     .office-action-block { border:1px solid var(--app-border-light); border-radius:8px; padding:12px; margin-bottom:12px; background:var(--app-background-secondary); }
     .office-action-block ion-button { margin-top:8px; }
+    
     @media (max-width:1100px) { .dashboard-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:640px) { .dashboard-links { grid-template-columns:1fr; } .form-grid { grid-template-columns:1fr; gap:0; } .section-heading { align-items:flex-start; flex-direction:column; } .section-heading ion-button { align-self:flex-end; } .form-actions ion-button { width:100%; } .record-list { grid-template-columns:1fr; } }
   `]
@@ -887,10 +1026,12 @@ export class WorkflowPageComponent {
   private readonly documents = inject(DocumentService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly auth = inject(AuthService);
+  
   readonly title = String(this.route.snapshot.data['title'] ?? 'ARC-LNR');
   readonly description = String(this.route.snapshot.data['description'] ?? '');
   readonly dashboard = this.route.snapshot.data['dashboard'] === true;
   readonly routeEndpoint = String(this.route.snapshot.data['endpoint'] ?? '');
+  
   readonly endpoint = this.routeEndpoint.replace(/:([a-zA-Z]+)/g, (_match: string, key: string) =>
     encodeURIComponent(this.route.snapshot.paramMap.get(key) ?? '')
   );
@@ -914,9 +1055,13 @@ export class WorkflowPageComponent {
   readonly isCountrySelection = this.routePath.endsWith('/countries');
   readonly isPatent = this.routePath.startsWith('patents');
   readonly isPatentAssessment = /^patents\/assessment\/\d+$/.test(this.routePath);
-  // NEW: the filing strategy page is the only one where the structured form is shown.
   readonly isPatentStrategy = /^patents\/strategy\/\d+$/.test(this.routePath);
   readonly isDocuments = this.routePath === 'documents';
+  
+  // Dashboard state
+  dashboardMetrics: DashboardMetrics | null = null;
+  loadingDashboard = false;
+
   get canManageAssessments(): boolean {
     return this.auth.user?.roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role)) ?? false;
   }
@@ -1028,9 +1173,6 @@ export class WorkflowPageComponent {
     { path: '/assessments', label: 'Assessments', description: 'Review IP assessments and recommendations.', icon: 'shield-checkmark-outline' },
     { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', description: 'Review the PBR workflow and available records.', icon: 'ribbon-outline' },
     { path: '/workflows/patent', label: 'Patents', description: 'Review the patent workflow and available records.', icon: 'folder-open-outline' },
-    // NEW: directly reachable dashboard cards for the two forms added in this
-    // change. 'Patent cases & strategies' lands on the case list, from which
-    // any case shows both the file button and the office-action decision card.
     { path: '/patents', label: 'Patent cases & strategies', description: 'File cases, manage specifications, record office-action decisions.', icon: 'ribbon-outline' },
     { path: '/patents/renewals', label: 'Patent renewals', description: 'Instruct the attorney and record renewal payments.', icon: 'time-outline' },
     { path: '/documents', label: 'Documents', description: 'Upload and find supporting documents.', icon: 'documents-outline' },
@@ -1052,16 +1194,11 @@ export class WorkflowPageComponent {
   payloadText = '{}';
   downloadingId: number | null = null;
 
-  // --- Patent filing strategy form (new) --------------------------------
-  // Backs the structured form on /patents/strategy/:id. The backend accepts
-  // { recommendation, jurisdictionIds }, enforces the 200-word limit and
-  // validates the jurisdiction ids against dbo.Jurisdictions.
+  // Patent Filing / Strategy
   patentStrategy = {
     recommendation: '',
     jurisdictionIds: [] as number[]
   };
-
-  // --- Patent filing, specification versions and close (new) -----------
   patentFiling = {
     applicationNumber: '',
     filingDate: '',
@@ -1072,7 +1209,7 @@ export class WorkflowPageComponent {
   specificationVersions: Array<{ id: number; versionNumber: number; status: string }> = [];
   jurisdictions: Array<{ id: number; name: string }> = [];
 
-  // --- Office-action decision (new) ------------------------------------
+  // Office Actions
   officeActions: Array<{ id: number; dueDate: string; description: string; status: string }> = [];
   officeActionDecision: Record<number, 'PROCEED' | 'ABANDON' | 'ACCEPTANCE' | null> = {};
   officeActionComments: Record<number, string> = {};
@@ -1081,9 +1218,45 @@ export class WorkflowPageComponent {
   loadingOfficeActions = false;
 
   constructor() {
-    if (this.endpoint && !this.dashboard && !this.canCreate) this.load();
-    if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
-    if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
+    if (this.dashboard) {
+      this.loadDashboardMetrics();
+    } else {
+      if (this.endpoint && !this.canCreate) this.load();
+      if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
+      if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
+    }
+  }
+
+  /**
+   * Loads the dashboard metrics.
+   * For now, it uses a mocked data block that matches the design screenshot.
+   * TODO: Replace the setTimeout block with this.api.get<DashboardMetrics>('/dashboard')
+   * and ensure the backend `/dashboard` route returns this aggregated JSON shape.
+   */
+  private loadDashboardMetrics(): void {
+    this.loadingDashboard = true;
+    setTimeout(() => {
+      this.dashboardMetrics = {
+        totalIpAssets: 922,
+        activeIpAssets: 132,
+        activeLicences: 190,
+        grantedPatents: 70,
+        pendingDisclosures: 2,
+        activeResearchers: 37,
+        commercialisations: 0,
+        portfolioBreakdown: [
+          { category: 'Design', count: 1 },
+          { category: 'Disclosure', count: 2, activeCount: 2 },
+          { category: 'Licence', count: 247 },
+          { category: 'Patent', count: 102, activeCount: 70 },
+          { category: 'PBR', count: 430, activeCount: 22 },
+          { category: 'Trade Secret', count: 2 },
+          { category: 'Trademark', count: 138, activeCount: 40 }
+        ]
+      };
+      this.loadingDashboard = false;
+      this.changeDetector.markForCheck();
+    }, 500);
   }
 
   get assetSubtitle(): string {
@@ -1359,7 +1532,6 @@ export class WorkflowPageComponent {
       && (this.pbr.conclusion !== 'Suitable' || protectability.every(Boolean));
   }
 
-  // --- Patent filing strategy validators (new) --------------------------
   get strategyWordCount(): number {
     return this.wordCount(this.patentStrategy.recommendation);
   }
@@ -1407,8 +1579,6 @@ export class WorkflowPageComponent {
     });
   }
 
-  // Loads the existing filing strategy for the current assessment, so the
-  // structured form shows the last saved values instead of an empty form.
   private loadPatentStrategy(): void {
     if (!this.recordId) return;
     this.api.get<Array<{ strategyJson: string }>>(`/assessments/${this.recordId}/patent/strategy`).subscribe({
@@ -1433,7 +1603,6 @@ export class WorkflowPageComponent {
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
-        // 404 means no strategy has been saved yet, which is not an error.
         if (error instanceof HttpErrorResponse && error.status !== 404) {
           console.error('Patent strategy could not be loaded', error);
         }
@@ -1441,10 +1610,6 @@ export class WorkflowPageComponent {
     });
   }
 
-  /**
-   * Loads the case context (existing jurisdiction), the specification versions,
-   * the jurisdiction list, and the office actions for the case page.
-   */
   private loadPatentContext(): void {
     if (!this.recordId) return;
     this.api.get<{ patentCase: { jurisdictionId: number | null } }>(`/patent/cases/${this.recordId}`)
@@ -1460,10 +1625,6 @@ export class WorkflowPageComponent {
     this.loadOfficeActions();
   }
 
-  /**
-   * Loads the office actions for the current case so the decision card can
-   * present them. Uses the existing GET route from patents.js.
-   */
   private loadOfficeActions(): void {
     if (!this.recordId) return;
     this.loadingOfficeActions = true;
@@ -1485,7 +1646,6 @@ export class WorkflowPageComponent {
       });
   }
 
-  /** Submits the structured filing strategy. */
   savePatentStrategy(): void {
     if (!this.recordId || this.loading || !this.strategyValid) return;
     this.loading = true;
@@ -1496,8 +1656,6 @@ export class WorkflowPageComponent {
     }).subscribe({
       next: () => {
         this.loading = false;
-        // After saving a strategy the manager usually proceeds to create a
-        // provisional case from it; navigate to the strategy's children page.
         void this.router.navigate(['/patents/strategy', this.recordId, 'cases']);
       },
       error: (error: unknown) => {
@@ -1514,7 +1672,6 @@ export class WorkflowPageComponent {
     });
   }
 
-  /** Submits the bibliographic filing fields. Backend writes the asset row. */
   filePatentCase(): void {
     if (!this.recordId || this.loading || !this.patentFiling.jurisdictionId
         || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
@@ -1531,7 +1688,6 @@ export class WorkflowPageComponent {
     });
   }
 
-  /** Prompt-based transition for a specification version. */
   updateSpecificationStatus(version: { id: number; status: string }): void {
     const status = window.prompt('New status?', version.status);
     if (!status) return;
@@ -1545,11 +1701,6 @@ export class WorkflowPageComponent {
       });
   }
 
-  /**
-   * Records a PROCEED / ABANDON / ACCEPTANCE decision against one office
-   * action. Backend sets the case status accordingly: ABANDON closes the
-   * case, PROCEED keeps it in OFFICE_ACTION for the response loop.
-   */
   recordOfficeActionDecision(action: { id: number }): void {
     const decision = this.officeActionDecision[action.id];
     if (!this.recordId || this.loading || !decision) return;
@@ -1575,7 +1726,6 @@ export class WorkflowPageComponent {
     });
   }
 
-  /** Closes the case on a negative finding. */
   closePatentCase(): void {
     if (!this.recordId || this.loading) return;
     this.loading = true;
