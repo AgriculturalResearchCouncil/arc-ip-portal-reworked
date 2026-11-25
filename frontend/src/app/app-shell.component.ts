@@ -3,19 +3,8 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MenuController } from '@ionic/angular';
 import {
-  IonSplitPane,
-  IonMenu,
-  IonHeader,
-  IonButton,
-  IonIcon,
-  IonContent,
-  IonList,
-  IonListHeader,
-  IonLabel,
-  IonItem,
-  IonFooter,
-  IonToolbar,
-  IonButtons
+  IonSplitPane, IonMenu, IonHeader, IonButton, IonIcon, IonContent,
+  IonList, IonListHeader, IonLabel, IonItem, IonFooter, IonToolbar, IonButtons
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
@@ -45,26 +34,10 @@ interface MenuItem {
   selector: 'app-shell',
   standalone: true,
   imports: [
-    CommonModule,
-    RouterLink,
-    RouterLinkActive,
-    RouterOutlet,
-    IonSplitPane,
-    IonMenu,
-    IonHeader,
-    IonButton,
-    IonIcon,
-    IonContent,
-    IonList,
-    IonListHeader,
-    IonLabel,
-    IonItem,
-    IonFooter,
-    IonToolbar,
-    IonButtons,
-    NotificationBellComponent,
-    GlobalSearchComponent,
-    BreadcrumbsComponent
+    CommonModule, RouterLink, RouterLinkActive, RouterOutlet,
+    IonSplitPane, IonMenu, IonHeader, IonButton, IonIcon, IonContent,
+    IonList, IonListHeader, IonLabel, IonItem, IonFooter, IonToolbar, IonButtons,
+    NotificationBellComponent, GlobalSearchComponent, BreadcrumbsComponent
   ],
   template: `
         <ion-split-pane contentId="main-content" when="(min-width: 769px)"
@@ -202,21 +175,29 @@ export class AppShellComponent {
 
   readonly menuItems: MenuItem[] = [
     { path: '/', label: 'Dashboard', icon: 'grid-outline' },
+    
+    // Common Intake Group - group set ONLY on the first item
     { path: '/disclosures', label: 'IP disclosures', icon: 'document-text-outline', group: 'Common intake' },
     { path: '/assessments', label: 'Assessments', icon: 'shield-checkmark-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
     { path: '/assignments', label: 'Disclosure assignments', icon: 'person-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    
+    // Protection Workflows Group - group set ONLY on the first item
     { path: '/workflows/patent', label: 'Patent', icon: 'folder-open-outline', group: 'Protection workflows' },
     { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', icon: 'ribbon-outline' },
     { path: '/workflows/registered-design', label: 'Registered Design', icon: 'document-outline', unavailable: true },
     { path: '/workflows/trademark', label: 'Trademark', icon: 'document-outline', unavailable: true },
     { path: '/workflows/copyright', label: 'Copyright', icon: 'document-outline', unavailable: true },
+    
+    // Resources Group - group set ONLY on the first item
     { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
     { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    // NEW: quick entry to the patent filing strategy form. Lands on the
-    // patents list because the strategy form needs a specific assessment id;
-    // the page's own list links to the right strategy from there.
-    { path: '/patents', label: 'Patent cases & strategies', icon: 'ribbon-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'], group: 'Resources' },
-    { path: '/notifications', label: 'Notifications', icon: 'notifications-outline' },
+    
+    // Patent Management Group - A NEW group name so it creates a new section header correctly
+    { path: '/patents', label: 'Patent cases & strategies', icon: 'ribbon-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'], group: 'Patent Management' },
+    { path: '/patents/renewals', label: 'Patent renewals', icon: 'time-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
+    
+    // General Resources Group
+    { path: '/notifications', label: 'Notifications', icon: 'notifications-outline', group: 'System' },
     { path: '/audit', label: 'Audit log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }
   ];
