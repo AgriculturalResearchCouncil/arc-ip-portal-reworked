@@ -40,6 +40,26 @@ import {
   IonCheckbox
 } from '@ionic/angular/standalone';
 
+// Interfaces for the new Dashboard layout
+interface PortfolioStat {
+  category: string;
+  count: number;
+  activeCount?: number;
+}
+
+interface DashboardMetrics {
+  totalIpAssets: number;
+  activeIpAssets: number;
+  activeLicences: number;
+  grantedPatents: number;
+  pendingDisclosures: number;
+  /** NEW: total disclosures across the system, distinct from the pending count. */
+  totalDisclosures: number;
+  activeResearchers: number;
+  commercialisations: number;
+  portfolioBreakdown: PortfolioStat[];
+}
+
 interface WorkflowPage {
   items?: unknown[];
   data?: unknown[];
@@ -246,14 +266,16 @@ interface PortalDocument {
             <div class="key-metrics-section">
               <h2>Key Metrics</h2>
               <div class="stat-grid key-grid">
-                <div class="stat-card small">
-                  <span class="stat-label">Total Disclosures</span>
-                  <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span>
-                </div>
-                <div class="stat-card small">
-                  <span class="stat-label">Pending Disclosures</span>
-                  <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span> 
-                </div>
+ 
+              <div class="stat-card small">
+  <span class="stat-label">Total Disclosures</span>
+  <span class="stat-value">{{ dashboardMetrics.totalDisclosures }}</span>
+</div>
+<div class="stat-card small">
+  <span class="stat-label">Pending Disclosures</span>
+  <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span>
+</div>
+
                 <div class="stat-card small">
                   <span class="stat-label">Active Researchers</span>
                   <span class="stat-value">{{ dashboardMetrics.activeResearchers }}</span>
@@ -1026,12 +1048,12 @@ export class WorkflowPageComponent {
   private readonly documents = inject(DocumentService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly auth = inject(AuthService);
-  
+
   readonly title = String(this.route.snapshot.data['title'] ?? 'ARC-LNR');
   readonly description = String(this.route.snapshot.data['description'] ?? '');
   readonly dashboard = this.route.snapshot.data['dashboard'] === true;
   readonly routeEndpoint = String(this.route.snapshot.data['endpoint'] ?? '');
-  
+
   readonly endpoint = this.routeEndpoint.replace(/:([a-zA-Z]+)/g, (_match: string, key: string) =>
     encodeURIComponent(this.route.snapshot.paramMap.get(key) ?? '')
   );
@@ -1057,7 +1079,7 @@ export class WorkflowPageComponent {
   readonly isPatentAssessment = /^patents\/assessment\/\d+$/.test(this.routePath);
   readonly isPatentStrategy = /^patents\/strategy\/\d+$/.test(this.routePath);
   readonly isDocuments = this.routePath === 'documents';
-  
+
   // Dashboard state
   dashboardMetrics: DashboardMetrics | null = null;
   loadingDashboard = false;
@@ -1076,10 +1098,10 @@ export class WorkflowPageComponent {
   ];
   readonly uploadMetadata: Record<string, string | number> = this.recordId
     ? {
-        [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
-          ? 'patentCaseId'
-          : 'assessmentReportId']: this.recordId
-      }
+      [this.isDisclosure ? 'disclosureFormId' : this.isPatent && this.routePath.includes('/cases/')
+        ? 'patentCaseId'
+        : 'assessmentReportId']: this.recordId
+    }
     : {};
   readonly uploadPath = String(this.route.snapshot.data['uploadPath'] ?? (
     this.isDisclosure && this.recordId
@@ -1094,16 +1116,16 @@ export class WorkflowPageComponent {
     || this.routePath.includes('office-actions')
     ? ['application/pdf']
     : this.isDisclosure ? [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'image/png',
-        'image/jpeg'
-      ] : [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-      ];
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'image/png',
+      'image/jpeg'
+    ] : [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ];
   decision = '';
   decisionComments = '';
   decisionHistory: AssessmentDecision[] = [];
@@ -1228,35 +1250,43 @@ export class WorkflowPageComponent {
   }
 
   /**
-   * Loads the dashboard metrics.
-   * For now, it uses a mocked data block that matches the design screenshot.
-   * TODO: Replace the setTimeout block with this.api.get<DashboardMetrics>('/dashboard')
-   * and ensure the backend `/dashboard` route returns this aggregated JSON shape.
-   */
+  * Loads the dashboard metrics from the backend.
+  *
+  * The `/dashboard` route now returns the full DashboardMetrics payload
+  * (plus the legacy per-user counters, which are ignored here).
+  * Any field missing from the response is defaulted so the template cannot
+  * receive `undefined` for a numeric field.
+  */
   private loadDashboardMetrics(): void {
     this.loadingDashboard = true;
-    setTimeout(() => {
-      this.dashboardMetrics = {
-        totalIpAssets: 922,
-        activeIpAssets: 132,
-        activeLicences: 190,
-        grantedPatents: 70,
-        pendingDisclosures: 2,
-        activeResearchers: 37,
-        commercialisations: 0,
-        portfolioBreakdown: [
-          { category: 'Design', count: 1 },
-          { category: 'Disclosure', count: 2, activeCount: 2 },
-          { category: 'Licence', count: 247 },
-          { category: 'Patent', count: 102, activeCount: 70 },
-          { category: 'PBR', count: 430, activeCount: 22 },
-          { category: 'Trade Secret', count: 2 },
-          { category: 'Trademark', count: 138, activeCount: 40 }
-        ]
-      };
-      this.loadingDashboard = false;
-      this.changeDetector.markForCheck();
-    }, 500);
+    this.error = '';
+    this.api.get<Partial<DashboardMetrics>>('/dashboard').subscribe({
+      next: (payload) => {
+        this.dashboardMetrics = {
+          totalIpAssets: payload.totalIpAssets ?? 0,
+          activeIpAssets: payload.activeIpAssets ?? 0,
+          activeLicences: payload.activeLicences ?? 0,
+          grantedPatents: payload.grantedPatents ?? 0,
+          pendingDisclosures: payload.pendingDisclosures ?? 0,
+          totalDisclosures: payload.totalDisclosures ?? 0,
+          activeResearchers: payload.activeResearchers ?? 0,
+          commercialisations: payload.commercialisations ?? 0,
+          portfolioBreakdown: (payload.portfolioBreakdown ?? []).map((row) => ({
+            category: String(row.category ?? 'UNKNOWN'),
+            count: Number(row.count ?? 0),
+            activeCount: typeof row.activeCount === 'number' ? row.activeCount : undefined
+          }))
+        };
+        this.loadingDashboard = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Dashboard metrics could not be loaded', error);
+        this.error = 'Could not load dashboard metrics.';
+        this.loadingDashboard = false;
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   get assetSubtitle(): string {
@@ -1613,15 +1643,17 @@ export class WorkflowPageComponent {
   private loadPatentContext(): void {
     if (!this.recordId) return;
     this.api.get<{ patentCase: { jurisdictionId: number | null } }>(`/patent/cases/${this.recordId}`)
-      .subscribe({ next: (ctx) => {
-        if (ctx.patentCase.jurisdictionId) this.patentFiling.jurisdictionId = ctx.patentCase.jurisdictionId;
-        this.changeDetector.markForCheck();
-      }});
+      .subscribe({
+        next: (ctx) => {
+          if (ctx.patentCase.jurisdictionId) this.patentFiling.jurisdictionId = ctx.patentCase.jurisdictionId;
+          this.changeDetector.markForCheck();
+        }
+      });
     this.api.get<Array<{ id: number; versionNumber: number; status: string }>>(
       `/patent/cases/${this.recordId}/specification-versions`)
-      .subscribe({ next: (rows) => { this.specificationVersions = rows; this.changeDetector.markForCheck(); }});
+      .subscribe({ next: (rows) => { this.specificationVersions = rows; this.changeDetector.markForCheck(); } });
     this.api.get<Array<{ id: number; name: string }>>('/countries')
-      .subscribe({ next: (rows) => { this.jurisdictions = rows; this.changeDetector.markForCheck(); }});
+      .subscribe({ next: (rows) => { this.jurisdictions = rows; this.changeDetector.markForCheck(); } });
     this.loadOfficeActions();
   }
 
@@ -1674,8 +1706,8 @@ export class WorkflowPageComponent {
 
   filePatentCase(): void {
     if (!this.recordId || this.loading || !this.patentFiling.jurisdictionId
-        || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
-        || !this.patentFiling.priorityDate) return;
+      || !this.patentFiling.applicationNumber || !this.patentFiling.filingDate
+      || !this.patentFiling.priorityDate) return;
     this.loading = true;
     this.error = '';
     this.api.post(`/patent/cases/${this.recordId}/file`, this.patentFiling).subscribe({
