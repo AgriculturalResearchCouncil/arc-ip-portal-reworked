@@ -1028,6 +1028,11 @@ export class WorkflowPageComponent {
     { path: '/assessments', label: 'Assessments', description: 'Review IP assessments and recommendations.', icon: 'shield-checkmark-outline' },
     { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', description: 'Review the PBR workflow and available records.', icon: 'ribbon-outline' },
     { path: '/workflows/patent', label: 'Patents', description: 'Review the patent workflow and available records.', icon: 'folder-open-outline' },
+    // NEW: directly reachable dashboard cards for the two forms added in this
+    // change. 'Patent cases & strategies' lands on the case list, from which
+    // any case shows both the file button and the office-action decision card.
+    { path: '/patents', label: 'Patent cases & strategies', description: 'File cases, manage specifications, record office-action decisions.', icon: 'ribbon-outline' },
+    { path: '/patents/renewals', label: 'Patent renewals', description: 'Instruct the attorney and record renewal payments.', icon: 'time-outline' },
     { path: '/documents', label: 'Documents', description: 'Upload and find supporting documents.', icon: 'documents-outline' },
     { path: '/notifications', label: 'Notifications', description: 'See updates and outstanding actions.', icon: 'notifications-outline' }
   ];
