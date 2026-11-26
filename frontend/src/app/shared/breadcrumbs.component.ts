@@ -33,7 +33,16 @@ const pageLabels: Record<string, string> = {
 
 export function buildBreadcrumbs(path: string, params: Params, data: Data, roles: AppRole[]): Breadcrumb[] {
   const crumbs: Breadcrumb[] = [{ label: 'Home', url: '/' }];
-  if (!path) return [{ label: 'Home' }];
+
+  // Root / dashboard: mirror the two-crumb pattern used by every other page.
+  if (!path) {
+    const rootLabel = typeof data['title'] === 'string' && data['title'].trim()
+      ? data['title'].trim()
+      : 'Dashboard';
+    crumbs.push({ label: rootLabel });
+    return crumbs;
+  }
+
   const hasManagerAccess = roles.some((role) => ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role));
   const hasPatentAccess = hasManagerAccess || roles.includes('PATENT_ATTORNEY');
   const id = typeof params['id'] === 'string' ? encodeURIComponent(params['id']) : '';
