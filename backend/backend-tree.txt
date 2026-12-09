@@ -1,0 +1,64 @@
+Folder PATH listing for volume Windows
+Volume serial number is 3E23-1648
+C:\USERS\NCUBEZ\ONEDRIVE - AGRICULTURAL RESEARCH COUNCIL\DOCUMENTS\GITHUB\ARC-IP-PORTAL-REWORKED\BACKEND\SRC
+¦   app.js
+¦   asyncHandler.js
+¦   audit.js
+¦   config.js
+¦   errors.js
+¦   notifications.js
+¦   server.js
+¦   types.js
+¦   validation.js
+¦   
++---auth
+¦       arcAuthClient.js
+¦       arcAuthErrors.js
+¦       loginContact.js
+¦       middleware.js
+¦       optionalAdmin.js
+¦       tokenCache.js
+¦       userRepository.js
+¦       
++---db
+¦       deploy.js
+¦       pool.js
+¦       query.js
+¦       seed-demo.js
+¦       seed-sqlite-demo.cjs
+¦       seed-user-demo.js
+¦       seed.js
+¦       
++---documents
+¦       storage.js
+¦       
++---email
+¦       content.js
+¦       worker.js
+¦       
++---middleware
+¦       upload.js
+¦       
++---routes
+¦       assessments.js
+¦       assignments.js
+¦       audit.js
+¦       auth.js
+¦       countries.js
+¦       dashboard.js
+¦       disclosures.js
+¦       documents.js
+¦       legacyAssets.js
+¦       notifications.js
+¦       patents.js
+¦       pbr.js
+¦       protectionMechanisms.js
+¦       search.js
+¦       users.js
+¦       
++---workflow
+        assignment.js
+        assignmentWorker.js
+        createAssessment.js
+        stateMachine.js
+        

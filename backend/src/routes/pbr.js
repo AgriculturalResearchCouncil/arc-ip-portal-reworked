@@ -16,6 +16,16 @@ const router = (0, express_1.Router)();
 const assessmentRouter = (0, express_1.Router)();
 exports.pbrAssessmentRouter = assessmentRouter;
 const editRoles = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
+const requireSuitablePbrAssessment = async (pbrId) => {
+    const approval = await (0, query_1.query)(`SELECT a.id FROM dbo.pbrs p
+      JOIN dbo.assessments a ON a.id=p.assessmentId
+      JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+      WHERE p.id=@id AND mechanism.code='PBR' AND a.status='SIGNED_OFF'
+        AND a.decision='Suitable' AND a.seniorSignedAt IS NOT NULL`,
+      (request) => request.input("id", pool_1.sql.Int, pbrId));
+    if (!approval.recordset[0])
+        throw new errors_1.HttpError(409, "PBR Phase 2 actions require a suitable senior-manager sign-off", "workflow_conflict");
+};
 router.get("/applications", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const isManager = req.user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
     const result = await (0, query_1.query)(`SELECT a.*,p.disclosureId,d.title AS disclosureTitle FROM dbo.pbr_applications a
@@ -109,8 +119,8 @@ assessmentRouter.put("/:id/pbr", (0, middleware_1.requireRoles)("MANAGER_IP", "S
             .query("SELECT disclosureId,status,seniorSignedAt FROM dbo.assessments WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
         if (!assessment.recordset[0])
             throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-        if (assessment.recordset[0].status === "SIGNED_OFF" || assessment.recordset[0].seniorSignedAt) {
-            throw new errors_1.HttpError(409, "Signed-off assessments are immutable", "workflow_conflict");
+        if (assessment.recordset[0].status !== "IN_PROGRESS" || assessment.recordset[0].seniorSignedAt) {
+            throw new errors_1.HttpError(409, "PBR assessment changes are only allowed while in progress or after a senior-manager return", "workflow_conflict");
         }
         let pbr = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
             .query("SELECT id,status FROM dbo.pbrs WHERE assessmentId=@id");
@@ -163,9 +173,13 @@ assessmentRouter.put("/:id/pbr", (0, middleware_1.requireRoles)("MANAGER_IP", "S
 assessmentRouter.post("/:id/pbr/strategy", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const strategyJson = (0, validation_1.parseBody)(zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()), req.body ?? {});
-    const pbr = await (0, query_1.query)("SELECT id,status FROM dbo.pbrs WHERE assessmentId=@assessmentId", (request) => request.input("assessmentId", pool_1.sql.Int, assessmentId));
+    const pbr = await (0, query_1.query)(`SELECT p.id,p.status,a.status AS assessmentStatus,a.decision,a.seniorSignedAt
+      FROM dbo.pbrs p JOIN dbo.assessments a ON a.id=p.assessmentId WHERE a.id=@assessmentId`,
+      (request) => request.input("assessmentId", pool_1.sql.Int, assessmentId));
     if (!pbr.recordset[0])
         throw new errors_1.HttpError(409, "Save the PBR assessment before creating a strategy", "workflow_conflict");
+    if (pbr.recordset[0].assessmentStatus !== "SIGNED_OFF" || pbr.recordset[0].decision !== "Suitable" || !pbr.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "PBR strategy creation requires a suitable senior-manager sign-off", "workflow_conflict");
     if (pbr.recordset[0].status === "CLOSED")
         throw new errors_1.HttpError(409, "Closed PBR strategies are immutable", "workflow_conflict");
     const result = await (0, query_1.query)("INSERT dbo.pbr_strategies(pbrId,strategy,strategyJson,createdBy) OUTPUT inserted.* VALUES(@pbrId,'PBR',@strategy,@userId)", (request) => request.input("pbrId", pool_1.sql.Int, pbr.recordset[0].id).input("strategy", pool_1.sql.NVarChar(pool_1.sql.MAX), JSON.stringify(strategyJson))
@@ -185,11 +199,16 @@ router.put("/strategy/:strategyId/countries", (0, middleware_1.requireRoles)(...
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const { countryIds } = (0, validation_1.parseBody)(zod_1.z.object({ countryIds: zod_1.z.array(validation_1.idSchema).min(1).max(300) })
         .refine((value) => new Set(value.countryIds).size === value.countryIds.length, "Country IDs must be unique"), req.body);
-    const strategy = await (0, query_1.query)("SELECT s.pbrId,p.status FROM dbo.pbr_strategies s JOIN dbo.pbrs p ON p.id=s.pbrId WHERE s.id=@id", (request) => request.input("id", pool_1.sql.Int, strategyId));
+    const strategy = await (0, query_1.query)(`SELECT s.pbrId,p.status,a.status AS assessmentStatus,a.decision,a.seniorSignedAt
+      FROM dbo.pbr_strategies s JOIN dbo.pbrs p ON p.id=s.pbrId
+      JOIN dbo.assessments a ON a.id=p.assessmentId WHERE s.id=@id`,
+      (request) => request.input("id", pool_1.sql.Int, strategyId));
     if (!strategy.recordset[0])
         throw new errors_1.HttpError(404, "PBR strategy not found", "not_found");
     if (strategy.recordset[0].status === "CLOSED")
         throw new errors_1.HttpError(409, "Closed PBR strategies are immutable", "workflow_conflict");
+    if (strategy.recordset[0].assessmentStatus !== "SIGNED_OFF" || strategy.recordset[0].decision !== "Suitable" || !strategy.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "PBR country selection requires a suitable senior-manager sign-off", "workflow_conflict");
     const found = await (0, query_1.query)(`SELECT id FROM dbo.countries WHERE id IN (${countryIds.map((_item, index) => `@c${index}`).join(",")}) AND isActive=1`, (request) => countryIds.reduce((bound, countryId, index) => bound.input(`c${index}`, pool_1.sql.Int, countryId), request));
     if (found.recordset.length !== countryIds.length)
         throw new errors_1.HttpError(400, "One or more countries are invalid", "validation_error");
@@ -220,9 +239,14 @@ router.get("/strategy/:strategyId/close", (0, middleware_1.requireRoles)(...edit
 }));
 router.post("/strategy/:strategyId/close", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
-    const strategy = await (0, query_1.query)("SELECT s.pbrId,p.disclosureId FROM dbo.pbr_strategies s JOIN dbo.pbrs p ON p.id=s.pbrId WHERE s.id=@id", (request) => request.input("id", pool_1.sql.Int, strategyId));
+    const strategy = await (0, query_1.query)(`SELECT s.pbrId,p.disclosureId,a.status AS assessmentStatus,
+      a.decision,a.seniorSignedAt FROM dbo.pbr_strategies s JOIN dbo.pbrs p ON p.id=s.pbrId
+      JOIN dbo.assessments a ON a.id=p.assessmentId WHERE s.id=@id`,
+      (request) => request.input("id", pool_1.sql.Int, strategyId));
     if (!strategy.recordset[0])
         throw new errors_1.HttpError(404, "PBR strategy not found", "not_found");
+    if (strategy.recordset[0].assessmentStatus !== "SIGNED_OFF" || strategy.recordset[0].decision !== "Suitable" || !strategy.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "PBR closure requires a suitable senior-manager sign-off", "workflow_conflict");
     const pbrId = strategy.recordset[0].pbrId;
     const assessed = await (0, query_1.query)("SELECT TOP 1 selectionMask FROM dbo.pbr_assessments WHERE pbrId=@id ORDER BY createdAt DESC", (request) => request.input("id", pool_1.sql.Int, pbrId));
     const countries = await (0, query_1.query)("SELECT countryId FROM dbo.pbr_country_selections WHERE pbrId=@id", (request) => request.input("id", pool_1.sql.Int, pbrId));
@@ -295,6 +319,7 @@ router.put("/:id/strategy", (0, middleware_1.requireRoles)(...editRoles), (0, as
     const existing = await (0, query_1.query)("SELECT id FROM dbo.pbrs WHERE id=@id AND status<>'CLOSED'", (request) => request.input("id", pool_1.sql.Int, id));
     if (!existing.recordset[0])
         throw new errors_1.HttpError(404, "Open PBR not found", "not_found");
+    await requireSuitablePbrAssessment(id);
     await (0, query_1.query)("DELETE dbo.pbr_strategies WHERE pbrId=@id", (request) => request.input("id", pool_1.sql.Int, id));
     for (const item of body.strategies) {
         await (0, query_1.query)("INSERT dbo.pbr_strategies(pbrId,strategy,selected,rationale) VALUES(@id,@strategy,@selected,@rationale)", (request) => request.input("id", pool_1.sql.Int, id).input("strategy", pool_1.sql.NVarChar(40), item.strategy)
@@ -310,6 +335,7 @@ router.put("/:id/countries", (0, middleware_1.requireRoles)(...editRoles), (0, a
     const pbr = await (0, query_1.query)("SELECT id FROM dbo.pbrs WHERE id=@id AND status<>'CLOSED'", (request) => request.input("id", pool_1.sql.Int, id));
     if (!pbr.recordset[0])
         throw new errors_1.HttpError(404, "Open PBR not found", "not_found");
+    await requireSuitablePbrAssessment(id);
     const found = await (0, query_1.query)(`SELECT id FROM dbo.countries WHERE id IN (${countryIds.map((_item, index) => `@c${index}`).join(",")}) AND isActive=1`, (request) => countryIds.reduce((bound, countryId, index) => bound.input(`c${index}`, pool_1.sql.Int, countryId), request));
     if (found.recordset.length !== countryIds.length)
         throw new errors_1.HttpError(400, "One or more countries are invalid", "validation_error");
@@ -326,6 +352,7 @@ router.post("/:id/close", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_M
         throw new errors_1.HttpError(404, "PBR not found", "not_found");
     if (pbr.recordset[0].status === "CLOSED")
         throw new errors_1.HttpError(409, "PBR is already closed", "workflow_conflict");
+    await requireSuitablePbrAssessment(id);
     const result = await (0, query_1.query)("UPDATE dbo.pbrs SET status='CLOSED',closedBy=@userId,closedAt=SYSUTCDATETIME(),updatedAt=SYSUTCDATETIME() OUTPUT inserted.* WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id).input("userId", pool_1.sql.Int, req.user.id));
     await (0, audit_1.auditMutation)(req.user, "pbr.close", "pbr", id);
     const disclosure = await (0, query_1.query)("SELECT d.createdBy FROM dbo.pbrs p JOIN dbo.disclosures d ON d.id=p.disclosureId WHERE p.id=@id", (request) => request.input("id", pool_1.sql.Int, id));
@@ -343,6 +370,7 @@ router.post("/:id/application", (0, middleware_1.requireRoles)("PATENT_ATTORNEY"
         throw new errors_1.HttpError(404, "PBR not found", "not_found");
     if (parent.recordset[0].status === "CLOSED")
         throw new errors_1.HttpError(409, "Cannot create an application for a closed PBR", "workflow_conflict");
+    await requireSuitablePbrAssessment(id);
     const countries = await (0, query_1.query)("SELECT countryId FROM dbo.pbr_country_selections WHERE pbrId=@id", (request) => request.input("id", pool_1.sql.Int, id));
     const assessment = await (0, query_1.query)("SELECT TOP 1 selectionMask FROM dbo.pbr_assessments WHERE pbrId=@id ORDER BY createdAt DESC", (request) => request.input("id", pool_1.sql.Int, id));
     if (!assessment.recordset[0])

@@ -8,11 +8,22 @@ import { DisclosureAssessmentsComponent } from './disclosure-assessments.compone
 vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
 describe('disclosure protection assessments', () => {
-  it('lists different protection types under one disclosure and gates creation by status', () => {
-    const get = vi.fn().mockReturnValue(of([
-      { id: 1, status: 'IN_PROGRESS', mechanismName: 'Patent' },
-      { id: 2, status: 'IN_PROGRESS', mechanismName: 'Plant Breeders Rights' }
-    ]));
+  it('lists different protection types and gates assessment creation on completed screening', () => {
+    let screeningStatus: 'PENDING' | 'COMPLETE' | null = null;
+    const get = vi.fn((url: string) => {
+      if (url.endsWith('/assessments')) return of([
+        { id: 1, status: 'IN_PROGRESS', mechanismName: 'Patent' },
+        { id: 2, status: 'IN_PROGRESS', mechanismName: 'Plant Breeders Rights' }
+      ]);
+      if (url.endsWith('/screening')) return of({ screening: {
+        disclosureId: 42, status: 'SUBMITTED', requestedProtectionMechanismId: 1,
+        requestedProtectionMechanismName: 'Patent', screeningStatus,
+        selectedProtectionMechanismId: screeningStatus === 'COMPLETE' ? 2 : null,
+        selectedProtectionMechanismName: screeningStatus === 'COMPLETE' ? 'Plant Breeders Rights' : null,
+        comments: null, protectionMechanismChangeReason: null, screenedAt: null, screenedBy: null
+      } });
+      return of([{ id: 1, name: 'Patent' }, { id: 2, name: 'Plant Breeders Rights' }]);
+    });
     const injector = Injector.create({ providers: [
       { provide: ApiService, useValue: { get } },
       { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
@@ -25,8 +36,12 @@ describe('disclosure protection assessments', () => {
     expect(component.assessments.map((assessment) => assessment.mechanismName)).toEqual(['Patent', 'Plant Breeders Rights']);
     expect(component.canStart).toBe(false);
     component.disclosureStatus = 'SUBMITTED';
+    expect(component.canStart).toBe(false);
+    screeningStatus = 'COMPLETE';
+    component.ngOnChanges();
     expect(component.canStart).toBe(true);
-    get.mockReturnValue(throwError(() => new Error('offline')));
+    expect(component.selectedProtectionMechanismId).toBe(2);
+    get.mockImplementation(() => throwError(() => new Error('offline')));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     component.load();
     expect(component.error).toContain('Could not load');

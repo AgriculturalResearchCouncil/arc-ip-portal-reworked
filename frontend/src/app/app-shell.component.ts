@@ -176,29 +176,17 @@ export class AppShellComponent {
   readonly menuItems: MenuItem[] = [
     { path: '/', label: 'Dashboard', icon: 'grid-outline' },
     
-    // Common Intake Group - group set ONLY on the first item
-    { path: '/disclosures', label: 'IP disclosures', icon: 'document-text-outline', group: 'Common intake' },
-    { path: '/assessments', label: 'Assessments', icon: 'shield-checkmark-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    { path: '/assignments', label: 'Disclosure assignments', icon: 'person-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    
-    // Protection Workflows Group - group set ONLY on the first item
-    { path: '/workflows/patent', label: 'Patent', icon: 'folder-open-outline', group: 'Protection workflows' },
-    { path: '/workflows/pbr', label: 'Plant Breeder’s Rights', icon: 'ribbon-outline' },
-    { path: '/workflows/registered-design', label: 'Registered Design', icon: 'document-outline', unavailable: true },
-    { path: '/workflows/trademark', label: 'Trademark', icon: 'document-outline', unavailable: true },
-    { path: '/workflows/copyright', label: 'Copyright', icon: 'document-outline', unavailable: true },
-    
-    // Resources Group - group set ONLY on the first item
+    { path: '/disclosures', label: 'IP Disclosures', icon: 'document-text-outline', group: 'Disclosure Management' },
+    { path: '/disclosures/new', label: 'Create Disclosure', icon: 'create-outline' },
+    { path: '/assignments', label: 'Disclosure Assignments', icon: 'person-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/assessments', label: 'View Assessments', icon: 'shield-checkmark-outline', group: 'Assessment Management', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/assessments/new', label: 'Create Assessment', icon: 'create-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/patents', label: 'Patent Cases', icon: 'ribbon-outline', group: 'Patent Management', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
+    { path: '/patents/renewals', label: 'Patent Renewals', icon: 'time-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
     { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
     { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    
-    // Patent Management Group - A NEW group name so it creates a new section header correctly
-    { path: '/patents', label: 'Patent cases & strategies', icon: 'ribbon-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'], group: 'Patent Management' },
-    { path: '/patents/renewals', label: 'Patent renewals', icon: 'time-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
-    
-    // General Resources Group
     { path: '/notifications', label: 'Notifications', icon: 'notifications-outline', group: 'System' },
-    { path: '/audit', label: 'Audit log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/audit', label: 'Audit Log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }
   ];
 

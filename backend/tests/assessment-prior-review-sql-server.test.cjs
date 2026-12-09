@@ -38,6 +38,7 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     app.use("/assessments", require("../src/routes/patents.js").patentAssessmentRouter);
     app.use("/assessments", require("../src/routes/pbr.js").pbrAssessmentRouter);
     app.use("/assessments", require("../src/routes/assessments.js").default);
+    app.use("/pbr", require("../src/routes/pbr.js").default);
     app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
     server = await new Promise((resolve) => {
       const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -57,13 +58,18 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     assert.equal((await send("PUT", `/${patentId}/patent`, { writtenPriorArtReview: 123 })).status, 200);
     assert.equal((await send("POST", `/${patentId}/submit`)).status, 409);
     assert.equal((await send("PATCH", `/${patentId}/patent/prior-art`, { review: "x".repeat(5000) })).status, 200);
-    assert.equal((await send("POST", `/${patentId}/submit`)).status, 200);
-    assert.equal((await send("PUT", `/${patentId}/patent`, { legacySource: "Changed after submission" })).status, 200);
-    assert.equal((await send("POST", `/${patentId}/senior-signoff`, signoff)).status, 409);
-    assert.equal((await send("PATCH", `/${patentId}/patent/prior-art`, { review: "Review restored" })).status, 200);
     for (const windowKey of ["ASSESSMENT_SUMMARY", "PROTECTION_MECHANISM", "PATENT_PRIORART_SUMMARY", "PATENT_FILING_RECOMMENDATION"]) {
       assert.equal((await send("POST", `/${patentId}/comments`, { windowKey, comment: "Reviewed" })).status, 201);
     }
+    assert.equal((await send("POST", `/${patentId}/submit`)).status, 200);
+    assert.equal((await send("PUT", `/${patentId}/patent`, { legacySource: "Changed after submission" })).status, 409);
+    assert.equal((await send("PATCH", `/${patentId}/patent/prior-art`, { review: "Review after submission" })).status, 409);
+    assert.equal((await send("POST", `/${patentId}/patent/recommendations`, {
+      recommendation: "REJECT", comments: "Too late"
+    })).status, 409);
+    assert.equal((await send("POST", `/${patentId}/comments`, {
+      windowKey: "PATENT_PRIORART_SUMMARY", comment: "Too late"
+    })).status, 409);
     assert.equal((await send("POST", `/${patentId}/senior-signoff`, signoff)).status, 200);
 
     assert.equal((await send("POST", `/${pbrId}/submit`)).status, 409);
@@ -77,6 +83,16 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     assert.equal((await send("PUT", `/${pbrId}/pbr`, negative)).status, 403);
     actor = { id: userId, roles: ["ADMIN"] };
     assert.equal((await send("PUT", `/${pbrId}/pbr`, negative)).status, 200);
+    const pbrBase = `${base.replace("/assessments", "/pbr")}`;
+    const sendPbr = (method, path, body = {}) => fetch(`${pbrBase}${path}`, {
+      method, headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+    });
+    assert.equal((await sendPbr("PUT", `/${pbrId}/strategy`, {
+      strategies: [{ strategy: "PBR", selected: true }]
+    })).status, 409);
+    assert.equal((await sendPbr("PUT", `/${pbrId}/countries`, { countryIds: [1] })).status, 409);
+    assert.equal((await sendPbr("POST", `/${pbrId}/close`)).status, 409);
+    assert.equal((await sendPbr("POST", `/${pbrId}/application`)).status, 409);
     assert.equal((await send("POST", `/${pbrId}/submit`)).status, 409);
     await pool.request().input("id", sql.Int, pbrId).query("UPDATE dbo.assessments SET status='SUBMITTED' WHERE id=@id");
     assert.equal((await send("POST", `/${pbrId}/senior-signoff`, signoff)).status, 409);

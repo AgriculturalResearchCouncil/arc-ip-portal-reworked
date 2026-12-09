@@ -6,6 +6,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from '../core/api/api.service';
 import { AuthService } from '../core/auth/auth.service';
 import { AssessmentService } from '../core/services/assessment.service';
+import { AssessmentDisclosureOption } from '../core/services/assessment.service';
+import { PatentService, PatentAssessmentRecommendation, PatentAssessmentRecommendationInput } from '../core/services/patent.service';
 import { FileUploadComponent } from '../shared/file-upload.component';
 import { SignaturePadComponent } from '../shared/signature-pad.component';
 import { ArcUserPickerComponent } from '../shared/arc-user-picker.component';
@@ -115,7 +117,9 @@ const recordTableColumns: Record<string, RecordTableColumn[]> = {
     { key: 'createdAt', label: 'Created', format: 'date' }
   ],
   assessments: [
-    { key: 'mechanismName', label: 'Protection type' }, { key: 'assessorName', label: 'Assessor' },
+    { key: 'discloserName', label: 'Discloser' },
+    { key: 'requestedProtectionMechanismName', label: 'Requested protection' },
+    { key: 'mechanismName', label: 'Assessment type' }, { key: 'assessorName', label: 'Assigned manager' },
     { key: 'status', label: 'Status', format: 'status' }, { key: 'decision', label: 'Decision', format: 'status' },
     { key: 'createdAt', label: 'Created', format: 'date' }
   ],
@@ -201,6 +205,7 @@ interface PortalDocument {
         </div>
         <div class="page-card-actions" *ngIf="!dashboard && endpoint && !canCreate">
           <ion-button *ngIf="routePath === 'disclosures'" [routerLink]="['/disclosures/new']">New disclosure</ion-button>
+          <ion-button *ngIf="routePath === 'assessments'" [routerLink]="['/assessments/new']">Create Assessment</ion-button>
           <ion-button fill="outline" (click)="load()" [disabled]="loading">
             <ion-icon name="refresh-outline" slot="start"></ion-icon>
             {{ loading ? 'Loading…' : 'Refresh' }}
@@ -408,7 +413,7 @@ interface PortalDocument {
           </div>
 
           <!-- Generic Create JSON Accordion -->
-          <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && !isPatentStrategy && (!isPatentAssessment || assessmentEditable)">
+          <ion-accordion-group *ngIf="canCreate && !isCountrySelection && !isPbrStrategyClose && !isNewDisclosure && !isAssessmentCreation && !isAssessmentSubmit && !isPatentStrategy && (!isPatentAssessment || assessmentEditable)">
             <ion-accordion value="create">
               <ion-item slot="header"><ion-label>Create record</ion-label></ion-item>
               <div slot="content" class="ion-padding">
@@ -421,20 +426,50 @@ interface PortalDocument {
 
           <!-- Assessment Creation Form -->
           <ion-card *ngIf="canCreate && isAssessmentCreation">
-            <ion-card-header><ion-card-title>Start IP assessment</ion-card-title></ion-card-header>
+            <ion-card-header><ion-card-title>Create assessment</ion-card-title></ion-card-header>
             <ion-card-content>
-              <p>This disclosure can be assessed for more than one protection type. Create an assessment for each applicable type.</p>
+              <p>An assessment must be linked to a submitted disclosure. The discloser's requested protection remains unchanged.</p>
+              <ion-item *ngIf="canChooseAssessmentDisclosure">
+                <ion-select label="Select disclosure" labelPlacement="stacked" placeholder="Choose a submitted disclosure"
+                  [(ngModel)]="selectedAssessmentDisclosureId" (ionChange)="onAssessmentDisclosureChange()">
+                  <ion-select-option *ngFor="let disclosure of eligibleAssessmentDisclosures" [value]="disclosure.id">
+                    {{ disclosure.title }} · {{ disclosure.discloserName }}
+                  </ion-select-option>
+                </ion-select>
+              </ion-item>
+              <p *ngIf="assessmentDisclosureLoading" role="status">Loading submitted disclosures…</p>
+              <ion-text color="danger" *ngIf="assessmentDisclosureError"><p role="alert">{{ assessmentDisclosureError }}</p></ion-text>
+              <ng-container *ngIf="selectedAssessmentDisclosure as disclosure">
+                <dl class="assessment-disclosure-details">
+                  <dt>Disclosure title</dt><dd>{{ disclosure.title }}</dd>
+                  <dt>Discloser</dt><dd>{{ disclosure.discloserName }}</dd>
+                  <dt>Original requested protection</dt><dd>{{ disclosure.requestedProtectionMechanismName || 'Not specified' }}</dd>
+                  <dt>Screened protection mechanism</dt><dd>{{ disclosure.screeningProtectionMechanismName }}</dd>
+                  <dt *ngIf="disclosure.protectionMechanismChangeReason">Screening change reason</dt>
+                  <dd *ngIf="disclosure.protectionMechanismChangeReason">{{ disclosure.protectionMechanismChangeReason }}</dd>
+                  <dt>Existing assessments</dt><dd>{{ existingAssessmentTypes(disclosure) }}</dd>
+                </dl>
+              </ng-container>
               <ion-item>
-                <ion-select label="Protection mechanism" labelPlacement="stacked"
+                <ion-select label="Assessment protection mechanism" labelPlacement="stacked"
                   [(ngModel)]="selectedProtectionMechanismId">
                   <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id">
                     {{ mechanism.name }}
                   </ion-select-option>
                 </ion-select>
               </ion-item>
+              <ion-item *ngIf="assessmentProtectionOverride">
+                <ion-textarea label="Reason for changing the screened protection mechanism" labelPlacement="stacked"
+                  [(ngModel)]="assessmentProtectionChangeReason" [maxlength]="2000" [autoGrow]="true"></ion-textarea>
+              </ion-item>
               <ion-note *ngIf="!protectionMechanisms.length && loaded && !error">No active protection mechanisms are available.</ion-note>
+              <ion-note *ngIf="assessmentProtectionOverride && !assessmentProtectionChangeReason.trim()" color="warning">
+                A reason is required when the assessment mechanism differs from screening.
+              </ion-note>
               <ion-button (click)="createAssessment()"
-                [disabled]="loading || !selectedProtectionMechanismId">
+                [disabled]="loading || !selectedAssessmentDisclosureId || !selectedProtectionMechanismId
+                  || (assessmentProtectionOverride && !assessmentProtectionChangeReason.trim())
+                  || (selectedAssessmentDisclosure && hasExistingAssessment(selectedAssessmentDisclosure, selectedProtectionMechanismId))">
                 Create assessment
               </ion-button>
             </ion-card-content>
@@ -623,10 +658,24 @@ interface PortalDocument {
             <app-disclosure-context [assessmentId]="recordId"></app-disclosure-context>
             <div *ngIf="routePath === 'assessments/' + recordId" class="workflow-actions">
               <p *ngIf="assessmentStatus === 'IN_PROGRESS'">In progress: the IP team should complete the relevant assessment before submitting it for senior review.</p>
-              <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted: a senior manager can review the assessment and record a decision.</p>
-              <p *ngIf="assessmentStatus === 'SIGNED_OFF'">A senior-manager decision has been recorded. Follow-up workflow actions are not yet fully enforced.</p>
-              <p *ngIf="returnedAssessmentComments">Returned for additional information: {{ returnedAssessmentComments }}</p>
-              <ion-note color="warning">Assessment completion and correction gateways are not yet fully enforced. Check all work before proceeding.</ion-note>
+              <p *ngIf="assessmentStatus === 'SUBMITTED'">Submitted and locked for editing while awaiting senior-manager review.</p>
+              <p *ngIf="assessmentStatus === 'SIGNED_OFF'">
+                Signed off: {{ asRecord(rows[0])['decision'] }}.
+                {{ asRecord(rows[0])['decision'] === 'Suitable'
+                  ? 'Start the approved Phase 2 workflow below.'
+                  : 'No Phase 2 filing actions are available for this decision.' }}
+              </p>
+              <ion-button *ngIf="assessmentStatus === 'SIGNED_OFF' && asRecord(rows[0])['decision'] === 'Suitable'
+                  && assessmentMechanism === 'PATENT' && canManageAssessments"
+                [routerLink]="['/patents/strategy', recordId]">
+                Start patent filing strategy
+              </ion-button>
+              <ion-button *ngIf="assessmentStatus === 'SIGNED_OFF' && asRecord(rows[0])['decision'] === 'Suitable'
+                  && assessmentMechanism === 'PBR' && canManageAssessments"
+                [routerLink]="['/pbr/strategy', recordId, 'create']">
+                Create PBR protection strategy
+              </ion-button>
+              <p *ngIf="returnedAssessmentComments">Returned for correction by the senior manager: {{ returnedAssessmentComments }}. Update the assessment and submit it again.</p>
               <ion-button *ngIf="assessmentStatus === 'IN_PROGRESS'" fill="outline" (click)="submitAssessment()" [disabled]="loading">Submit for senior review</ion-button>
             </div>
             <ion-card *ngIf="routePath === 'assessments/' + recordId">
@@ -641,8 +690,18 @@ interface PortalDocument {
               </ion-card-content>
             </ion-card>
             <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
-              <ion-card-header><ion-card-title>Prior-art assessment</ion-card-title></ion-card-header>
-              <ion-card-content>
+              <ion-card-header><ion-card-title>Patent assessment · Phase 1</ion-card-title></ion-card-header>
+              <div class="patent-assessment-tabs" role="tablist" aria-label="Patent assessment sections">
+                <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'priorArt'"
+                  [class.active]="patentAssessmentTab === 'priorArt'" (click)="patentAssessmentTab = 'priorArt'">Prior Art</button>
+                <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'fto'"
+                  [class.active]="patentAssessmentTab === 'fto'" (click)="patentAssessmentTab = 'fto'">FTO</button>
+                <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'searchReport'"
+                  [class.active]="patentAssessmentTab === 'searchReport'" (click)="patentAssessmentTab = 'searchReport'">Search Report</button>
+                <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'recommendation'"
+                  [class.active]="patentAssessmentTab === 'recommendation'" (click)="patentAssessmentTab = 'recommendation'">Assessment Recommendation</button>
+              </div>
+              <ion-card-content *ngIf="patentAssessmentTab === 'priorArt'">
                 <p>Record the search, relevant prior art and its implications for the invention.</p>
                 <p *ngIf="priorArtLoading">Loading prior-art assessment…</p>
                 <ion-text color="danger" *ngIf="priorArtError"><p role="alert">{{ priorArtError }}</p></ion-text>
@@ -662,8 +721,83 @@ interface PortalDocument {
                   [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
                   (commentAdded)="markCommented($event)"></app-window-commenter>
               </ion-card-content>
+              <ion-card-content *ngIf="patentAssessmentTab === 'fto'">
+                <h3>FTO <small>(Freedom to Operate)</small></h3>
+                <ion-textarea label="Freedom to Operate assessment" labelPlacement="stacked"
+                  [(ngModel)]="freedomToOperateAssessment" [maxlength]="10000" [autoGrow]="true"
+                  [disabled]="!assessmentEditable"></ion-textarea>
+                <ion-textarea label="Comments" labelPlacement="stacked"
+                  [(ngModel)]="freedomToOperateComments" [maxlength]="10000" [autoGrow]="true"
+                  [disabled]="!assessmentEditable"></ion-textarea>
+                <ion-text color="danger" *ngIf="freedomToOperateError"><p role="alert">{{ freedomToOperateError }}</p></ion-text>
+                <ion-button *ngIf="assessmentEditable" (click)="saveFreedomToOperate()"
+                  [disabled]="loading || !freedomToOperateAssessment.trim()">Save FTO assessment</ion-button>
+              </ion-card-content>
+              <ion-card-content *ngIf="patentAssessmentTab === 'searchReport'">
+                <h3>Search Report</h3>
+                <p *ngIf="searchReportDocumentId">
+                  Uploaded {{ searchReportUploadedAt ? (searchReportUploadedAt | date:'medium') : '' }}.
+                  <a [routerLink]="['/documents', searchReportDocumentId, 'view']">Open report</a>
+                </p>
+                <p *ngIf="!searchReportDocumentId">No search report has been uploaded.</p>
+                <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="searchReportComments"
+                  [maxlength]="10000" [autoGrow]="true" [disabled]="!assessmentEditable"></ion-textarea>
+                <ion-checkbox [(ngModel)]="searchReportVisibleToDiscloser" [disabled]="!assessmentEditable">
+                  Show report to discloser
+                </ion-checkbox>
+                <label class="search-report-upload" *ngIf="assessmentEditable">
+                  Upload Search Report (PDF)
+                  <input type="file" accept="application/pdf,.pdf" (change)="uploadSearchReport($event)">
+                </label>
+                <ion-text color="danger" *ngIf="searchReportError"><p role="alert">{{ searchReportError }}</p></ion-text>
+                <p *ngIf="searchReportSaved">Search report and visibility setting saved.</p>
+                <ion-button *ngIf="searchReportDocumentId && assessmentEditable" fill="outline"
+                  (click)="saveSearchReportVisibility()" [disabled]="loading">
+                  Save visibility setting
+                </ion-button>
+              </ion-card-content>
+              <ion-card-content *ngIf="patentAssessmentTab === 'recommendation'">
+                <h3>Assessment Recommendation</h3>
+                <ion-item>
+                  <ion-select label="Manager recommendation" labelPlacement="stacked" [(ngModel)]="patentRecommendation">
+                    <ion-select-option value="PROCEED">Proceed</ion-select-option>
+                    <ion-select-option value="MORE_INFORMATION_REQUIRED">More Information Required</ion-select-option>
+                    <ion-select-option value="REJECT">Reject</ion-select-option>
+                  </ion-select>
+                </ion-item>
+                <ion-textarea label="Recommendation comments" labelPlacement="stacked" [(ngModel)]="patentRecommendationComments"
+                  [maxlength]="4000" [autoGrow]="true"></ion-textarea>
+                <ng-container *ngIf="patentRecommendation === 'PROCEED'">
+                  <ion-input label="Law firm name" labelPlacement="stacked" [(ngModel)]="patentLawFirmName"></ion-input>
+                  <ion-input label="Attorney name" labelPlacement="stacked" [(ngModel)]="patentAttorneyName"></ion-input>
+                  <ion-input type="email" label="Attorney email" labelPlacement="stacked" [(ngModel)]="patentAttorneyEmail"></ion-input>
+                  <ion-input label="Attorney telephone" labelPlacement="stacked" [(ngModel)]="patentAttorneyTelephone"></ion-input>
+                  <p>Phase 2 remains unavailable until the required Senior Manager sign-off is recorded.</p>
+                </ng-container>
+                <ion-textarea *ngIf="patentRecommendation === 'MORE_INFORMATION_REQUIRED'"
+                  label="Information required from the discloser" labelPlacement="stacked"
+                  [(ngModel)]="patentInformationRequired" [maxlength]="4000" [autoGrow]="true"></ion-textarea>
+                <ion-text color="danger" *ngIf="patentRecommendationError"><p role="alert">{{ patentRecommendationError }}</p></ion-text>
+                <ion-button *ngIf="assessmentEditable" (click)="savePatentRecommendation()"
+                  [disabled]="loading || !patentRecommendation || !patentRecommendationComments.trim()
+                    || (patentRecommendation === 'MORE_INFORMATION_REQUIRED' && !patentInformationRequired.trim())
+                    || (patentRecommendation === 'PROCEED' && (!patentLawFirmName.trim() || !patentAttorneyName.trim()
+                      || !patentAttorneyEmail.trim() || !patentAttorneyTelephone.trim()))">Record recommendation</ion-button>
+                <h4>Recommendation history</h4>
+                <p *ngIf="recommendationLoading" role="status">Loading recommendations…</p>
+                <p *ngIf="recommendationError" role="alert">{{ recommendationError }}</p>
+                <article *ngFor="let item of patentRecommendations" class="recommendation-entry">
+                  <strong>{{ recommendationLabel(item.recommendation) }}</strong>
+                  · {{ item.createdBy }} · {{ item.createdAt | date:'medium' }}
+                  <p>{{ item.comments }}</p>
+                  <p *ngIf="item.informationRequired">Information required: {{ item.informationRequired }}</p>
+                  <p *ngIf="item.lawFirmName || item.attorneyName">
+                    {{ item.lawFirmName }} · {{ item.attorneyName }} · {{ item.attorneyEmail }} · {{ item.attorneyTelephone }}
+                  </p>
+                </article>
+              </ion-card-content>
             </ion-card>
-            <ion-card *ngIf="assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
+            <ion-card *ngIf="assessmentAwaitingSignOff && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
               <ion-card-header><ion-card-title>Senior Manager sign-off</ion-card-title></ion-card-header>
               <ion-card-content>
                 <ion-item>
@@ -736,7 +870,7 @@ interface PortalDocument {
             <app-window-commenter *ngFor="let window of pbrWindows"
               [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
               (commentAdded)="markCommented($event)"></app-window-commenter>
-            <ion-card *ngIf="isPbrAssessment && assessmentEditable && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
+            <ion-card *ngIf="assessmentAwaitingSignOff && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
               <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
               <ion-card-content>
                 <ion-item>
@@ -767,6 +901,22 @@ interface PortalDocument {
             <app-country-picker [(selectedIds)]="selectedCountryIds"></app-country-picker>
             <ion-button (click)="create()" [disabled]="!selectedCountryIds.length || loading">
               Save selected countries
+            </ion-button>
+            <p *ngIf="countrySelectionSaved" role="status">Selected countries are saved.</p>
+            <ion-button *ngIf="countrySelectionSaved && routePath.startsWith('pbr/strategy/')"
+              [routerLink]="['/pbr/strategy', recordId, 'close']">
+              Continue to PBR application
+            </ion-button>
+          </section>
+
+          <section *ngIf="isPbrStrategyClose">
+            <h2>Complete PBR strategy</h2>
+            <p *ngIf="closedPbrApplicationId" role="status">
+              The PBR application request was created (application #{{ closedPbrApplicationId }}).
+            </p>
+            <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+            <ion-button *ngIf="!closedPbrApplicationId" (click)="closePbrStrategy()" [disabled]="loading">
+              {{ loading ? 'Creating request…' : 'Create PBR application request' }}
             </ion-button>
           </section>
 
@@ -1002,6 +1152,14 @@ interface PortalDocument {
     .record-table tbody tr:last-child th,.record-table tbody tr:last-child td { border-bottom:0; }
     .record-table ion-button { margin:0; white-space:nowrap; }
     .table-caption { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .patent-assessment-tabs { display:flex; flex-wrap:wrap; gap:4px; padding:0 16px; border-bottom:1px solid var(--app-border); }
+    .patent-assessment-tabs button { border:0; border-bottom:3px solid transparent; padding:10px 12px; background:transparent; color:var(--app-text-secondary); cursor:pointer; }
+    .patent-assessment-tabs button.active { border-bottom-color:var(--ion-color-primary); color:var(--ion-color-primary); font-weight:650; }
+    .patent-assessment-tabs button:focus-visible { outline:2px solid var(--ion-color-primary); outline-offset:2px; }
+    .search-report-upload { display:block; margin:16px 0; color:var(--app-text-secondary); }
+    .search-report-upload input { display:block; margin-top:8px; max-width:100%; }
+    .recommendation-entry { margin:12px 0; padding:12px; border:1px solid var(--app-border-light); border-radius:6px; overflow-wrap:anywhere; }
+    .recommendation-entry p { margin:6px 0 0; white-space:pre-wrap; }
     .record-card { margin:0; box-shadow:var(--app-shadow-sm); transition:box-shadow 180ms ease, transform 180ms ease; }
     .record-card ion-card-content { padding:18px; }
     .record-card h2 { margin:0 0 12px; color:var(--app-text); font-size:15px; font-weight:650; }
@@ -1027,6 +1185,7 @@ export class WorkflowPageComponent {
   private readonly router = inject(Router);
   private readonly api = inject(ApiService);
   private readonly assessments = inject(AssessmentService);
+  private readonly patent = inject(PatentService);
   private readonly documents = inject(DocumentService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly auth = inject(AuthService);
@@ -1054,8 +1213,10 @@ export class WorkflowPageComponent {
   readonly isDisclosure = this.routePath.startsWith('disclosures') || this.isNewDisclosure;
   readonly isAssessment = this.routePath.startsWith('assessments');
   readonly isAssessmentSubmit = /^assessments\/\d+\/submit$/.test(this.routePath);
-  readonly isAssessmentCreation = this.routePath.endsWith('/assessments/new');
+  readonly isAssessmentCreation = this.routePath === 'assessments/new' || this.routePath.endsWith('/assessments/new');
+  readonly canChooseAssessmentDisclosure = this.routePath === 'assessments/new';
   readonly isPbrAssessment = this.routePath.startsWith('pbr/assessment');
+  readonly isPbrStrategyClose = /^pbr\/strategy\/\d+\/close$/.test(this.routePath);
   readonly isCountrySelection = this.routePath.endsWith('/countries');
   readonly isPatent = this.routePath.startsWith('patents');
   readonly isPatentAssessment = /^patents\/assessment\/\d+$/.test(this.routePath);
@@ -1114,10 +1275,17 @@ export class WorkflowPageComponent {
   decisionHistoryError = '';
   protectionMechanisms: ProtectionMechanism[] = [];
   selectedProtectionMechanismId: number | null = null;
+  selectedAssessmentDisclosureId: number | null = null;
+  eligibleAssessmentDisclosures: AssessmentDisclosureOption[] = [];
+  assessmentDisclosureLoading = false;
+  assessmentDisclosureError = '';
+  assessmentProtectionChangeReason = '';
   readonly nationalities = [...iso31661].sort((a, b) => a.name.localeCompare(b.name));
   private readonly commentedWindowKeys = new Set<string>();
   signatureData = '';
   selectedCountryIds: number[] = [];
+  countrySelectionSaved = false;
+  closedPbrApplicationId: number | null = null;
   pbr = {
     varietyOverview: '',
     innovationNovelty: '',
@@ -1190,6 +1358,27 @@ export class WorkflowPageComponent {
   assessmentDisclosureTitle = '';
   assessmentMechanismName = '';
   priorArtReview = '';
+  patentAssessmentTab: 'priorArt' | 'fto' | 'searchReport' | 'recommendation' = 'priorArt';
+  freedomToOperateAssessment = '';
+  freedomToOperateComments = '';
+  freedomToOperateError = '';
+  searchReportDocumentId: number | null = null;
+  searchReportUploadedAt = '';
+  searchReportVisibleToDiscloser = false;
+  searchReportComments = '';
+  searchReportError = '';
+  searchReportSaved = false;
+  patentRecommendation: PatentAssessmentRecommendation['recommendation'] | '' = '';
+  patentRecommendationComments = '';
+  patentInformationRequired = '';
+  patentLawFirmName = '';
+  patentAttorneyName = '';
+  patentAttorneyEmail = '';
+  patentAttorneyTelephone = '';
+  patentRecommendations: PatentAssessmentRecommendation[] = [];
+  recommendationLoading = false;
+  recommendationError = '';
+  patentRecommendationError = '';
   priorArtLegacyFields: Record<string, unknown> | null = null;
   priorArtLoading = false;
   priorArtReady = false;
@@ -1227,6 +1416,7 @@ export class WorkflowPageComponent {
     } else {
       if (this.endpoint && !this.canCreate) this.load();
       if (this.isAssessmentCreation || this.isNewDisclosure) this.loadProtectionMechanisms();
+      if (this.isAssessmentCreation) this.loadEligibleAssessmentDisclosures();
       if (this.isPatentAssessment || this.isAssessmentSubmit) this.loadAssessmentHeading();
     }
   }
@@ -1283,6 +1473,25 @@ export class WorkflowPageComponent {
     });
   }
 
+  closePbrStrategy(): void {
+    if (!this.recordId || this.loading || this.closedPbrApplicationId) return;
+    this.loading = true;
+    this.error = '';
+    this.api.post<{ application: { id: number } }>(`/pbr/strategy/${this.recordId}/close`, {}).subscribe({
+      next: (result) => {
+        this.closedPbrApplicationId = result.application.id;
+        this.loading = false;
+        this.load();
+      },
+      error: (error: unknown) => {
+        console.error('PBR strategy could not be completed', error);
+        this.error = 'Could not create the PBR application request.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
   /** Each portfolio bar is this category's share of the total IP assets tracked by the portal. */
   portfolioPercent(count: number): number {
     const total = this.dashboardMetrics?.totalIpAssets ?? 0;
@@ -1314,7 +1523,11 @@ export class WorkflowPageComponent {
 
   get assessmentEditable(): boolean {
     const status = this.isPatentAssessment ? this.patentAssessmentStatus : this.assessmentStatus;
-    return status === 'IN_PROGRESS' || status === 'SUBMITTED';
+    return status === 'IN_PROGRESS';
+  }
+
+  get assessmentAwaitingSignOff(): boolean {
+    return this.assessmentStatus === 'SUBMITTED' || this.patentAssessmentStatus === 'SUBMITTED';
   }
 
   private loadAssessmentHeading(): void {
@@ -1338,6 +1551,57 @@ export class WorkflowPageComponent {
   get selectedProtectionType(): string {
     const mechanism = this.protectionMechanisms.find((item) => item.id === this.selectedProtectionMechanismId);
     return mechanism?.code === 'PBR' ? 'PBR' : mechanism?.name ?? '';
+  }
+
+  get selectedAssessmentDisclosure(): AssessmentDisclosureOption | null {
+    return this.eligibleAssessmentDisclosures.find((item) => item.id === this.selectedAssessmentDisclosureId) ?? null;
+  }
+
+  get assessmentProtectionOverride(): boolean {
+    const screenedId = this.selectedAssessmentDisclosure?.screeningProtectionMechanismId ?? null;
+    return screenedId !== null && this.selectedProtectionMechanismId !== null
+      && screenedId !== this.selectedProtectionMechanismId;
+  }
+
+  private loadEligibleAssessmentDisclosures(): void {
+    this.assessmentDisclosureLoading = true;
+    this.assessmentDisclosureError = '';
+    this.assessments.eligibleDisclosures().subscribe({
+      next: (disclosures) => {
+        this.eligibleAssessmentDisclosures = disclosures;
+        if (this.recordId) this.selectedAssessmentDisclosureId = this.recordId;
+        this.selectRequestedAssessmentMechanism();
+        this.assessmentDisclosureLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Eligible disclosures could not be loaded for assessment creation', error);
+        this.assessmentDisclosureError = 'Could not load submitted disclosures. Retry the page before creating an assessment.';
+        this.assessmentDisclosureLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  onAssessmentDisclosureChange(): void {
+    this.assessmentProtectionChangeReason = '';
+    this.selectRequestedAssessmentMechanism();
+  }
+
+  private selectRequestedAssessmentMechanism(): void {
+    const screenedId = this.selectedAssessmentDisclosure?.screeningProtectionMechanismId ?? null;
+    this.selectedProtectionMechanismId = screenedId;
+  }
+
+  existingAssessmentTypes(disclosure: AssessmentDisclosureOption): string {
+    const ids = disclosure.existingAssessmentMechanismIds.split(',').filter(Boolean);
+    if (!ids.length) return 'None';
+    return ids.map((id) => this.protectionMechanisms.find((mechanism) => mechanism.id === Number(id))?.name ?? 'Unknown')
+      .join(', ');
+  }
+
+  hasExistingAssessment(disclosure: AssessmentDisclosureOption, mechanismId: number): boolean {
+    return disclosure.existingAssessmentMechanismIds.split(',').includes(String(mechanismId));
   }
 
   get disclosureFormTitle(): string {
@@ -1591,10 +1855,23 @@ export class WorkflowPageComponent {
     request.subscribe({
       next: (result) => {
         this.rows = Array.isArray(result) ? result : result.items ?? result.data
-          ?? (this.isDisclosure && this.recordId && result['disclosure'] ? [result['disclosure']] : [result]);
+          ?? (this.isDisclosure && this.recordId && result['disclosure'] ? [result['disclosure']]
+            : this.isPbrStrategyClose && result['pbr'] ? [result['pbr']] : [result]);
         this.loaded = true;
         this.loading = false;
-        if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') this.loadPriorArt();
+        if (this.isCountrySelection && this.routePath.startsWith('pbr/strategy/')) {
+          this.selectedCountryIds = this.rows.map((row) => this.asRecord(row)['id'])
+            .filter((id): id is number => typeof id === 'number' && Number.isInteger(id));
+          this.countrySelectionSaved = this.selectedCountryIds.length > 0;
+        }
+        if (this.isPbrStrategyClose) {
+          const applicationId = this.asRecord(this.rows[0])['applicationId'];
+          this.closedPbrApplicationId = typeof applicationId === 'number' ? applicationId : null;
+        }
+        if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') {
+          this.loadPriorArt();
+          this.loadPatentRecommendations();
+        }
         if (this.isPbrAssessment || (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PBR')) this.loadPbr();
         if (this.recordId && this.routePath === `assessments/${this.recordId}`) this.loadDecisionHistory();
         if (this.routePath === `patents/cases/${this.recordId}`) this.loadPatentContext();
@@ -1684,13 +1961,18 @@ export class WorkflowPageComponent {
     if (!this.recordId || this.loading || !this.strategyValid) return;
     this.loading = true;
     this.error = '';
-    this.api.post(`/assessments/${this.recordId}/patent/strategy`, {
+    this.api.post<{ strategy: { id: number } }>(`/assessments/${this.recordId}/patent/strategy`, {
       recommendation: this.patentStrategy.recommendation.trim(),
       jurisdictionIds: this.patentStrategy.jurisdictionIds
     }).subscribe({
-      next: () => {
+      next: (result) => {
         this.loading = false;
-        void this.router.navigate(['/patents/strategy', this.recordId, 'cases']);
+        if (!Number.isInteger(result.strategy?.id) || result.strategy.id <= 0) {
+          this.error = 'The filing strategy was saved, but the server did not return its identifier.';
+          this.changeDetector.markForCheck();
+          return;
+        }
+        void this.router.navigate(['/patents/strategy', result.strategy.id, 'cases']);
       },
       error: (error: unknown) => {
         console.error('Patent strategy could not be saved', error);
@@ -1826,10 +2108,24 @@ export class WorkflowPageComponent {
     this.priorArtReady = false;
     this.priorArtSaved = false;
     this.priorArtError = '';
-    this.api.get<{ assessment: { priorArtJson: string | null } }>(`/assessments/${this.recordId}/patent`).subscribe({
+    this.api.get<{ assessment: {
+      priorArtJson: string | null;
+      freedomToOperateAssessment: string | null;
+      freedomToOperateComments: string | null;
+      searchReportDocumentId: number | null;
+      searchReportVisibleToDiscloser: boolean;
+      searchReportComments: string | null;
+      searchReportUploadedAt: string | null;
+    } }>(`/assessments/${this.recordId}/patent`).subscribe({
       next: (response) => {
         try {
           const raw = response.assessment.priorArtJson;
+          this.freedomToOperateAssessment = response.assessment.freedomToOperateAssessment ?? '';
+          this.freedomToOperateComments = response.assessment.freedomToOperateComments ?? '';
+          this.searchReportDocumentId = response.assessment.searchReportDocumentId ?? null;
+          this.searchReportVisibleToDiscloser = response.assessment.searchReportVisibleToDiscloser === true;
+          this.searchReportComments = response.assessment.searchReportComments ?? '';
+          this.searchReportUploadedAt = response.assessment.searchReportUploadedAt ?? '';
           const value: unknown = raw === null ? {} : JSON.parse(raw);
           if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid prior-art record');
           const record = value as Record<string, unknown>;
@@ -1851,6 +2147,9 @@ export class WorkflowPageComponent {
         if (error instanceof HttpErrorResponse && error.status === 404) {
           this.priorArtReview = '';
           this.priorArtLegacyFields = null;
+          this.freedomToOperateAssessment = '';
+          this.freedomToOperateComments = '';
+          this.searchReportDocumentId = null;
           this.priorArtReady = true;
         } else {
           console.error('Prior-art assessment could not be loaded', error);
@@ -1860,6 +2159,129 @@ export class WorkflowPageComponent {
         this.changeDetector.markForCheck();
       }
     });
+  }
+
+  private loadPatentRecommendations(): void {
+    this.recommendationLoading = true;
+    this.recommendationError = '';
+    this.patent.recommendations(this.recordId).subscribe({
+      next: (recommendations) => {
+        this.patentRecommendations = recommendations;
+        this.recommendationLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Patent assessment recommendations could not be loaded', error);
+        this.recommendationError = 'Could not load recommendation history.';
+        this.recommendationLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  saveFreedomToOperate(): void {
+    if (!this.recordId || !this.assessmentEditable || !this.freedomToOperateAssessment.trim() || this.loading) return;
+    this.loading = true;
+    this.freedomToOperateError = '';
+    this.patent.saveFreedomToOperate(this.recordId, {
+      assessment: this.freedomToOperateAssessment.trim(),
+      comments: this.freedomToOperateComments.trim() || undefined
+    }).subscribe({
+      next: () => { this.loading = false; this.changeDetector.markForCheck(); },
+      error: (error: unknown) => {
+        console.error('Freedom to Operate assessment could not be saved', error);
+        this.freedomToOperateError = 'Could not save the Freedom to Operate assessment.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  uploadSearchReport(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file || !this.recordId || !this.assessmentEditable || this.loading) return;
+    this.loading = true;
+    this.searchReportError = '';
+    this.searchReportSaved = false;
+    this.patent.uploadSearchReport(this.recordId, file, this.searchReportVisibleToDiscloser, this.searchReportComments)
+      .subscribe({
+        next: (response) => {
+          this.searchReportDocumentId = response.document.id;
+          this.searchReportUploadedAt = new Date().toISOString();
+          this.loading = false;
+          this.searchReportSaved = true;
+          this.changeDetector.markForCheck();
+        },
+        error: (error: unknown) => {
+          console.error('Patent search report could not be uploaded', error);
+          this.searchReportError = 'Could not upload the search report. Use a valid PDF and retry.';
+          this.loading = false;
+          this.changeDetector.markForCheck();
+        }
+      });
+  }
+
+  saveSearchReportVisibility(): void {
+    if (!this.recordId || !this.searchReportDocumentId || !this.assessmentEditable || this.loading) return;
+    this.loading = true;
+    this.searchReportError = '';
+    this.patent.setSearchReportVisibility(this.recordId, this.searchReportVisibleToDiscloser).subscribe({
+      next: () => { this.loading = false; this.searchReportSaved = true; this.changeDetector.markForCheck(); },
+      error: (error: unknown) => {
+        console.error('Search report visibility could not be updated', error);
+        this.searchReportError = 'Could not update search report visibility.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  savePatentRecommendation(): void {
+    if (!this.recordId || !this.assessmentEditable || !this.patentRecommendation
+      || !this.patentRecommendationComments.trim() || this.loading) return;
+    const payload: PatentAssessmentRecommendationInput = {
+      recommendation: this.patentRecommendation,
+      comments: this.patentRecommendationComments.trim()
+    };
+    if (this.patentRecommendation === 'MORE_INFORMATION_REQUIRED') {
+      if (!this.patentInformationRequired.trim()) return;
+      payload.informationRequired = this.patentInformationRequired.trim();
+    }
+    if (this.patentRecommendation === 'PROCEED') {
+      if (!this.patentLawFirmName.trim() || !this.patentAttorneyName.trim()
+        || !this.patentAttorneyEmail.trim() || !this.patentAttorneyTelephone.trim()) return;
+      Object.assign(payload, {
+        lawFirmName: this.patentLawFirmName.trim(),
+        attorneyName: this.patentAttorneyName.trim(),
+        attorneyEmail: this.patentAttorneyEmail.trim(),
+        attorneyTelephone: this.patentAttorneyTelephone.trim()
+      });
+    }
+    this.loading = true;
+    this.patentRecommendationError = '';
+    this.patent.addRecommendation(this.recordId, payload).subscribe({
+      next: () => {
+        this.patentRecommendationComments = '';
+        this.patentInformationRequired = '';
+        this.loading = false;
+        this.load();
+        this.loadPatentRecommendations();
+      },
+      error: (error: unknown) => {
+        console.error('Patent assessment recommendation could not be saved', error);
+        this.patentRecommendationError = 'Could not save the recommendation. Check the required fields and retry.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  recommendationLabel(value: PatentAssessmentRecommendation['recommendation']): string {
+    switch (value) {
+      case 'PROCEED': return 'Proceed';
+      case 'MORE_INFORMATION_REQUIRED': return 'More Information Required';
+      case 'REJECT': return 'Reject';
+    }
   }
 
   private loadPbr(): void {
@@ -2091,8 +2513,21 @@ export class WorkflowPageComponent {
         ? this.api.patch(this.apiEndpoint, payload)
         : this.api.post(this.apiEndpoint, payload);
     request.subscribe({
-      next: () => {
+      next: (result) => {
         this.loading = false;
+        if (this.routePath.startsWith('pbr/strategy/') && this.routePath.endsWith('/create')) {
+          const strategyId = this.asRecord(this.asRecord(result)['strategy'])['id'];
+          if (typeof strategyId !== 'number' || !Number.isInteger(strategyId) || strategyId <= 0) {
+            this.error = 'The PBR strategy was created, but the server did not return its identifier.';
+            this.changeDetector.markForCheck();
+            return;
+          }
+          void this.router.navigate(['/pbr/strategy', strategyId, 'countries']);
+          return;
+        }
+        if (this.isCountrySelection && this.routePath.startsWith('pbr/strategy/')) {
+          this.countrySelectionSaved = true;
+        }
         this.load();
       },
       error: (error: unknown) => {
@@ -2129,13 +2564,18 @@ export class WorkflowPageComponent {
   }
 
   async createAssessment(): Promise<void> {
-    if (!this.recordId || !this.selectedProtectionMechanismId || this.loading) return;
+    const disclosureId = this.selectedAssessmentDisclosureId ?? (this.recordId || null);
+    if (!disclosureId || !this.selectedProtectionMechanismId || this.loading
+      || (this.assessmentProtectionOverride && !this.assessmentProtectionChangeReason.trim())
+      || (this.selectedAssessmentDisclosure && this.hasExistingAssessment(this.selectedAssessmentDisclosure, this.selectedProtectionMechanismId))) return;
     this.loading = true;
     this.error = '';
     try {
-      const response = await firstValueFrom(this.assessments.create(this.recordId, {
-        protectionMechanismId: this.selectedProtectionMechanismId
-      })) as { assessment?: { id: number } };
+      const response = await firstValueFrom(this.assessments.createFromDisclosure({
+        disclosureId,
+        protectionMechanismId: this.selectedProtectionMechanismId,
+        ...(this.assessmentProtectionOverride ? { reason: this.assessmentProtectionChangeReason.trim() } : {})
+      }));
       if (!response.assessment?.id) throw new Error('The backend did not return the assessment identifier.');
       await this.router.navigate(['/assessments', response.assessment.id]);
     } catch (error: unknown) {
@@ -2168,13 +2608,14 @@ export class WorkflowPageComponent {
     if (!this.recordId || this.loading || !this.decision || !this.decisionComments.trim()) return;
     this.loading = true;
     this.error = '';
-    this.api.post(`/assessments/${this.recordId}/decision`, {
+    this.assessments.signOff(this.recordId, {
       decision: this.decision,
       comments: this.decisionComments.trim()
     }).subscribe({
       next: () => {
         this.loading = false;
         this.load();
+        this.loadDecisionHistory();
       },
       error: (error: unknown) => {
         console.error('Senior decision could not be recorded', error);

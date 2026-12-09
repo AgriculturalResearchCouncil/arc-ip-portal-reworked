@@ -117,6 +117,16 @@ CREATE TABLE IF NOT EXISTS assessments (
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS disclosure_screenings (
+  disclosureId INTEGER PRIMARY KEY REFERENCES disclosures(id),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','COMPLETE')),
+  selectedProtectionMechanismId INTEGER REFERENCES ProtectionMechanisms(id),
+  comments TEXT,
+  protectionMechanismChangeReason TEXT,
+  screenedBy INTEGER REFERENCES users(id),
+  screenedAt TEXT,
+  updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS assessment_comments (
   id INTEGER PRIMARY KEY,
   assessmentId INTEGER NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
@@ -191,8 +201,30 @@ CREATE TABLE IF NOT EXISTS patent_assessments (
   id INTEGER PRIMARY KEY,
   assessmentId INTEGER NOT NULL UNIQUE REFERENCES assessments(id) ON DELETE CASCADE,
   priorArtJson TEXT CHECK(priorArtJson IS NULL OR json_valid(priorArtJson)),
+  freedomToOperateAssessment TEXT,
+  freedomToOperateComments TEXT,
+  searchReportDocumentId INTEGER REFERENCES documents(id),
+  searchReportVisibleToDiscloser INTEGER NOT NULL DEFAULT 0 CHECK(searchReportVisibleToDiscloser IN (0,1)),
+  searchReportComments TEXT,
+  searchReportUploadedBy INTEGER REFERENCES users(id),
+  searchReportUploadedAt TEXT,
   updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS patent_assessment_recommendations (
+  id INTEGER PRIMARY KEY,
+  assessmentId INTEGER NOT NULL REFERENCES assessments(id),
+  recommendation TEXT NOT NULL CHECK(recommendation IN ('PROCEED','MORE_INFORMATION_REQUIRED','REJECT')),
+  comments TEXT NOT NULL,
+  informationRequired TEXT,
+  lawFirmName TEXT,
+  attorneyName TEXT,
+  attorneyEmail TEXT,
+  attorneyTelephone TEXT,
+  createdBy INTEGER NOT NULL REFERENCES users(id),
+  createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS IX_patent_assessment_recommendations_assessment
+  ON patent_assessment_recommendations(assessmentId,createdAt,id);
 CREATE TABLE IF NOT EXISTS patent_strategies (
   id INTEGER PRIMARY KEY,
   assessmentId INTEGER NOT NULL REFERENCES assessments(id),
@@ -204,6 +236,7 @@ CREATE TABLE IF NOT EXISTS patent_cases (
   id INTEGER PRIMARY KEY,
   parentCaseId INTEGER REFERENCES patent_cases(id),
   disclosureId INTEGER NOT NULL REFERENCES disclosures(id),
+  assessmentId INTEGER REFERENCES assessments(id),
   pbrApplicationId INTEGER REFERENCES pbr_applications(id),
   strategyId INTEGER REFERENCES patent_strategies(id),
   attorneyUserId INTEGER REFERENCES users(id),

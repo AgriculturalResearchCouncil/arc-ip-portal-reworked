@@ -38,6 +38,19 @@ async function requirePriorReview(transaction, id, mechanismCode) {
         if (!result.recordset[0]?.review?.trim()) {
             throw new errors_1.HttpError(409, "Save a written patent prior-art review before submitting or signing off", "workflow_conflict");
         }
+        const phaseOne = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query(`SELECT
+          CASE WHEN EXISTS(SELECT 1 FROM dbo.patent_assessments WHERE assessmentId=@id
+            AND LEN(LTRIM(RTRIM(COALESCE(freedomToOperateAssessment,''))))>0) THEN 1 ELSE 0 END AS hasFto,
+          CASE WHEN EXISTS(SELECT 1 FROM dbo.patent_assessments WHERE assessmentId=@id
+            AND searchReportDocumentId IS NOT NULL) THEN 1 ELSE 0 END AS hasSearchReport,
+          CASE WHEN EXISTS(SELECT 1 FROM dbo.patent_assessment_recommendations WHERE assessmentId=@id)
+            THEN 1 ELSE 0 END AS hasRecommendation`);
+        if (!phaseOne.recordset[0].hasFto)
+            throw new errors_1.HttpError(409, "Save the Freedom to Operate assessment before submitting or signing off", "workflow_conflict");
+        if (!phaseOne.recordset[0].hasSearchReport)
+            throw new errors_1.HttpError(409, "Upload a search report before submitting or signing off", "workflow_conflict");
+        if (!phaseOne.recordset[0].hasRecommendation)
+            throw new errors_1.HttpError(409, "Record a patent assessment recommendation before submitting or signing off", "workflow_conflict");
     }
     else if (mechanismCode === "PBR") {
         const result = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query(`SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.pbr_assessments WHERE assessmentId=@id
@@ -58,8 +71,8 @@ async function saveComment(id, windowKey, comment, userId) {
     await transaction.begin();
     try {
         const assessment = await lockAssessment(transaction, id);
-        if (assessment.status === "SIGNED_OFF" || assessment.seniorSignedAt) {
-            throw new errors_1.HttpError(409, "Signed-off assessments are immutable", "workflow_conflict");
+        if (assessment.status !== "IN_PROGRESS" || assessment.seniorSignedAt) {
+            throw new errors_1.HttpError(409, "Assessment comments can only be changed while it is in progress or after a senior-manager return", "workflow_conflict");
         }
         const result = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).input("windowKey", pool_1.sql.NVarChar(80), windowKey)
             .input("comment", pool_1.sql.NVarChar(pool_1.sql.MAX), comment).input("userId", pool_1.sql.Int, userId)
@@ -99,13 +112,35 @@ async function submitAssessment(id, userId, action) {
     }
 }
 router.get("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
-    const assessments = await (0, query_1.query)(`SELECT a.*,u.displayName AS assessorName,d.title AS disclosureTitle,
+    const assessments = await (0, query_1.query)(`SELECT a.*,assessor.displayName AS assessorName,
+    discloser.displayName AS discloserName,d.title AS disclosureTitle,
+    requestedMechanism.name AS requestedProtectionMechanismName,
     mechanism.code AS mechanismCode,mechanism.name AS mechanismName
-    FROM dbo.assessments a JOIN dbo.users u ON u.id=a.assessorId
+    FROM dbo.assessments a
     JOIN dbo.disclosures d ON d.id=a.disclosureId
+    JOIN dbo.users assessor ON assessor.id=a.assessorId
+    JOIN dbo.users discloser ON discloser.id=d.createdBy
+    LEFT JOIN dbo.ProtectionMechanisms requestedMechanism ON requestedMechanism.id=d.requestedProtectionMechanismId
     LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
     ORDER BY a.createdAt DESC`);
     res.json(assessments.recordset);
+}));
+router.get("/eligible-disclosures", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+    const disclosures = await (0, query_1.query)(`SELECT d.id,d.title,d.status,d.requestedProtectionMechanismId,
+    discloser.displayName AS discloserName,requestedMechanism.name AS requestedProtectionMechanismName,
+    screening.selectedProtectionMechanismId AS screeningProtectionMechanismId,
+    screeningMechanism.name AS screeningProtectionMechanismName,
+    screening.protectionMechanismChangeReason,
+    COALESCE((SELECT STRING_AGG(CONVERT(VARCHAR(10),existing.protectionMechanismId),',')
+      FROM dbo.assessments existing WHERE existing.disclosureId=d.id),'') AS existingAssessmentMechanismIds
+    FROM dbo.disclosures d
+    JOIN dbo.users discloser ON discloser.id=d.createdBy
+    JOIN dbo.disclosure_screenings screening ON screening.disclosureId=d.id AND screening.status='COMPLETE'
+    LEFT JOIN dbo.ProtectionMechanisms requestedMechanism ON requestedMechanism.id=d.requestedProtectionMechanismId
+    LEFT JOIN dbo.ProtectionMechanisms screeningMechanism ON screeningMechanism.id=screening.selectedProtectionMechanismId
+    WHERE d.status IN ('SUBMITTED','UNDER_REVIEW')
+    ORDER BY d.submittedAt DESC,d.id DESC`);
+    res.json(disclosures.recordset);
 }));
 router.get("/:id", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
@@ -118,11 +153,12 @@ router.get("/:id", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHan
     res.json(result.recordset[0]);
 }));
 router.post("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const { disclosureId, protectionMechanismId } = (0, validation_1.parseBody)(zod_1.z.object({
+    const { disclosureId, protectionMechanismId, reason } = (0, validation_1.parseBody)(zod_1.z.object({
         disclosureId: validation_1.idSchema,
-        protectionMechanismId: validation_1.idSchema
+        protectionMechanismId: validation_1.idSchema,
+        reason: zod_1.z.string().trim().max(2000).optional()
     }), req.body);
-    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id);
+    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id, reason);
     res.status(201).json({ assessment });
 }));
 router.get("/:id/comments", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
@@ -169,10 +205,11 @@ router.put("/:id", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHan
         res.json({ assessment });
         return;
     }
-    const result = await (0, query_1.query)("UPDATE dbo.assessments SET status=COALESCE(@status,status),submittedAt=CASE WHEN @status='SUBMITTED' THEN SYSUTCDATETIME() ELSE submittedAt END,updatedAt=SYSUTCDATETIME() OUTPUT inserted.* WHERE id=@id AND seniorSignedAt IS NULL", (request) => request.input("id", pool_1.sql.Int, id).input("status", pool_1.sql.NVarChar(30), status ?? null));
+    const result = await (0, query_1.query)("SELECT id,status,seniorSignedAt FROM dbo.assessments WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
-        throw new errors_1.HttpError(404, "Assessment not found or signed off", "not_found");
-    await (0, audit_1.auditMutation)(req.user, "assessment.update", "assessment", id, { status });
+        throw new errors_1.HttpError(404, "Assessment not found", "not_found");
+    if (result.recordset[0].status !== "IN_PROGRESS" || result.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "Only a senior-manager return can move an assessment back to in progress", "workflow_conflict");
     res.json({ assessment: result.recordset[0] });
 }));
 router.post("/:id/submit", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {

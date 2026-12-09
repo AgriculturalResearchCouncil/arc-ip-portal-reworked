@@ -1,11 +1,56 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '../api/api.service';
 
+export interface PatentAssessmentRecommendation {
+  id: number;
+  assessmentId: number;
+  recommendation: 'PROCEED' | 'MORE_INFORMATION_REQUIRED' | 'REJECT';
+  comments: string;
+  informationRequired: string | null;
+  lawFirmName: string | null;
+  attorneyName: string | null;
+  attorneyEmail: string | null;
+  attorneyTelephone: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PatentAssessmentRecommendationInput {
+  recommendation: PatentAssessmentRecommendation['recommendation'];
+  comments: string;
+  informationRequired?: string;
+  lawFirmName?: string;
+  attorneyName?: string;
+  attorneyEmail?: string;
+  attorneyTelephone?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PatentService {
   private readonly api = inject(ApiService);
 
   saveAssessment(id: number, payload: unknown) { return this.api.put(`/assessments/${id}/patent`, payload); }
+  saveFreedomToOperate(id: number, payload: { assessment: string; comments?: string }) {
+    return this.api.patch(`/assessments/${id}/patent/freedom-to-operate`, payload);
+  }
+  uploadSearchReport(id: number, file: File, showToDiscloser: boolean, comments: string) {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('showToDiscloser', String(showToDiscloser));
+    if (comments.trim()) form.append('comments', comments.trim());
+    return this.api.post<{ document: { id: number }; assessment: Record<string, unknown> }>(
+      `/assessments/${id}/patent/search-report`, form);
+  }
+  setSearchReportVisibility(id: number, showToDiscloser: boolean) {
+    return this.api.patch(`/assessments/${id}/patent/search-report/visibility`, { showToDiscloser });
+  }
+  recommendations(id: number) {
+    return this.api.get<PatentAssessmentRecommendation[]>(`/assessments/${id}/patent/recommendations`);
+  }
+  addRecommendation(id: number, payload: PatentAssessmentRecommendationInput) {
+    return this.api.post<{ recommendation: PatentAssessmentRecommendation }>(
+      `/assessments/${id}/patent/recommendations`, payload);
+  }
   addPriorArtDocument(id: number, file: File) { return this.upload(`/assessments/${id}/patent/priorart-doc`, file); }
   createStrategy(id: number, payload: unknown) { return this.api.post(`/assessments/${id}/patent/strategy`, payload); }
   createCase(strategyId: number, payload: unknown) { return this.api.post(`/patent/strategy/${strategyId}/cases`, payload); }
@@ -14,6 +59,7 @@ export class PatentService {
   assignAttorney(id: number, attorneyUserId: number) {
     return this.api.post(`/patent/cases/${id}/attorney`, { attorneyUserId });
   }
+
   uploadCaseDocument(id: number, file: File) { return this.upload(`/patent/cases/${id}/documents`, file); }
   reviewCase(id: number, decision: 'Approve' | 'Reject', comments?: string) {
     return this.api.post(`/patent/cases/${id}/review`, { decision, comments });

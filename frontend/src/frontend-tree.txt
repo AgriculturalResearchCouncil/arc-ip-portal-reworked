@@ -1,0 +1,97 @@
+Folder PATH listing for volume Windows
+Volume serial number is 3E23-1648
+C:\USERS\NCUBEZ\ONEDRIVE - AGRICULTURAL RESEARCH COUNCIL\DOCUMENTS\GITHUB\ARC-IP-PORTAL-REWORKED\FRONTEND\SRC\APP
+¦   app-shell.component.ts
+¦   app.component.ts
+¦   app.routes.spec.ts
+¦   app.routes.ts
+¦   
++---core
+¦   +---api
+¦   ¦       api.service.ts
+¦   ¦       
+¦   +---auth
+¦   ¦       auth.guard.ts
+¦   ¦       auth.interceptor.ts
+¦   ¦       auth.models.ts
+¦   ¦       auth.service.ts
+¦   ¦       refresh.interceptor.ts
+¦   ¦       role.guard.ts
+¦   ¦       
+¦   +---search
+¦   ¦       search.models.ts
+¦   ¦       search.service.ts
+¦   ¦       search.spec.ts
+¦   ¦       
+¦   +---services
+¦           assessment.service.ts
+¦           country.service.ts
+¦           disclosure.service.ts
+¦           document.service.ts
+¦           notification.service.ts
+¦           patent.service.ts
+¦           pbr.service.ts
+¦           user.service.ts
+¦           
++---pages
+¦   ¦   asset-record-detail.component.spec.ts
+¦   ¦   asset-record-detail.component.ts
+¦   ¦   legacy-assets.component.spec.ts
+¦   ¦   legacy-assets.component.ts
+¦   ¦   protection-types.ts
+¦   ¦   protection-workflow.component.ts
+¦   ¦   workflow-navigation.spec.ts
+¦   ¦   workflow-page.component.ts
+¦   ¦   
+¦   +---admin
+¦   ¦       user-roles.component.spec.ts
+¦   ¦       user-roles.component.ts
+¦   ¦       
+¦   +---audit
+¦   ¦       audit-log.component.spec.ts
+¦   ¦       audit-log.component.ts
+¦   ¦       
+¦   +---auth
+¦   ¦       login-return.spec.ts
+¦   ¦       login.component.ts
+¦   ¦       session-expired.component.ts
+¦   ¦       
+¦   +---disclosures
+¦   ¦       assignment-list.component.spec.ts
+¦   ¦       assignment-list.component.ts
+¦   ¦       disclosure-assessments.component.spec.ts
+¦   ¦       disclosure-assessments.component.ts
+¦   ¦       disclosure-context.component.ts
+¦   ¦       disclosure-context.spec.ts
+¦   ¦       
+¦   +---documents
+¦   ¦       document-upload.component.spec.ts
+¦   ¦       document-upload.component.ts
+¦   ¦       document-viewer.component.ts
+¦   ¦       
+¦   +---notifications
+¦   ¦       notification-list.component.ts
+¦   ¦       notifications.spec.ts
+¦   ¦       
+¦   +---search
+¦           relationship-graph.component.ts
+¦           search-results.component.ts
+¦           
++---shared
+        arc-user-picker.component.spec.ts
+        arc-user-picker.component.ts
+        breadcrumbs.component.spec.ts
+        breadcrumbs.component.ts
+        comment-box.component.ts
+        country-picker.component.ts
+        file-upload.component.ts
+        global-search.component.ts
+        notification-bell.component.ts
+        signature-pad.component.spec.ts
+        signature-pad.component.ts
+        status-badge.component.ts
+        validators.spec.ts
+        validators.ts
+        window-commenter.component.ts
+        workflow-guidance.spec.ts
+        

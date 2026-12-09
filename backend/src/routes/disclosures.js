@@ -165,6 +165,101 @@ router.get("/:id/inventors/:inventorId/signature", (0, asyncHandler_1.asyncHandl
         data: signature.signatureData.toString("base64")
     });
 }));
+router.get("/:id/screening", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(`SELECT d.id AS disclosureId,d.title,d.status,
+       d.requestedProtectionMechanismId,requested.name AS requestedProtectionMechanismName,
+       screening.status AS screeningStatus,screening.selectedProtectionMechanismId,
+       selected.name AS selectedProtectionMechanismName,screening.comments,
+       screening.protectionMechanismChangeReason,screening.screenedAt,
+       screener.displayName AS screenedBy
+     FROM dbo.disclosures d
+     LEFT JOIN dbo.ProtectionMechanisms requested ON requested.id=d.requestedProtectionMechanismId
+     LEFT JOIN dbo.disclosure_screenings screening ON screening.disclosureId=d.id
+     LEFT JOIN dbo.ProtectionMechanisms selected ON selected.id=screening.selectedProtectionMechanismId
+     LEFT JOIN dbo.users screener ON screener.id=screening.screenedBy
+     WHERE d.id=@id`, (request) => request.input("id", pool_1.sql.Int, disclosureId));
+    if (!result.recordset[0])
+        throw new errors_1.HttpError(404, "Disclosure not found", "not_found");
+    res.json({ screening: result.recordset[0] });
+}));
+router.put("/:id/screening", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        selectedProtectionMechanismId: validation_1.idSchema,
+        comments: validation_1.nonEmptyString.max(4000),
+        protectionMechanismChangeReason: zod_1.z.string().trim().max(2000).optional()
+    }), req.body);
+    const pool = await (0, pool_1.getPool)();
+    const transaction = new pool_1.sql.Transaction(pool);
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    let originalMechanismId;
+    let previousMechanismId;
+    let selectedMechanismName;
+    try {
+        const disclosure = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, disclosureId)
+            .query(`SELECT d.status,d.requestedProtectionMechanismId,screening.selectedProtectionMechanismId AS previousMechanismId
+              FROM dbo.disclosures d WITH (UPDLOCK,HOLDLOCK)
+              LEFT JOIN dbo.disclosure_screenings screening ON screening.disclosureId=d.id
+              WHERE d.id=@id`);
+        const current = disclosure.recordset[0];
+        if (!current)
+            throw new errors_1.HttpError(404, "Disclosure not found", "not_found");
+        if (!["SUBMITTED", "UNDER_REVIEW"].includes(current.status))
+            throw new errors_1.HttpError(409, "Screening is available only after disclosure submission", "workflow_conflict");
+        originalMechanismId = current.requestedProtectionMechanismId;
+        previousMechanismId = current.previousMechanismId;
+        const mechanism = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, body.selectedProtectionMechanismId)
+            .query("SELECT id,name FROM dbo.ProtectionMechanisms WHERE id=@id AND isActive=1");
+        if (!mechanism.recordset[0])
+            throw new errors_1.HttpError(422, "Select an active protection mechanism", "invalid_protection_mechanism");
+        selectedMechanismName = mechanism.recordset[0].name;
+        const changedFromRequest = originalMechanismId !== null
+            && originalMechanismId !== body.selectedProtectionMechanismId;
+        if (changedFromRequest && !body.protectionMechanismChangeReason?.trim())
+            throw new errors_1.HttpError(422, "Provide a reason when changing the requested protection mechanism", "protection_change_reason_required");
+        await new pool_1.sql.Request(transaction).input("disclosureId", pool_1.sql.Int, disclosureId)
+            .input("status", pool_1.sql.NVarChar(20), "COMPLETE")
+            .input("mechanismId", pool_1.sql.Int, body.selectedProtectionMechanismId)
+            .input("comments", pool_1.sql.NVarChar(4000), body.comments)
+            .input("reason", pool_1.sql.NVarChar(2000), body.protectionMechanismChangeReason?.trim() ?? null)
+            .input("userId", pool_1.sql.Int, req.user.id)
+            .query(`MERGE dbo.disclosure_screenings WITH (HOLDLOCK) AS target
+             USING (SELECT @disclosureId AS disclosureId) AS source
+             ON target.disclosureId=source.disclosureId
+             WHEN MATCHED THEN UPDATE SET status=@status,selectedProtectionMechanismId=@mechanismId,
+               comments=@comments,protectionMechanismChangeReason=@reason,screenedBy=@userId,
+               screenedAt=SYSUTCDATETIME(),updatedAt=SYSUTCDATETIME()
+             WHEN NOT MATCHED THEN INSERT(disclosureId,status,selectedProtectionMechanismId,comments,
+               protectionMechanismChangeReason,screenedBy,screenedAt)
+               VALUES(@disclosureId,@status,@mechanismId,@comments,@reason,@userId,SYSUTCDATETIME());`);
+        await transaction.commit();
+    } catch (error) {
+        await transaction.rollback();
+        throw error;
+    }
+    await (0, audit_1.auditMutation)(req.user, "disclosure.screening.complete", "disclosure", disclosureId, {
+        requestedProtectionMechanismId: originalMechanismId,
+        previousScreeningMechanismId: previousMechanismId,
+        selectedProtectionMechanismId: body.selectedProtectionMechanismId,
+        selectedProtectionMechanismName: selectedMechanismName,
+        protectionMechanismChangeReason: body.protectionMechanismChangeReason?.trim() ?? null,
+        comments: body.comments
+    });
+    const result = await (0, query_1.query)(`SELECT d.id AS disclosureId,d.title,d.status,
+       d.requestedProtectionMechanismId,requested.name AS requestedProtectionMechanismName,
+       screening.status AS screeningStatus,screening.selectedProtectionMechanismId,
+       selected.name AS selectedProtectionMechanismName,screening.comments,
+       screening.protectionMechanismChangeReason,screening.screenedAt,
+       screener.displayName AS screenedBy
+     FROM dbo.disclosures d
+     LEFT JOIN dbo.ProtectionMechanisms requested ON requested.id=d.requestedProtectionMechanismId
+     JOIN dbo.disclosure_screenings screening ON screening.disclosureId=d.id
+     LEFT JOIN dbo.ProtectionMechanisms selected ON selected.id=screening.selectedProtectionMechanismId
+     LEFT JOIN dbo.users screener ON screener.id=screening.screenedBy
+     WHERE d.id=@id`, (request) => request.input("id", pool_1.sql.Int, disclosureId));
+    res.json({ screening: result.recordset[0] });
+}));
 router.get("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT assessment.*,mechanism.name AS mechanismName
@@ -175,10 +270,11 @@ router.get("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SEN
 }));
 router.post("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const { protectionMechanismId } = (0, validation_1.parseBody)(zod_1.z.object({
-        protectionMechanismId: validation_1.idSchema
+    const { protectionMechanismId, reason } = (0, validation_1.parseBody)(zod_1.z.object({
+        protectionMechanismId: validation_1.idSchema,
+        reason: zod_1.z.string().trim().max(2000).optional()
     }), req.body ?? {});
-    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id);
+    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id, reason);
     res.status(201).json({ assessment });
 }));
 function signatureBytes(encoded) {

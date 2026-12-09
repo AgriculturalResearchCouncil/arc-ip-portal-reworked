@@ -23,7 +23,9 @@ const documentOwnRecordPredicate = `EXISTS(
       WHERE inventor.disclosureId=disclosure.id AND inventor.userId=@userId
     ))
 )`;
-const documentAccessPredicate = `(d.uploadedBy=@userId OR @privileged=1 OR ${documentOwnRecordPredicate})`;
+const documentAccessPredicate = `(d.uploadedBy=@userId OR @privileged=1 OR (${documentOwnRecordPredicate}
+  AND NOT EXISTS(SELECT 1 FROM dbo.patent_assessments restrictedReport
+    WHERE restrictedReport.searchReportDocumentId=d.id AND restrictedReport.searchReportVisibleToDiscloser=0)))`;
 function bindDocumentAccess(request, user) {
     const privileged = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
     return request.input("userId", pool_1.sql.Int, user.id).input("privileged", pool_1.sql.Bit, privileged);

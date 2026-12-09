@@ -163,3 +163,29 @@ test("requested protection type is stored independently of assessments", () => {
     db.close();
   }
 });
+
+test("initial screening stores a separate mechanism and reason without changing the disclosure request", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(demoSchema);
+    db.exec(demoSeed);
+    const mechanisms = db.prepare("SELECT id,code FROM ProtectionMechanisms WHERE code IN ('PATENT','PBR')").all();
+    const patentId = mechanisms.find((mechanism) => mechanism.code === "PATENT").id;
+    const pbrId = mechanisms.find((mechanism) => mechanism.code === "PBR").id;
+    db.prepare("UPDATE disclosures SET requestedProtectionMechanismId=? WHERE id=9001").run(patentId);
+    db.prepare(`INSERT INTO disclosure_screenings(disclosureId,status,selectedProtectionMechanismId,
+      comments,protectionMechanismChangeReason,screenedBy,screenedAt)
+      VALUES(9001,'COMPLETE',?,'Initial review','Better suited to the submitted invention',9001,CURRENT_TIMESTAMP)`)
+      .run(pbrId);
+
+    const result = db.prepare(`SELECT d.requestedProtectionMechanismId,s.selectedProtectionMechanismId,
+      s.protectionMechanismChangeReason FROM disclosures d
+      JOIN disclosure_screenings s ON s.disclosureId=d.id WHERE d.id=9001`).get();
+    assert.equal(result.requestedProtectionMechanismId, patentId);
+    assert.equal(result.selectedProtectionMechanismId, pbrId);
+    assert.equal(result.protectionMechanismChangeReason, "Better suited to the submitted invention");
+    assert.deepEqual(db.pragma("foreign_key_check"), []);
+  } finally {
+    db.close();
+  }
+});

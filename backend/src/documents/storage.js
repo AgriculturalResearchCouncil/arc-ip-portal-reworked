@@ -44,7 +44,7 @@ function safeStoredPath(root, value) {
         throw new errors_1.HttpError(500, "Invalid document storage reference", "storage_error");
     return resolvedFile;
 }
-async function storeDocument(file, userId, parent, description = null) {
+async function storeDocument(file, userId, parent, description = null, transaction = null) {
     const parentValues = [parent.disclosureId, parent.assessmentId, parent.patentCaseId].filter((value) => value !== undefined);
     if (parentValues.length !== 1)
         throw new errors_1.HttpError(400, "Specify exactly one document parent", "validation_error");
@@ -59,12 +59,16 @@ async function storeDocument(file, userId, parent, description = null) {
         fileData = null;
     }
     try {
-        const result = await (0, query_1.query)("INSERT dbo.documents(disclosureId,assessmentId,patentCaseId,uploadedBy,fileName,description,mimeType,fileSize,fileData,storagePath) OUTPUT inserted.id,inserted.disclosureId,inserted.assessmentId,inserted.patentCaseId,inserted.uploadedBy,inserted.fileName,inserted.description,inserted.mimeType,inserted.fileSize,inserted.createdAt VALUES(@disclosureId,@assessmentId,@patentCaseId,@userId,@fileName,@description,@mimeType,@fileSize,@fileData,@storagePath)", (request) => request.input("disclosureId", pool_1.sql.Int, parent.disclosureId ?? null)
+        const statement = "INSERT dbo.documents(disclosureId,assessmentId,patentCaseId,uploadedBy,fileName,description,mimeType,fileSize,fileData,storagePath) OUTPUT inserted.id,inserted.disclosureId,inserted.assessmentId,inserted.patentCaseId,inserted.uploadedBy,inserted.fileName,inserted.description,inserted.mimeType,inserted.fileSize,inserted.createdAt VALUES(@disclosureId,@assessmentId,@patentCaseId,@userId,@fileName,@description,@mimeType,@fileSize,@fileData,@storagePath)";
+        const bind = (request) => request.input("disclosureId", pool_1.sql.Int, parent.disclosureId ?? null)
             .input("assessmentId", pool_1.sql.Int, parent.assessmentId ?? null).input("patentCaseId", pool_1.sql.Int, parent.patentCaseId ?? null)
             .input("userId", pool_1.sql.Int, userId).input("fileName", pool_1.sql.NVarChar(255), fileName)
             .input("description", pool_1.sql.NVarChar(2000), description)
             .input("mimeType", pool_1.sql.NVarChar(100), file.mimetype).input("fileSize", pool_1.sql.Int, file.size)
-            .input("fileData", pool_1.sql.VarBinary(pool_1.sql.MAX), fileData).input("storagePath", pool_1.sql.NVarChar(1000), storagePath));
+            .input("fileData", pool_1.sql.VarBinary(pool_1.sql.MAX), fileData).input("storagePath", pool_1.sql.NVarChar(1000), storagePath);
+        const result = transaction
+            ? await bind(new pool_1.sql.Request(transaction)).query(statement)
+            : await (0, query_1.query)(statement, bind);
         return result.recordset[0];
     }
     catch (error) {

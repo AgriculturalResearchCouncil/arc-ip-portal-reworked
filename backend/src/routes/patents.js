@@ -18,6 +18,7 @@ const assessmentRouter = (0, express_1.Router)();
 exports.patentAssessmentRouter = assessmentRouter;
 const attorneys = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
 const caseReaders = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
+const assessmentManagers = ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
 const phases = ["PROVISIONAL", "PCT", "NATIONAL"];
 const statuses = ["DRAFT", "FILED", "OFFICE_ACTION", "GRANTED", "CLOSED"];
 assessmentRouter.get("/:id/patent", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
@@ -27,6 +28,210 @@ assessmentRouter.get("/:id/patent", (0, middleware_1.requireRoles)(...caseReader
         throw new errors_1.HttpError(404, "Patent assessment not found", "not_found");
     res.json({ assessment: result.recordset[0] });
 }));
+assessmentRouter.get("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(`SELECT id,assessmentId,strategyJson,createdAt
+      FROM dbo.patent_strategies WHERE assessmentId=@id ORDER BY id`,
+      (request) => request.input("id", pool_1.sql.Int, assessmentId));
+    res.json(result.recordset);
+}));
+assessmentRouter.patch("/:id/patent/freedom-to-operate", (0, middleware_1.requireRoles)(...assessmentManagers), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        assessment: zod_1.z.string().trim().min(1).max(10000),
+        comments: zod_1.z.string().trim().max(10000).optional()
+    }), req.body);
+    const result = await (0, query_1.query)(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
+     USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
+       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
+         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
+       ON target.assessmentId=source.assessmentId
+     WHEN MATCHED THEN UPDATE SET freedomToOperateAssessment=@assessment,
+       freedomToOperateComments=@comments,updatedAt=SYSUTCDATETIME()
+     WHEN NOT MATCHED THEN INSERT(assessmentId,freedomToOperateAssessment,freedomToOperateComments)
+       VALUES(source.assessmentId,@assessment,@comments)
+     OUTPUT inserted.*;`, (request) => request.input("assessmentId", pool_1.sql.Int, assessmentId)
+        .input("assessment", pool_1.sql.NVarChar(pool_1.sql.MAX), body.assessment)
+        .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null));
+    if (!result.recordset[0])
+        throw new errors_1.HttpError(409, "Patent assessment is not editable", "workflow_conflict");
+    await (0, audit_1.auditMutation)(req.user, "patent.assessment.fto.save", "assessment", assessmentId);
+    res.json({ assessment: result.recordset[0] });
+}));
+assessmentRouter.post("/:id/patent/search-report", (0, middleware_1.requireRoles)(...assessmentManagers), upload_1.upload.single("file"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        showToDiscloser: zod_1.z.enum(["true", "false"]).transform((value) => value === "true"),
+        comments: zod_1.z.string().trim().max(10000).optional(),
+        documentDescription: zod_1.z.string().trim().max(2000).optional()
+    }), req.body);
+    if (!req.file)
+        throw new errors_1.HttpError(400, "A search report PDF is required", "validation_error");
+    if (req.file.mimetype !== "application/pdf")
+        throw new errors_1.HttpError(415, "Search reports must be PDF files", "unsupported_media_type");
+    const assessment = await (0, query_1.query)(`SELECT a.status,a.seniorSignedAt,mechanism.code AS mechanismCode
+     FROM dbo.assessments a JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+     WHERE a.id=@id`, (request) => request.input("id", pool_1.sql.Int, assessmentId));
+    if (!assessment.recordset[0])
+        throw new errors_1.HttpError(404, "Assessment not found", "not_found");
+    if (assessment.recordset[0].mechanismCode !== "PATENT")
+        throw new errors_1.HttpError(409, "Search reports are only available for patent assessments", "workflow_conflict");
+    if (assessment.recordset[0].status !== "IN_PROGRESS" || assessment.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "Search reports can only be changed while the assessment is in progress", "workflow_conflict");
+    const pool = await (0, pool_1.getPool)();
+    const transaction = new pool_1.sql.Transaction(pool);
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    let document;
+    try {
+        document = await (0, storage_1.storeDocument)(req.file, req.user.id, { assessmentId },
+          body.documentDescription || null, transaction);
+        const saved = await new pool_1.sql.Request(transaction).input("assessmentId", pool_1.sql.Int, assessmentId)
+            .input("documentId", pool_1.sql.Int, document.id).input("visible", pool_1.sql.Bit, body.showToDiscloser)
+            .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null)
+            .input("userId", pool_1.sql.Int, req.user.id)
+            .query(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
+             USING (SELECT id AS assessmentId FROM dbo.assessments WITH (UPDLOCK,HOLDLOCK)
+               WHERE id=@assessmentId AND status='IN_PROGRESS' AND seniorSignedAt IS NULL) AS source
+               ON target.assessmentId=source.assessmentId
+             WHEN MATCHED THEN UPDATE SET searchReportDocumentId=@documentId,
+               searchReportVisibleToDiscloser=@visible,searchReportComments=@comments,
+               searchReportUploadedBy=@userId,searchReportUploadedAt=SYSUTCDATETIME(),updatedAt=SYSUTCDATETIME()
+             WHEN NOT MATCHED THEN INSERT(assessmentId,searchReportDocumentId,searchReportVisibleToDiscloser,
+               searchReportComments,searchReportUploadedBy,searchReportUploadedAt)
+               VALUES(source.assessmentId,@documentId,@visible,@comments,@userId,SYSUTCDATETIME())
+             OUTPUT inserted.*;`);
+        if (!saved.recordset[0])
+            throw new errors_1.HttpError(409, "Assessment is not editable", "workflow_conflict");
+        await transaction.commit();
+    } catch (error) {
+        await transaction.rollback();
+        if (document?.storagePath)
+            await (0, storage_1.removeDocumentFile)(document.storagePath);
+        throw error;
+    }
+    await (0, audit_1.auditMutation)(req.user, "patent.search_report.upload", "document", document.id, {
+        assessmentId, showToDiscloser: body.showToDiscloser
+    });
+    res.status(201).json({ document });
+}));
+assessmentRouter.patch("/:id/patent/search-report/visibility", (0, middleware_1.requireRoles)(...assessmentManagers), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const { showToDiscloser } = (0, validation_1.parseBody)(zod_1.z.object({ showToDiscloser: zod_1.z.boolean() }), req.body);
+    const result = await (0, query_1.query)(`UPDATE patentAssessment SET searchReportVisibleToDiscloser=@visible,
+      updatedAt=SYSUTCDATETIME() OUTPUT inserted.assessmentId,inserted.searchReportDocumentId,
+      inserted.searchReportVisibleToDiscloser
+      FROM dbo.patent_assessments AS patentAssessment
+      JOIN dbo.assessments AS assessment WITH (UPDLOCK,HOLDLOCK)
+        ON assessment.id=patentAssessment.assessmentId
+      WHERE patentAssessment.assessmentId=@id AND patentAssessment.searchReportDocumentId IS NOT NULL
+        AND assessment.status='IN_PROGRESS' AND assessment.seniorSignedAt IS NULL`,
+      (request) => request.input("id", pool_1.sql.Int, assessmentId).input("visible", pool_1.sql.Bit, showToDiscloser));
+    if (!result.recordset[0])
+        throw new errors_1.HttpError(409, "Search report is missing or the assessment is not editable", "workflow_conflict");
+    await (0, audit_1.auditMutation)(req.user, "patent.search_report.visibility", "assessment", assessmentId, { showToDiscloser });
+    res.json({ searchReport: result.recordset[0] });
+}));
+assessmentRouter.get("/:id/patent/search-report", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(`SELECT pa.searchReportDocumentId AS documentId,
+       pa.searchReportVisibleToDiscloser AS showToDiscloser,pa.searchReportComments AS comments,
+       pa.searchReportUploadedAt AS uploadedAt,u.displayName AS uploadedBy
+     FROM dbo.patent_assessments pa JOIN dbo.assessments a ON a.id=pa.assessmentId
+     JOIN dbo.disclosures d ON d.id=a.disclosureId
+     LEFT JOIN dbo.users u ON u.id=pa.searchReportUploadedBy
+     WHERE pa.assessmentId=@id AND pa.searchReportDocumentId IS NOT NULL
+       AND (@canManage=1 OR d.createdBy=@userId OR EXISTS(SELECT 1 FROM dbo.disclosure_inventors i
+         WHERE i.disclosureId=d.id AND i.userId=@userId))`, (request) => request.input("id", pool_1.sql.Int, assessmentId)
+        .input("userId", pool_1.sql.Int, req.user.id)
+        .input("canManage", pool_1.sql.Bit, req.user.roles.some((role) => caseReaders.includes(role))));
+    const canManage = req.user.roles.some((role) => caseReaders.includes(role));
+    if (!result.recordset[0])
+        throw new errors_1.HttpError(404, "Search report not found", "not_found");
+    if (!canManage && !result.recordset[0].showToDiscloser)
+        throw new errors_1.HttpError(403, "The search report is not available to the discloser", "forbidden");
+    res.json({ searchReport: result.recordset[0] });
+}));
+assessmentRouter.get("/:id/patent/recommendations", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(`SELECT recommendation.id,recommendation.assessmentId,recommendation.recommendation,
+       recommendation.comments,recommendation.informationRequired,recommendation.lawFirmName,
+       recommendation.attorneyName,recommendation.attorneyEmail,recommendation.attorneyTelephone,
+       recommendation.createdAt,u.displayName AS createdBy
+     FROM dbo.patent_assessment_recommendations recommendation
+     JOIN dbo.users u ON u.id=recommendation.createdBy
+     WHERE recommendation.assessmentId=@id ORDER BY recommendation.createdAt,recommendation.id`,
+      (request) => request.input("id", pool_1.sql.Int, assessmentId));
+    res.json(result.recordset);
+}));
+assessmentRouter.post("/:id/patent/recommendations", (0, middleware_1.requireRoles)(...assessmentManagers), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        recommendation: zod_1.z.enum(["PROCEED", "MORE_INFORMATION_REQUIRED", "REJECT"]),
+        comments: validation_1.nonEmptyString.max(4000),
+        informationRequired: zod_1.z.string().trim().max(4000).optional(),
+        lawFirmName: zod_1.z.string().trim().max(250).optional(),
+        attorneyName: zod_1.z.string().trim().max(200).optional(),
+        attorneyEmail: zod_1.z.string().trim().email().max(320).optional(),
+        attorneyTelephone: zod_1.z.string().trim().max(80).optional()
+    }), req.body);
+    if (body.recommendation === "MORE_INFORMATION_REQUIRED" && !body.informationRequired)
+        throw new errors_1.HttpError(400, "Specify the additional information required", "validation_error");
+    if (body.recommendation === "PROCEED"
+        && (!body.lawFirmName || !body.attorneyName || !body.attorneyEmail || !body.attorneyTelephone))
+        throw new errors_1.HttpError(400, "Provide the law firm and patent attorney contact details before recommending proceeding", "validation_error");
+    const pool = await (0, pool_1.getPool)();
+    const transaction = new pool_1.sql.Transaction(pool);
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    let disclosureOwnerId;
+    let recommendation;
+    try {
+        const assessment = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
+            .query(`SELECT a.status,a.disclosureId,d.createdBy AS disclosureOwnerId,mechanism.code AS mechanismCode
+             FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
+             JOIN dbo.disclosures d ON d.id=a.disclosureId
+             LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+             WHERE a.id=@id`);
+        const row = assessment.recordset[0];
+        if (!row)
+            throw new errors_1.HttpError(404, "Assessment not found", "not_found");
+        if (row.mechanismCode !== "PATENT")
+            throw new errors_1.HttpError(409, "Patent recommendations require a patent assessment", "workflow_conflict");
+        if (row.status !== "IN_PROGRESS")
+            throw new errors_1.HttpError(409, "Recommendations can only be recorded while an assessment is in progress", "workflow_conflict");
+        const inserted = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
+            .input("recommendation", pool_1.sql.NVarChar(35), body.recommendation)
+            .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments)
+            .input("informationRequired", pool_1.sql.NVarChar(pool_1.sql.MAX), body.informationRequired ?? null)
+            .input("lawFirmName", pool_1.sql.NVarChar(250), body.lawFirmName ?? null)
+            .input("attorneyName", pool_1.sql.NVarChar(200), body.attorneyName ?? null)
+            .input("attorneyEmail", pool_1.sql.NVarChar(320), body.attorneyEmail ?? null)
+            .input("attorneyTelephone", pool_1.sql.NVarChar(80), body.attorneyTelephone ?? null)
+            .input("userId", pool_1.sql.Int, req.user.id)
+            .query(`INSERT dbo.patent_assessment_recommendations(assessmentId,recommendation,comments,
+               informationRequired,lawFirmName,attorneyName,attorneyEmail,attorneyTelephone,createdBy)
+             OUTPUT inserted.* VALUES(@id,@recommendation,@comments,@informationRequired,@lawFirmName,
+               @attorneyName,@attorneyEmail,@attorneyTelephone,@userId)`);
+        recommendation = inserted.recordset[0];
+        disclosureOwnerId = row.disclosureOwnerId;
+        await transaction.commit();
+    } catch (error) {
+        await transaction.rollback();
+        throw error;
+    }
+    await (0, audit_1.auditMutation)(req.user, "patent.assessment.recommendation", "assessment", assessmentId, {
+        recommendation: body.recommendation, recommendationId: recommendation.id
+    });
+    if (body.recommendation !== "PROCEED") {
+        const message = body.recommendation === "MORE_INFORMATION_REQUIRED"
+            ? `Additional information is requested for assessment ${assessmentId}: ${body.informationRequired}. Manager comments: ${body.comments}`
+            : `The IP Manager recommends rejecting assessment ${assessmentId}. Senior-manager approval is still required. Comments: ${body.comments}`;
+        await (0, notifications_1.notifyUsers)([disclosureOwnerId],
+            body.recommendation === "MORE_INFORMATION_REQUIRED" ? "Additional information required" : "Patent recommendation recorded",
+            message, "assessment", assessmentId);
+    }
+    res.status(201).json({ recommendation });
+}));
 assessmentRouter.put("/:id/patent", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const report = (0, validation_1.parseBody)(zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()), req.body);
@@ -34,8 +239,10 @@ assessmentRouter.put("/:id/patent", (0, middleware_1.requireRoles)(...caseReader
     if (!assessment.recordset[0])
         throw new errors_1.HttpError(404, "Assessment not found", "not_found");
     const result = await (0, query_1.query)(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
-     USING (SELECT id AS assessmentId FROM dbo.assessments WITH (UPDLOCK,HOLDLOCK)
-       WHERE id=@assessmentId AND status IN ('IN_PROGRESS','SUBMITTED') AND seniorSignedAt IS NULL) AS source
+     USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
+       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
+         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
        ON target.assessmentId=source.assessmentId
      WHEN MATCHED THEN UPDATE SET priorArtJson=@report,updatedAt=SYSUTCDATETIME()
      WHEN NOT MATCHED THEN INSERT(assessmentId,priorArtJson) VALUES(source.assessmentId,@report)
@@ -52,7 +259,7 @@ assessmentRouter.patch("/:id/patent/prior-art", (0, middleware_1.requireRoles)(.
      USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
        JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
        WHERE a.id=@assessmentId AND mechanism.code='PATENT'
-         AND a.status IN ('IN_PROGRESS','SUBMITTED') AND a.seniorSignedAt IS NULL) AS source
+         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
        ON target.assessmentId=source.assessmentId
      WHEN MATCHED AND (target.priorArtJson IS NULL OR
        (ISJSON(target.priorArtJson)=1 AND LEFT(LTRIM(target.priorArtJson),1)='{'))
@@ -70,10 +277,28 @@ assessmentRouter.post("/:id/patent/priorart-doc", (0, middleware_1.requireRoles)
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     if (!req.file)
         throw new errors_1.HttpError(400, "A document file is required", "validation_error");
-    const parent = await (0, query_1.query)("SELECT id FROM dbo.assessments WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, assessmentId));
-    if (!parent.recordset[0])
-        throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-    const document = await (0, storage_1.storeDocument)(req.file, req.user.id, { assessmentId }, (0, storage_1.parseDocumentDescription)(req.body));
+    const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    let document;
+    try {
+        const parent = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
+            .query(`SELECT a.status,a.seniorSignedAt,mechanism.code AS mechanismCode
+              FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
+              JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+              WHERE a.id=@id`);
+        if (!parent.recordset[0])
+            throw new errors_1.HttpError(404, "Assessment not found", "not_found");
+        if (parent.recordset[0].mechanismCode !== "PATENT" || parent.recordset[0].status !== "IN_PROGRESS" || parent.recordset[0].seniorSignedAt)
+            throw new errors_1.HttpError(409, "Prior-art documents can only be added to an in-progress patent assessment", "workflow_conflict");
+        document = await (0, storage_1.storeDocument)(req.file, req.user.id, { assessmentId },
+          (0, storage_1.parseDocumentDescription)(req.body), transaction);
+        await transaction.commit();
+    } catch (error) {
+        await transaction.rollback();
+        if (document?.storagePath)
+            await (0, storage_1.removeDocumentFile)(document.storagePath);
+        throw error;
+    }
     await (0, audit_1.auditMutation)(req.user, "patent.prior_art.upload", "document", document.id, { assessmentId });
     res.status(201).json({ document });
 }));
@@ -102,6 +327,13 @@ assessmentRouter.post("/:id/patent/strategy",
   (0, middleware_1.requireRoles)(...caseReaders),
   (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const approval = await (0, query_1.query)(`SELECT a.id FROM dbo.assessments a
+      JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+      WHERE a.id=@id AND mechanism.code='PATENT' AND a.status='SIGNED_OFF'
+        AND a.decision='Suitable' AND a.seniorSignedAt IS NOT NULL`,
+      (request) => request.input("id", pool_1.sql.Int, assessmentId));
+    if (!approval.recordset[0])
+      throw new errors_1.HttpError(409, "Patent filing strategy requires a suitable senior-manager sign-off", "workflow_conflict");
     const body = req.body ?? {};
     let stored;
     if (body && typeof body === "object"
@@ -137,28 +369,21 @@ assessmentRouter.post("/:id/patent/strategy",
     await (0, audit_1.auditMutation)(req.user, "patent.strategy.create", "patent_strategy", saved.id, { assessmentId });
     res.status(201).json({ strategy: saved });
 }));
-
-
-assessmentRouter.post("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const strategy = (0, validation_1.parseBody)(zod_1.z.record(zod_1.z.string(), zod_1.z.unknown()), req.body);
-    const assessment = await (0, query_1.query)("SELECT id FROM dbo.assessments WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, assessmentId));
-    if (!assessment.recordset[0])
-        throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-    const result = await (0, query_1.query)("INSERT dbo.patent_strategies(assessmentId,strategyJson,createdBy) OUTPUT inserted.* VALUES(@id,@strategy,@userId)", (request) => request.input("id", pool_1.sql.Int, assessmentId).input("strategy", pool_1.sql.NVarChar(pool_1.sql.MAX), JSON.stringify(strategy))
-        .input("userId", pool_1.sql.Int, req.user.id));
-    const saved = result.recordset[0];
-    await (0, audit_1.auditMutation)(req.user, "patent.strategy.create", "patent_strategy", saved.id, { assessmentId });
-    res.status(201).json({ strategy: saved });
-}));
-
 router.post("/strategy/:strategyId/cases", (0, middleware_1.requireRoles)(...attorneys), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ title: validation_1.nonEmptyString.max(250).optional() }).default({}), req.body);
-    const strategy = await (0, query_1.query)("SELECT s.assessmentId,a.disclosureId,d.title FROM dbo.patent_strategies s JOIN dbo.assessments a ON a.id=s.assessmentId JOIN dbo.disclosures d ON d.id=a.disclosureId WHERE s.id=@id", (request) => request.input("id", pool_1.sql.Int, strategyId));
+    const strategy = await (0, query_1.query)(`SELECT s.assessmentId,a.disclosureId,d.title,a.status,a.decision,
+       a.seniorSignedAt,mechanism.code AS mechanismCode
+     FROM dbo.patent_strategies s JOIN dbo.assessments a ON a.id=s.assessmentId
+     JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+     JOIN dbo.disclosures d ON d.id=a.disclosureId WHERE s.id=@id`,
+      (request) => request.input("id", pool_1.sql.Int, strategyId));
     if (!strategy.recordset[0])
         throw new errors_1.HttpError(404, "Patent strategy not found", "not_found");
-    const result = await (0, query_1.query)("INSERT dbo.patent_cases(disclosureId,strategyId,title,caseType,phase,createdBy) OUTPUT inserted.* VALUES(@disclosureId,@strategyId,@title,'PROVISIONAL','PROVISIONAL',@userId)", (request) => request.input("disclosureId", pool_1.sql.Int, strategy.recordset[0].disclosureId).input("strategyId", pool_1.sql.Int, strategyId)
+    if (strategy.recordset[0].mechanismCode !== "PATENT" || strategy.recordset[0].status !== "SIGNED_OFF"
+        || strategy.recordset[0].decision !== "Suitable" || !strategy.recordset[0].seniorSignedAt)
+        throw new errors_1.HttpError(409, "Phase 2 requires a suitable senior-manager sign-off", "workflow_conflict");
+    const result = await (0, query_1.query)("INSERT dbo.patent_cases(disclosureId,assessmentId,strategyId,title,caseType,phase,createdBy) OUTPUT inserted.* VALUES(@disclosureId,@assessmentId,@strategyId,@title,'PROVISIONAL','PROVISIONAL',@userId)", (request) => request.input("disclosureId", pool_1.sql.Int, strategy.recordset[0].disclosureId).input("assessmentId", pool_1.sql.Int, strategy.recordset[0].assessmentId).input("strategyId", pool_1.sql.Int, strategyId)
         .input("title", pool_1.sql.NVarChar(250), body.title ?? strategy.recordset[0].title).input("userId", pool_1.sql.Int, req.user.id));
     const patentCase = result.recordset[0];
     await (0, audit_1.auditMutation)(req.user, "patent.case.create", "patent_case", patentCase.id, { strategyId });
@@ -326,7 +551,15 @@ router.get("/cases/:id/office-actions", (0, middleware_1.requireRoles)(...caseRe
 }));
 router.post("/cases", (0, middleware_1.requireRoles)(...attorneys), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const body = (0, validation_1.parseBody)(zod_1.z.object({ disclosureId: validation_1.idSchema, title: validation_1.nonEmptyString.max(250) }), req.body);
-    const result = await (0, query_1.query)("INSERT dbo.patent_cases(disclosureId,title,caseType,phase,createdBy) OUTPUT inserted.* VALUES(@disclosureId,@title,'PROVISIONAL','PROVISIONAL',@userId)", (request) => request.input("disclosureId", pool_1.sql.Int, body.disclosureId).input("title", pool_1.sql.NVarChar(250), body.title).input("userId", pool_1.sql.Int, req.user.id));
+    const approvedAssessment = await (0, query_1.query)(`SELECT TOP 1 a.id AS assessmentId FROM dbo.assessments a
+      JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+      WHERE a.disclosureId=@disclosureId AND mechanism.code='PATENT'
+        AND a.status='SIGNED_OFF' AND a.decision='Suitable' AND a.seniorSignedAt IS NOT NULL
+      ORDER BY a.seniorSignedAt DESC,a.id DESC`,
+      (request) => request.input("disclosureId", pool_1.sql.Int, body.disclosureId));
+    if (!approvedAssessment.recordset[0])
+        throw new errors_1.HttpError(409, "Phase 2 requires a suitable senior-manager sign-off", "workflow_conflict");
+    const result = await (0, query_1.query)("INSERT dbo.patent_cases(disclosureId,assessmentId,title,caseType,phase,createdBy) OUTPUT inserted.* VALUES(@disclosureId,@assessmentId,@title,'PROVISIONAL','PROVISIONAL',@userId)", (request) => request.input("disclosureId", pool_1.sql.Int, body.disclosureId).input("assessmentId", pool_1.sql.Int, approvedAssessment.recordset[0].assessmentId).input("title", pool_1.sql.NVarChar(250), body.title).input("userId", pool_1.sql.Int, req.user.id));
     const patentCase = result.recordset[0];
     await (0, audit_1.auditMutation)(req.user, "patent.case.create", "patent_case", patentCase.id);
     await (0, notifications_1.notifyPatentCase)(patentCase.id, "Patent case created", `Provisional patent case ${patentCase.id} was created.`);
@@ -336,7 +569,7 @@ router.post("/cases/:id/children", (0, middleware_1.requireRoles)(...attorneys),
     const parentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ caseType: zod_1.z.enum(["PCT", "NATIONAL"]), applicationNumber: zod_1.z.string().max(100).optional(), countryIds: zod_1.z.array(validation_1.idSchema).max(300).optional() })
         .refine((value) => !value.countryIds || new Set(value.countryIds).size === value.countryIds.length, "Country IDs must be unique"), req.body);
-    const parentResult = await (0, query_1.query)("SELECT id,phase,disclosureId,title,status FROM dbo.patent_cases WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, parentId));
+    const parentResult = await (0, query_1.query)("SELECT id,phase,disclosureId,assessmentId,title,status FROM dbo.patent_cases WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, parentId));
     const parent = parentResult.recordset[0];
     if (!parent)
         throw new errors_1.HttpError(404, "Parent patent case not found", "not_found");
@@ -351,7 +584,8 @@ router.post("/cases/:id/children", (0, middleware_1.requireRoles)(...attorneys),
         if (found.recordset.length !== new Set(countryIds).size)
             throw new errors_1.HttpError(400, "Invalid country selection", "validation_error");
     }
-    const result = await (0, query_1.query)("INSERT dbo.patent_cases(parentCaseId,disclosureId,title,caseType,phase,status,applicationNumber,createdBy) OUTPUT inserted.* VALUES(@parentId,@disclosureId,@title,@type,@type,'DRAFT',@number,@userId)", (request) => request.input("parentId", pool_1.sql.Int, parentId).input("disclosureId", pool_1.sql.Int, parent.disclosureId)
+    const result = await (0, query_1.query)("INSERT dbo.patent_cases(parentCaseId,disclosureId,assessmentId,title,caseType,phase,status,applicationNumber,createdBy) OUTPUT inserted.* VALUES(@parentId,@disclosureId,@assessmentId,@title,@type,@type,'DRAFT',@number,@userId)", (request) => request.input("parentId", pool_1.sql.Int, parentId).input("disclosureId", pool_1.sql.Int, parent.disclosureId)
+        .input("assessmentId", pool_1.sql.Int, parent.assessmentId)
         .input("title", pool_1.sql.NVarChar(250), parent.title).input("type", pool_1.sql.NVarChar(30), body.caseType)
         .input("number", pool_1.sql.NVarChar(100), body.applicationNumber ?? null).input("userId", pool_1.sql.Int, req.user.id));
     const patentCase = result.recordset[0];

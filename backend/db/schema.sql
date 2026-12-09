@@ -263,6 +263,23 @@ CREATE TABLE dbo.assessments (
 );
 GO
 
+IF OBJECT_ID('dbo.disclosure_screenings','U') IS NULL
+CREATE TABLE dbo.disclosure_screenings (
+  disclosureId INT NOT NULL CONSTRAINT PK_disclosure_screenings PRIMARY KEY,
+  status NVARCHAR(20) NOT NULL CONSTRAINT DF_disclosure_screenings_status DEFAULT 'PENDING',
+  selectedProtectionMechanismId INT NULL,
+  comments NVARCHAR(4000) NULL,
+  protectionMechanismChangeReason NVARCHAR(2000) NULL,
+  screenedBy INT NULL,
+  screenedAt DATETIME2(3) NULL,
+  updatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_disclosure_screenings_updated DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_disclosure_screening_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id),
+  CONSTRAINT FK_disclosure_screening_mechanism FOREIGN KEY(selectedProtectionMechanismId) REFERENCES dbo.ProtectionMechanisms(id),
+  CONSTRAINT FK_disclosure_screening_user FOREIGN KEY(screenedBy) REFERENCES dbo.users(id),
+  CONSTRAINT CK_disclosure_screening_status CHECK(status IN ('PENDING','COMPLETE'))
+);
+GO
+
 IF COL_LENGTH('dbo.assessments','protectionMechanismId') IS NULL
   ALTER TABLE dbo.assessments ADD protectionMechanismId INT NULL;
 GO
@@ -436,6 +453,29 @@ CREATE TABLE dbo.patent_assessments (
 );
 GO
 
+IF COL_LENGTH('dbo.patent_assessments','freedomToOperateAssessment') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD freedomToOperateAssessment NVARCHAR(MAX) NULL;
+GO
+IF COL_LENGTH('dbo.patent_assessments','freedomToOperateComments') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD freedomToOperateComments NVARCHAR(MAX) NULL;
+GO
+IF COL_LENGTH('dbo.patent_assessments','searchReportDocumentId') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD searchReportDocumentId INT NULL;
+GO
+IF COL_LENGTH('dbo.patent_assessments','searchReportVisibleToDiscloser') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD searchReportVisibleToDiscloser BIT NOT NULL
+    CONSTRAINT DF_patent_assessments_search_report_visible DEFAULT 0;
+GO
+IF COL_LENGTH('dbo.patent_assessments','searchReportComments') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD searchReportComments NVARCHAR(MAX) NULL;
+GO
+IF COL_LENGTH('dbo.patent_assessments','searchReportUploadedBy') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD searchReportUploadedBy INT NULL;
+GO
+IF COL_LENGTH('dbo.patent_assessments','searchReportUploadedAt') IS NULL
+  ALTER TABLE dbo.patent_assessments ADD searchReportUploadedAt DATETIME2(3) NULL;
+GO
+
 IF OBJECT_ID('dbo.patent_strategies','U') IS NULL
 CREATE TABLE dbo.patent_strategies (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_patent_strategies PRIMARY KEY,
@@ -448,11 +488,34 @@ CREATE TABLE dbo.patent_strategies (
 );
 GO
 
+IF OBJECT_ID('dbo.patent_assessment_recommendations','U') IS NULL
+CREATE TABLE dbo.patent_assessment_recommendations (
+  id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_patent_assessment_recommendations PRIMARY KEY,
+  assessmentId INT NOT NULL,
+  recommendation NVARCHAR(35) NOT NULL,
+  comments NVARCHAR(MAX) NOT NULL,
+  informationRequired NVARCHAR(MAX) NULL,
+  lawFirmName NVARCHAR(250) NULL,
+  attorneyName NVARCHAR(200) NULL,
+  attorneyEmail NVARCHAR(320) NULL,
+  attorneyTelephone NVARCHAR(80) NULL,
+  createdBy INT NOT NULL,
+  createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_assessment_recommendations_created DEFAULT SYSUTCDATETIME(),
+  CONSTRAINT FK_patent_assessment_recommendation_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id),
+  CONSTRAINT FK_patent_assessment_recommendation_user FOREIGN KEY(createdBy) REFERENCES dbo.users(id),
+  CONSTRAINT CK_patent_assessment_recommendation_type CHECK(recommendation IN ('PROCEED','MORE_INFORMATION_REQUIRED','REJECT'))
+);
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.patent_assessment_recommendations') AND name='IX_patent_assessment_recommendations_assessment')
+  CREATE INDEX IX_patent_assessment_recommendations_assessment ON dbo.patent_assessment_recommendations(assessmentId,createdAt DESC,id DESC);
+GO
+
 IF OBJECT_ID('dbo.patent_cases','U') IS NULL
 CREATE TABLE dbo.patent_cases (
   id INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_patent_cases PRIMARY KEY,
   parentCaseId INT NULL,
   disclosureId INT NOT NULL,
+  assessmentId INT NULL,
   pbrApplicationId INT NULL,
   strategyId INT NULL,
   attorneyUserId INT NULL,
@@ -473,6 +536,7 @@ CREATE TABLE dbo.patent_cases (
   updatedAt DATETIME2(3) NOT NULL CONSTRAINT DF_patent_cases_updated DEFAULT SYSUTCDATETIME(),
   CONSTRAINT FK_patent_case_parent FOREIGN KEY(parentCaseId) REFERENCES dbo.patent_cases(id),
   CONSTRAINT FK_patent_case_disclosure FOREIGN KEY(disclosureId) REFERENCES dbo.disclosures(id),
+  CONSTRAINT FK_patent_case_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id),
   CONSTRAINT FK_patent_case_pbr_application FOREIGN KEY(pbrApplicationId) REFERENCES dbo.pbr_applications(id),
   CONSTRAINT FK_patent_case_strategy FOREIGN KEY(strategyId) REFERENCES dbo.patent_strategies(id),
   CONSTRAINT FK_patent_case_attorney FOREIGN KEY(attorneyUserId) REFERENCES dbo.users(id),
@@ -483,6 +547,13 @@ CREATE TABLE dbo.patent_cases (
   CONSTRAINT CK_patent_case_phase CHECK(phase IN ('PROVISIONAL','PCT','NATIONAL')),
   CONSTRAINT CK_patent_case_status CHECK(status IN ('DRAFT','FILED','OFFICE_ACTION','GRANTED','CLOSED'))
 );
+GO
+
+IF COL_LENGTH('dbo.patent_cases','assessmentId') IS NULL
+  ALTER TABLE dbo.patent_cases ADD assessmentId INT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_cases') AND name='FK_patent_case_assessment')
+  ALTER TABLE dbo.patent_cases ADD CONSTRAINT FK_patent_case_assessment FOREIGN KEY(assessmentId) REFERENCES dbo.assessments(id);
 GO
 
 IF COL_LENGTH('dbo.patent_cases','filingDate') IS NULL
@@ -609,6 +680,14 @@ GO
 
 IF COL_LENGTH('dbo.patent_office_actions','documentId') IS NULL
   ALTER TABLE dbo.patent_office_actions ADD documentId INT NULL;
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_assessments') AND name='FK_patent_assessments_search_report_document')
+  ALTER TABLE dbo.patent_assessments ADD CONSTRAINT FK_patent_assessments_search_report_document
+    FOREIGN KEY(searchReportDocumentId) REFERENCES dbo.documents(id);
+GO
+IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_assessments') AND name='FK_patent_assessments_search_report_user')
+  ALTER TABLE dbo.patent_assessments ADD CONSTRAINT FK_patent_assessments_search_report_user
+    FOREIGN KEY(searchReportUploadedBy) REFERENCES dbo.users(id);
 GO
 IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.patent_office_actions') AND name='FK_patent_oa_document')
   ALTER TABLE dbo.patent_office_actions ADD CONSTRAINT FK_patent_oa_document FOREIGN KEY(documentId) REFERENCES dbo.documents(id) ON DELETE SET NULL;

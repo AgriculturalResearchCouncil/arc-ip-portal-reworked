@@ -49,7 +49,7 @@ describe('application layout routes', () => {
     expect(shell?.children?.find((route) => route.path === 'disclosures/:id/assessments/new')?.data?.['roles']).toContain('ADMIN');
   });
 
-  it('marks the three undefined workflows unavailable in the sidebar', () => {
+  it('keeps supported protection workflows routed without exposing separate sidebar entries', () => {
     const injector = Injector.create({ providers: [
       { provide: AuthService, useValue: { user: { roles: ['USER'] } } },
       { provide: Router, useValue: {} },
@@ -57,11 +57,16 @@ describe('application layout routes', () => {
     ] });
     const component = runInInjectionContext(injector, () => new AppShellComponent());
     for (const type of ['registered-design', 'trademark', 'copyright']) {
-      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)?.unavailable).toBe(true);
+      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)).toBeUndefined();
     }
     for (const type of ['patent', 'pbr']) {
-      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)?.unavailable).not.toBe(true);
+      expect(component.visibleMenu.find((item) => item.path === `/workflows/${type}`)).toBeUndefined();
+      expect(shell?.children?.find((route) => route.path === `workflows/${type}`)).toBeDefined();
     }
+    expect(component.visibleMenu.map((item) => item.path)).toContain('/disclosures/new');
+    expect(component.visibleMenu.map((item) => item.path)).toContain('/assessments');
+    expect(component.visibleMenu.map((item) => item.path)).not.toContain('/assessments/new');
+    expect(shell?.children?.find((route) => route.path === 'assessments/new')?.data?.['roles']).toContain('ADMIN');
   });
 
   it('toggles the desktop sidebar and delegates mobile toggling to Ionic', () => {
