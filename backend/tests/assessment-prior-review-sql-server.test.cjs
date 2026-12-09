@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-test("assessment transitions enforce written reviews for patent and PBR", {
+test("assessment transitions enforce shared phase-one and mechanism-specific reviews", {
   skip: process.env.RUN_DISCLOSURE_SQL_TESTS !== "1" || !/^arc_ip_correction_test_[0-9a-f]{12}$/.test(process.env.DB_NAME || "")
 }, async () => {
   const express = require("express");
@@ -12,6 +12,7 @@ test("assessment transitions enforce written reviews for patent and PBR", {
   let userId;
   let disclosureId;
   const ids = [];
+  const documentIds = [];
   let server;
   try {
     const user = await pool.request().input("subject", sql.NVarChar(255), `test-gate-${suffix}`)
@@ -47,6 +48,24 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     const send = (method, path, body = {}) => fetch(`${base}${path}`, {
       method, headers: { "content-type": "application/json" }, body: JSON.stringify(body)
     });
+    const seedSharedPhaseOne = async (id) => {
+      assert.equal((await send("PATCH", `/${id}/patent/prior-art`, { review: "Written shared prior-art review" })).status, 200);
+      assert.equal((await send("PATCH", `/${id}/patent/freedom-to-operate`, {
+        assessment: "No blocking freedom-to-operate issues identified"
+      })).status, 200);
+      const document = await pool.request().input("assessmentId", sql.Int, id).input("userId", sql.Int, userId)
+        .query(`INSERT dbo.documents(assessmentId,uploadedBy,fileName,mimeType,fileSize,fileData)
+          OUTPUT inserted.id VALUES(@assessmentId,@userId,'synthetic-search-report.pdf','application/pdf',1,0x25)`);
+      const documentId = document.recordset[0].id;
+      documentIds.push(documentId);
+      await pool.request().input("assessmentId", sql.Int, id).input("documentId", sql.Int, documentId)
+        .query(`UPDATE dbo.patent_assessments SET searchReportDocumentId=@documentId,
+          searchReportVisibleToDiscloser=0,searchReportUploadedBy=NULL,searchReportUploadedAt=SYSUTCDATETIME()
+          WHERE assessmentId=@assessmentId`);
+      await pool.request().input("assessmentId", sql.Int, id).input("userId", sql.Int, userId)
+        .query(`INSERT dbo.patent_assessment_recommendations(assessmentId,recommendation,comments,createdBy)
+          VALUES(@assessmentId,'REJECT','Synthetic assessment recommendation',@userId)`);
+    };
     const [patentId, pbrId, legacyId] = ids;
     const signoff = { decision: "NotRecommended", comments: "Not suitable for protection" };
 
@@ -58,6 +77,7 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     assert.equal((await send("PUT", `/${patentId}/patent`, { writtenPriorArtReview: 123 })).status, 200);
     assert.equal((await send("POST", `/${patentId}/submit`)).status, 409);
     assert.equal((await send("PATCH", `/${patentId}/patent/prior-art`, { review: "x".repeat(5000) })).status, 200);
+    await seedSharedPhaseOne(patentId);
     for (const windowKey of ["ASSESSMENT_SUMMARY", "PROTECTION_MECHANISM", "PATENT_PRIORART_SUMMARY", "PATENT_FILING_RECOMMENDATION"]) {
       assert.equal((await send("POST", `/${patentId}/comments`, { windowKey, comment: "Reviewed" })).status, 201);
     }
@@ -110,8 +130,10 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     await pool.request().input("id", sql.Int, pbrId).query("UPDATE dbo.pbr_assessments SET isNovelty=NULL WHERE assessmentId=@id");
     assert.equal((await send("PUT", `/${pbrId}`, { status: "SUBMITTED" })).status, 409);
     assert.equal((await send("PUT", `/${pbrId}/pbr`, negative)).status, 200);
+    assert.equal((await send("PUT", `/${pbrId}`, { status: "SUBMITTED" })).status, 409);
+    await seedSharedPhaseOne(pbrId);
     assert.equal((await send("PUT", `/${pbrId}`, { status: "SUBMITTED" })).status, 200);
-    for (const windowKey of ["ASSESSMENT_SUMMARY", "PROTECTION_MECHANISM", "PBR_OVERVIEW", "PBR_INNOVATION", "PBR_COMMERCIAL", "PBR_ALIGNMENT", "PBR_OWNERSHIP", "PBR_COLLABORATORS", "PBR_AGREEMENTS"]) {
+    for (const windowKey of ["ASSESSMENT_SUMMARY", "PROTECTION_MECHANISM", "PATENT_PRIORART_SUMMARY", "PATENT_FILING_RECOMMENDATION", "PBR_OVERVIEW", "PBR_INNOVATION", "PBR_COMMERCIAL", "PBR_ALIGNMENT", "PBR_OWNERSHIP", "PBR_COLLABORATORS", "PBR_AGREEMENTS"]) {
       assert.equal((await send("POST", `/${pbrId}/comments`, { windowKey, comment: "Reviewed" })).status, 201);
     }
     actor = { id: userId, roles: ["USER"] };
@@ -140,9 +162,15 @@ test("assessment transitions enforce written reviews for patent and PBR", {
     }
   } finally {
     if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    for (const id of documentIds) {
+      await pool.request().input("id", sql.Int, id)
+        .query("UPDATE dbo.patent_assessments SET searchReportDocumentId=NULL WHERE searchReportDocumentId=@id");
+      await pool.request().input("id", sql.Int, id).query("DELETE dbo.documents WHERE id=@id");
+    }
     for (const id of ids) {
       await pool.request().input("id", sql.Int, id).query("DELETE dbo.notifications WHERE resourceType='assessment' AND resourceId=@id");
       await pool.request().input("id", sql.Int, id).query("DELETE dbo.pbrs WHERE assessmentId=@id");
+      await pool.request().input("id", sql.Int, id).query("DELETE dbo.patent_assessment_recommendations WHERE assessmentId=@id");
       await pool.request().input("id", sql.Int, id).query("DELETE dbo.assessments WHERE id=@id");
     }
     if (userId) await pool.request().input("id", sql.Int, userId).query("DELETE dbo.audit_events WHERE userId=@id");

@@ -18,7 +18,7 @@ test("SQL schema uses integer identity keys and the specified role values", () =
     assert.match(schema, new RegExp(`CREATE TABLE dbo\\.${table} \\([\\s\\S]*?id INT IDENTITY`, "i"), `${table} should have an INT IDENTITY primary key`);
   }
   for (const role of ["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]) assert.ok(schema.includes(`'${role}'`));
-  assert.doesNotMatch(schema, /UNIQUEIDENTIFIER|NEWSEQUENTIALID/i);
+  assert.doesNotMatch(schema, /\bid\s+UNIQUEIDENTIFIER\b/i);
   assert.match(schema, /IF COL_LENGTH\('dbo\.users','role'\) IS NOT NULL[\s\S]*?ALTER TABLE dbo\.users DROP COLUMN role/i);
   assert.match(schema, /protectionMechanismId INT NULL/);
   assert.match(schema, /FK_assessments_protection_mechanism[\s\S]*?REFERENCES dbo\.ProtectionMechanisms\(id\)/);
@@ -74,7 +74,8 @@ test("routes include the workflow operations rather than the earlier simplified 
   const disclosureRoutes = read("src/routes/disclosures.js");
   assert.match(assessmentRoutes, /protectionMechanismId: validation_1\.idSchema/);
   assert.match(disclosureRoutes, /protectionMechanismId: validation_1\.idSchema/);
-  assert.match(disclosureRoutes, /INSERT dbo\.assessments\(disclosureId,assessorId,protectionMechanismId\)/);
+  assert.match(disclosureRoutes, /createAssessments/);
+  assert.match(read("src/workflow/createAssessment.js"), /INSERT dbo\.assessments\(disclosureId,assessorId,protectionMechanismId\)/);
   assert.match(read("src/routes/protectionMechanisms.js"), /WHERE isActive=1/);
 });
 

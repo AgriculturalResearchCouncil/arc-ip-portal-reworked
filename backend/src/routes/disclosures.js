@@ -270,12 +270,20 @@ router.get("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SEN
 }));
 router.post("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const { protectionMechanismId, reason } = (0, validation_1.parseBody)(zod_1.z.object({
-        protectionMechanismId: validation_1.idSchema,
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        protectionMechanismId: validation_1.idSchema.optional(),
+        protectionMechanismIds: zod_1.z.array(validation_1.idSchema).min(1).max(20)
+            .refine((ids) => new Set(ids).size === ids.length, "Protection mechanisms must be unique").optional(),
         reason: zod_1.z.string().trim().max(2000).optional()
-    }), req.body ?? {});
-    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id, reason);
-    res.status(201).json({ assessment });
+    }).refine((value) => Boolean(value.protectionMechanismId) !== Boolean(value.protectionMechanismIds),
+        "Provide either a protectionMechanismId or protectionMechanismIds"), req.body ?? {});
+    const protectionMechanismIds = body.protectionMechanismIds ?? [body.protectionMechanismId];
+    const assessments = await (0, createAssessment_1.createAssessments)(
+        disclosureId, protectionMechanismIds, req.user.id, body.reason);
+    res.status(201).json({
+        assessments,
+        ...(assessments.length === 1 ? { assessment: assessments[0] } : {})
+    });
 }));
 function signatureBytes(encoded) {
     const bytes = Buffer.from(encoded.replace(/\s+/g, ""), "base64");

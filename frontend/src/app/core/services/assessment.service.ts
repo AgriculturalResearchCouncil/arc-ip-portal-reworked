@@ -22,8 +22,8 @@ export class AssessmentService {
   eligibleDisclosures() { return this.api.get<AssessmentDisclosureOption[]>('/assessments/eligible-disclosures'); }
   get(id: number) { return this.api.get<unknown>(`/assessments/${id}`); }
   create(disclosureId: number, payload: unknown) { return this.api.post<unknown>(`/disclosures/${disclosureId}/assessments`, payload); }
-  createFromDisclosure(payload: { disclosureId: number; protectionMechanismId: number; reason?: string }) {
-    return this.api.post<{ assessment: { id: number } }>('/assessments', payload);
+  createFromDisclosure(payload: { disclosureId: number; protectionMechanismIds: number[]; reason?: string }) {
+    return this.api.post<{ assessments: Array<{ id: number }>; assessment?: { id: number } }>('/assessments', payload);
   }
   update(id: number, payload: unknown) { return this.api.put<unknown>(`/assessments/${id}`, payload); }
   submit(id: number) { return this.api.post<void>(`/assessments/${id}/submit`, {}); }

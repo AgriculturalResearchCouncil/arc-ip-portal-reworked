@@ -18,8 +18,8 @@ test('Search pattern escape logic', () => {
   // Underscore should be escaped  
   assert.strictEqual(escapeSpecialChars('test_case'), 'test\\_case');
   
-  // Bracket should be escaped
-  assert.strictEqual(escapeSpecialChars('test[0]'), 'test\\[0\\]');
+  // The opening bracket is a LIKE metacharacter; the closing bracket is literal here.
+  assert.strictEqual(escapeSpecialChars('test[0]'), 'test\\[0]');
   
   // Complex string - just verify escaping worked
   const complex = 'rice_50%test';

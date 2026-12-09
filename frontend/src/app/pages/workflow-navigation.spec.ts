@@ -8,6 +8,7 @@ import { ApiService } from '../core/api/api.service';
 import { AuthService } from '../core/auth/auth.service';
 import { AssessmentService } from '../core/services/assessment.service';
 import { DocumentService } from '../core/services/document.service';
+import { PatentService } from '../core/services/patent.service';
 import { WorkflowPageComponent } from './workflow-page.component';
 import { protectionWorkflows } from './protection-workflow.component';
 import { protectionTypes } from './protection-types';
@@ -16,17 +17,36 @@ import { routes } from '../app.routes';
 vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
 function page(url: string, endpoint: string, response: unknown, title?: string, method?: string, workflow?: string, campus?: string | null, username?: string) {
-  const get = vi.fn().mockReturnValue(of(response));
+  const get = vi.fn().mockImplementation((path: string) => {
+    if (/\/patent$/.test(path)) return of({ assessment: {
+      priorArtJson: null,
+      freedomToOperateAssessment: null,
+      freedomToOperateComments: null,
+      searchReportDocumentId: null,
+      searchReportVisibleToDiscloser: false,
+      searchReportComments: null,
+      searchReportUploadedAt: null
+    } });
+    if (/\/pbr$/.test(path)) return of({ assessment: {
+      varietyOverview: '', innovationNovelty: '', commercialPotential: '', strategicAlignment: '',
+      ownershipConfirmation: '', collaboratorRights: '', fundingAgreements: '', conclusion: '',
+      isClarity: null, isUniformity: null, isStability: null, isNovelty: null
+    } });
+    if (/\/decisions$/.test(path)) return of([]);
+    return of(response);
+  });
   const post = vi.fn().mockReturnValue(of({}));
   const patch = vi.fn().mockReturnValue(of({}));
   const signOff = vi.fn().mockReturnValue(of({}));
   const upload = vi.fn().mockReturnValue(of({ document: { id: 4 } }));
+  const recommendations = vi.fn().mockReturnValue(of([]));
   const navigate = vi.fn().mockResolvedValue(true);
   const injector = Injector.create({ providers: [
     { provide: ApiService, useValue: { get, post, patch } },
     { provide: AuthService, useValue: { user: { roles: ['USER'], campus, username } } },
     { provide: AssessmentService, useValue: { signOff } },
     { provide: DocumentService, useValue: { upload } },
+    { provide: PatentService, useValue: { recommendations } },
     { provide: Router, useValue: { url, navigate } },
     { provide: ActivatedRoute, useValue: { snapshot: { data: { endpoint, title, method, workflow }, paramMap: convertToParamMap({ id: 2 }) } } },
     { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
@@ -345,10 +365,10 @@ describe('shared disclosure navigation', () => {
 
   it('only enables assessment editing when an editable status was loaded', () => {
     for (const [status, editable] of [
-      ['IN_PROGRESS', true], ['SUBMITTED', true], ['SIGNED_OFF', false], ['', false]
+      ['IN_PROGRESS', true], ['SUBMITTED', false], ['SIGNED_OFF', false], ['', false]
     ] as const) {
       const { component } = page('/pbr/assessment/2', '/assessments', { status });
-      expect(component.assessmentEditable).toBe(editable);
+        expect(component.assessmentEditable).toBe(editable);
     }
   });
 
@@ -458,6 +478,7 @@ describe('shared disclosure navigation', () => {
       { provide: AuthService, useValue: { user: { roles: ['USER'] } } },
       { provide: AssessmentService, useValue: {} },
       { provide: DocumentService, useValue: {} },
+      { provide: PatentService, useValue: {} },
       { provide: Router, useValue: { url: '/assessments/2/submit' } },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { endpoint: '/assessments/:id/submit', title: 'Submit assessment for sign-off', method: 'POST' }, paramMap: convertToParamMap({ id: 2 }) } } },
       { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }

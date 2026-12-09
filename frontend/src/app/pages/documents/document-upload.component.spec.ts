@@ -11,6 +11,7 @@ import { WorkflowPageComponent } from '../workflow-page.component';
 import { ApiService } from '../../core/api/api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { AssessmentService } from '../../core/services/assessment.service';
+import { PatentService } from '../../core/services/patent.service';
 
 vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
@@ -132,6 +133,7 @@ describe('document record selection', () => {
       { provide: ApiService, useValue: { get: apiGet } },
       { provide: AuthService, useValue: {} },
       { provide: AssessmentService, useValue: {} },
+      { provide: PatentService, useValue: {} },
       { provide: Router, useValue: { url: '/documents' } },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { endpoint: '/documents' }, paramMap: convertToParamMap({}) } } }
     ] });

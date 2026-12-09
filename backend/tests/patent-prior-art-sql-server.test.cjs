@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-test("inline prior-art review preserves legacy data and cannot change signed-off assessments", {
+test("shared prior-art review preserves legacy data across mechanisms and cannot change signed-off assessments", {
   skip: process.env.RUN_DISCLOSURE_SQL_TESTS !== "1" || !/^arc_ip_correction_test_[0-9a-f]{12}$/.test(process.env.DB_NAME || "")
 }, async () => {
   const express = require("express");
@@ -50,7 +50,7 @@ test("inline prior-art review preserves legacy data and cannot change signed-off
     assert.deepEqual(JSON.parse(saved.assessment.priorArtJson), {
       legacySource: "Existing source", writtenPriorArtReview: "Written review"
     });
-    assert.equal((await send("PATCH", `/${assessmentIds[1]}/patent/prior-art`, { review: "Wrong mechanism" })).status, 409);
+    assert.equal((await send("PATCH", `/${assessmentIds[1]}/patent/prior-art`, { review: "PBR prior-art review" })).status, 200);
     const pbr = await pool.request().input("disclosureId", sql.Int, disclosureId).input("assessmentId", sql.Int, assessmentIds[1])
       .input("userId", sql.Int, userId).query(`INSERT dbo.pbrs(disclosureId,assessmentId,createdBy)
         OUTPUT inserted.id VALUES(@disclosureId,@assessmentId,@userId)`);

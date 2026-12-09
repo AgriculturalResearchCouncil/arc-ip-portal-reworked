@@ -45,7 +45,9 @@ describe('breadcrumbs', () => {
   });
 
   it('handles dashboard, resources, previews and application detail', () => {
-    expect(buildBreadcrumbs('', {}, {}, ['USER'])).toEqual([{ label: 'Home' }]);
+    expect(buildBreadcrumbs('', {}, {}, ['USER'])).toEqual([
+      { label: 'Home', url: '/' }, { label: 'Dashboard' }
+    ]);
     expect(buildBreadcrumbs('documents/:id/view', { id: '8' }, {}, ['USER'])).toEqual([
       { label: 'Home', url: '/' }, { label: 'Documents', url: '/documents' },
       { label: 'Document #8', url: '/documents/8' }, { label: 'Preview document' }

@@ -21,7 +21,6 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { iso31661 } from 'iso-3166';
 import { isProtectionWorkflow, protectionTypes } from './protection-types';
 import {
-  IonContent,
   IonCard,
   IonCardHeader,
   IonCardTitle,
@@ -159,7 +158,6 @@ interface PortalDocument {
     CommonModule,
     FormsModule,
     RouterLink,
-    IonContent,
     IonCard,
     IonCardHeader,
     IonCardTitle,
@@ -428,7 +426,7 @@ interface PortalDocument {
           <ion-card *ngIf="canCreate && isAssessmentCreation">
             <ion-card-header><ion-card-title>Create assessment</ion-card-title></ion-card-header>
             <ion-card-content>
-              <p>An assessment must be linked to a submitted disclosure. The discloser's requested protection remains unchanged.</p>
+              <p>An assessment must be linked to a submitted disclosure. Select one or more mechanisms; each creates a separate assessment and independent workflow. The discloser's requested protection remains unchanged.</p>
               <ion-item *ngIf="canChooseAssessmentDisclosure">
                 <ion-select label="Select disclosure" labelPlacement="stacked" placeholder="Choose a submitted disclosure"
                   [(ngModel)]="selectedAssessmentDisclosureId" (ionChange)="onAssessmentDisclosureChange()">
@@ -451,15 +449,16 @@ interface PortalDocument {
                 </dl>
               </ng-container>
               <ion-item>
-                <ion-select label="Assessment protection mechanism" labelPlacement="stacked"
-                  [(ngModel)]="selectedProtectionMechanismId">
-                  <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id">
+                <ion-select label="Assessment protection mechanisms" labelPlacement="stacked" placeholder="Select one or more mechanisms"
+                  [multiple]="true" [(ngModel)]="selectedAssessmentProtectionMechanismIds">
+                  <ion-select-option *ngFor="let mechanism of protectionMechanisms" [value]="mechanism.id"
+                    [disabled]="selectedAssessmentDisclosure && hasExistingAssessment(selectedAssessmentDisclosure, mechanism.id)">
                     {{ mechanism.name }}
                   </ion-select-option>
                 </ion-select>
               </ion-item>
               <ion-item *ngIf="assessmentProtectionOverride">
-                <ion-textarea label="Reason for changing the screened protection mechanism" labelPlacement="stacked"
+                <ion-textarea label="Reason for adding or changing protection mechanisms" labelPlacement="stacked"
                   [(ngModel)]="assessmentProtectionChangeReason" [maxlength]="2000" [autoGrow]="true"></ion-textarea>
               </ion-item>
               <ion-note *ngIf="!protectionMechanisms.length && loaded && !error">No active protection mechanisms are available.</ion-note>
@@ -467,10 +466,10 @@ interface PortalDocument {
                 A reason is required when the assessment mechanism differs from screening.
               </ion-note>
               <ion-button (click)="createAssessment()"
-                [disabled]="loading || !selectedAssessmentDisclosureId || !selectedProtectionMechanismId
+                [disabled]="loading || !selectedAssessmentDisclosureId || !selectedAssessmentProtectionMechanismIds.length
                   || (assessmentProtectionOverride && !assessmentProtectionChangeReason.trim())
-                  || (selectedAssessmentDisclosure && hasExistingAssessment(selectedAssessmentDisclosure, selectedProtectionMechanismId))">
-                Create assessment
+                  || assessmentSelectionHasExisting">
+                Create {{ selectedAssessmentProtectionMechanismIds.length || '' }} assessment{{ selectedAssessmentProtectionMechanismIds.length === 1 ? '' : 's' }}
               </ion-button>
             </ion-card-content>
           </ion-card>
@@ -689,9 +688,11 @@ interface PortalDocument {
                 </p>
               </ion-card-content>
             </ion-card>
-            <ion-card *ngIf="routePath === 'assessments/' + recordId && assessmentMechanism === 'PATENT'">
-              <ion-card-header><ion-card-title>Patent assessment · Phase 1</ion-card-title></ion-card-header>
-              <div class="patent-assessment-tabs" role="tablist" aria-label="Patent assessment sections">
+            <ion-card *ngIf="routePath === 'assessments/' + recordId">
+              <ion-card-header>
+                <ion-card-title>{{ asRecord(rows[0])['mechanismName'] || 'Protection mechanism' }} assessment · Phase 1</ion-card-title>
+              </ion-card-header>
+              <div class="patent-assessment-tabs" role="tablist" aria-label="Protection mechanism assessment sections">
                 <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'priorArt'"
                   [class.active]="patentAssessmentTab === 'priorArt'" (click)="patentAssessmentTab = 'priorArt'">Prior Art</button>
                 <button type="button" role="tab" [attr.aria-selected]="patentAssessmentTab === 'fto'"
@@ -702,7 +703,7 @@ interface PortalDocument {
                   [class.active]="patentAssessmentTab === 'recommendation'" (click)="patentAssessmentTab = 'recommendation'">Assessment Recommendation</button>
               </div>
               <ion-card-content *ngIf="patentAssessmentTab === 'priorArt'">
-                <p>Record the search, relevant prior art and its implications for the invention.</p>
+                <p>Record the search, relevant prior art and its implications for the subject matter being assessed.</p>
                 <p *ngIf="priorArtLoading">Loading prior-art assessment…</p>
                 <ion-text color="danger" *ngIf="priorArtError"><p role="alert">{{ priorArtError }}</p></ion-text>
                 <ion-textarea *ngIf="priorArtReady" label="Written prior-art review" labelPlacement="stacked"
@@ -870,23 +871,6 @@ interface PortalDocument {
             <app-window-commenter *ngFor="let window of pbrWindows"
               [assessmentId]="recordId" [windowKey]="window" [readOnly]="!assessmentEditable"
               (commentAdded)="markCommented($event)"></app-window-commenter>
-            <ion-card *ngIf="assessmentAwaitingSignOff && (auth.user?.roles?.includes('SENIOR_MANAGER') || auth.user?.roles?.includes('ADMIN'))">
-              <ion-card-header><ion-card-title>Senior Manager PBR sign-off</ion-card-title></ion-card-header>
-              <ion-card-content>
-                <ion-item>
-                  <ion-select label="Decision" labelPlacement="stacked" [(ngModel)]="decision">
-                    <ion-select-option value="Suitable">Suitable</ion-select-option>
-                    <ion-select-option value="AdditionalInfoRequired">Additional information required</ion-select-option>
-                    <ion-select-option value="NotRecommended">Not recommended</ion-select-option>
-                  </ion-select>
-                </ion-item>
-                <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="decisionComments"></ion-textarea>
-                <p *ngIf="assessmentStatus !== 'SUBMITTED'">Submit the assessment before recording senior sign-off.</p>
-                <p *ngIf="decision !== 'AdditionalInfoRequired' && missingCommentLabels.length">Comments required on this page: {{ missingCommentLabels.join(', ') }}. Other assessment sections may also require comments.</p>
-                <p *ngIf="!decisionComments.trim()">Enter decision comments before sign-off.</p>
-                <ion-button (click)="signOff()" [disabled]="!decision || !decisionComments.trim() || loading || (decision !== 'AdditionalInfoRequired' && !hasRequiredComments) || assessmentStatus !== 'SUBMITTED'">Record decision</ion-button>
-              </ion-card-content>
-            </ion-card>
             <ion-card *ngIf="isPbrAssessment">
               <ion-card-header><ion-card-title>Protection strategy countries</ion-card-title></ion-card-header>
               <ion-card-content>
@@ -1275,6 +1259,7 @@ export class WorkflowPageComponent {
   decisionHistoryError = '';
   protectionMechanisms: ProtectionMechanism[] = [];
   selectedProtectionMechanismId: number | null = null;
+  selectedAssessmentProtectionMechanismIds: number[] = [];
   selectedAssessmentDisclosureId: number | null = null;
   eligibleAssessmentDisclosures: AssessmentDisclosureOption[] = [];
   assessmentDisclosureLoading = false;
@@ -1559,8 +1544,14 @@ export class WorkflowPageComponent {
 
   get assessmentProtectionOverride(): boolean {
     const screenedId = this.selectedAssessmentDisclosure?.screeningProtectionMechanismId ?? null;
-    return screenedId !== null && this.selectedProtectionMechanismId !== null
-      && screenedId !== this.selectedProtectionMechanismId;
+    return screenedId !== null
+      && this.selectedAssessmentProtectionMechanismIds.some((id) => id !== screenedId);
+  }
+
+  get assessmentSelectionHasExisting(): boolean {
+    const disclosure = this.selectedAssessmentDisclosure;
+    return disclosure !== null
+      && this.selectedAssessmentProtectionMechanismIds.some((id) => this.hasExistingAssessment(disclosure, id));
   }
 
   private loadEligibleAssessmentDisclosures(): void {
@@ -1590,7 +1581,10 @@ export class WorkflowPageComponent {
 
   private selectRequestedAssessmentMechanism(): void {
     const screenedId = this.selectedAssessmentDisclosure?.screeningProtectionMechanismId ?? null;
-    this.selectedProtectionMechanismId = screenedId;
+    this.selectedAssessmentProtectionMechanismIds = screenedId !== null
+      && (!this.selectedAssessmentDisclosure || !this.hasExistingAssessment(this.selectedAssessmentDisclosure, screenedId))
+      ? [screenedId]
+      : [];
   }
 
   existingAssessmentTypes(disclosure: AssessmentDisclosureOption): string {
@@ -1787,10 +1781,13 @@ export class WorkflowPageComponent {
 
   get missingCommentLabels(): string[] {
     const required = this.routePath === `assessments/${this.recordId}`
-      ? [...this.assessmentWindows, ...(this.assessmentMechanism === 'PBR' ? this.pbrWindows
-        : this.assessmentMechanism === 'PATENT' ? this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY') : [])]
-      : this.isPbrAssessment ? this.pbrWindows : this.isPatent
-        ? this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY') : this.assessmentWindows;
+      ? [...this.assessmentWindows, ...this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY'),
+        ...(this.assessmentMechanism === 'PBR' ? this.pbrWindows : [])]
+      : this.isPbrAssessment
+        ? [...this.assessmentWindows, ...this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY'), ...this.pbrWindows]
+        : this.isPatent
+          ? [...this.assessmentWindows, ...this.patentWindows.filter((window) => window !== 'PATENT_OA_SUMMARY')]
+          : this.assessmentWindows;
     return required.filter((window) => !this.commentedWindowKeys.has(window))
       .map((window) => commentWindowLabels[window] ?? window);
   }
@@ -1868,7 +1865,7 @@ export class WorkflowPageComponent {
           const applicationId = this.asRecord(this.rows[0])['applicationId'];
           this.closedPbrApplicationId = typeof applicationId === 'number' ? applicationId : null;
         }
-        if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism === 'PATENT') {
+        if (this.routePath === `assessments/${this.recordId}` && this.assessmentMechanism) {
           this.loadPriorArt();
           this.loadPatentRecommendations();
         }
@@ -2171,7 +2168,7 @@ export class WorkflowPageComponent {
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
-        console.error('Patent assessment recommendations could not be loaded', error);
+        console.error('Assessment recommendations could not be loaded', error);
         this.recommendationError = 'Could not load recommendation history.';
         this.recommendationLoading = false;
         this.changeDetector.markForCheck();
@@ -2565,22 +2562,30 @@ export class WorkflowPageComponent {
 
   async createAssessment(): Promise<void> {
     const disclosureId = this.selectedAssessmentDisclosureId ?? (this.recordId || null);
-    if (!disclosureId || !this.selectedProtectionMechanismId || this.loading
+    const protectionMechanismIds = [...new Set(this.selectedAssessmentProtectionMechanismIds)];
+    if (!disclosureId || !protectionMechanismIds.length || protectionMechanismIds.length !== this.selectedAssessmentProtectionMechanismIds.length || this.loading
       || (this.assessmentProtectionOverride && !this.assessmentProtectionChangeReason.trim())
-      || (this.selectedAssessmentDisclosure && this.hasExistingAssessment(this.selectedAssessmentDisclosure, this.selectedProtectionMechanismId))) return;
+      || this.assessmentSelectionHasExisting) return;
     this.loading = true;
     this.error = '';
     try {
       const response = await firstValueFrom(this.assessments.createFromDisclosure({
         disclosureId,
-        protectionMechanismId: this.selectedProtectionMechanismId,
+        protectionMechanismIds,
         ...(this.assessmentProtectionOverride ? { reason: this.assessmentProtectionChangeReason.trim() } : {})
       }));
-      if (!response.assessment?.id) throw new Error('The backend did not return the assessment identifier.');
-      await this.router.navigate(['/assessments', response.assessment.id]);
+      const created = response.assessments ?? (response.assessment ? [response.assessment] : []);
+      if (created.length !== protectionMechanismIds.length || created.some((assessment) => !assessment.id)) {
+        throw new Error('The backend did not return all assessment identifiers.');
+      }
+      if (created.length === 1) {
+        await this.router.navigate(['/assessments', created[0].id]);
+      } else {
+        await this.router.navigate(['/disclosures', disclosureId]);
+      }
     } catch (error: unknown) {
       console.error('Assessment could not be created', error);
-      this.error = 'Could not create the assessment. Confirm the disclosure is submitted and try again.';
+      this.error = 'Could not create the assessments. Confirm the disclosure is submitted, each mechanism is new, and any screening change has a reason.';
     } finally {
       this.loading = false;
     }

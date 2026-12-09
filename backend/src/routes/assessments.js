@@ -31,12 +31,12 @@ async function requirePriorReview(transaction, id, mechanismCode) {
     if (!mechanismCode) {
         throw new errors_1.HttpError(409, "This assessment has no protection mechanism; create a new assessment for the appropriate type", "workflow_conflict");
     }
-    if (mechanismCode === "PATENT") {
+    {
         const result = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query(`SELECT j.value AS review FROM dbo.patent_assessments p
        CROSS APPLY OPENJSON(CASE WHEN ISJSON(p.priorArtJson)=1 THEN p.priorArtJson ELSE '{}' END) j
        WHERE p.assessmentId=@id AND j.[key]='writtenPriorArtReview' AND j.type=1`);
         if (!result.recordset[0]?.review?.trim()) {
-            throw new errors_1.HttpError(409, "Save a written patent prior-art review before submitting or signing off", "workflow_conflict");
+            throw new errors_1.HttpError(409, "Save a written prior-art review before submitting or signing off", "workflow_conflict");
         }
         const phaseOne = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query(`SELECT
           CASE WHEN EXISTS(SELECT 1 FROM dbo.patent_assessments WHERE assessmentId=@id
@@ -50,9 +50,9 @@ async function requirePriorReview(transaction, id, mechanismCode) {
         if (!phaseOne.recordset[0].hasSearchReport)
             throw new errors_1.HttpError(409, "Upload a search report before submitting or signing off", "workflow_conflict");
         if (!phaseOne.recordset[0].hasRecommendation)
-            throw new errors_1.HttpError(409, "Record a patent assessment recommendation before submitting or signing off", "workflow_conflict");
+            throw new errors_1.HttpError(409, "Record an assessment recommendation before submitting or signing off", "workflow_conflict");
     }
-    else if (mechanismCode === "PBR") {
+    if (mechanismCode === "PBR") {
         const result = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query(`SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.pbr_assessments WHERE assessmentId=@id
          AND conclusion IN ('Suitable','AdditionalData','NotRecommended')
          AND isClarity IS NOT NULL AND isUniformity IS NOT NULL AND isStability IS NOT NULL AND isNovelty IS NOT NULL
@@ -153,13 +153,21 @@ router.get("/:id", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHan
     res.json(result.recordset[0]);
 }));
 router.post("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const { disclosureId, protectionMechanismId, reason } = (0, validation_1.parseBody)(zod_1.z.object({
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
         disclosureId: validation_1.idSchema,
-        protectionMechanismId: validation_1.idSchema,
+        protectionMechanismId: validation_1.idSchema.optional(),
+        protectionMechanismIds: zod_1.z.array(validation_1.idSchema).min(1).max(20)
+            .refine((ids) => new Set(ids).size === ids.length, "Protection mechanisms must be unique").optional(),
         reason: zod_1.z.string().trim().max(2000).optional()
-    }), req.body);
-    const assessment = await (0, createAssessment_1.createAssessment)(disclosureId, protectionMechanismId, req.user.id, reason);
-    res.status(201).json({ assessment });
+    }).refine((value) => Boolean(value.protectionMechanismId) !== Boolean(value.protectionMechanismIds),
+        "Provide either a protectionMechanismId or protectionMechanismIds"), req.body);
+    const protectionMechanismIds = body.protectionMechanismIds ?? [body.protectionMechanismId];
+    const assessments = await (0, createAssessment_1.createAssessments)(
+        body.disclosureId, protectionMechanismIds, req.user.id, body.reason);
+    res.status(201).json({
+        assessments,
+        ...(assessments.length === 1 ? { assessment: assessments[0] } : {})
+    });
 }));
 router.get("/:id/comments", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
@@ -236,11 +244,13 @@ router.post("/:id/senior-signoff", (0, middleware_1.requireRoles)("SENIOR_MANAGE
     let disclosureId;
     let modes;
     let signedAssessment;
+    let signedMechanismCode;
     try {
         const assessment = await lockAssessment(transaction, id);
         if (assessment.status !== "SUBMITTED" || assessment.seniorSignedAt) {
             throw new errors_1.HttpError(409, "Submit the assessment before senior sign-off", "workflow_conflict");
         }
+        signedMechanismCode = assessment.mechanismCode;
         const modeResult = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
             .query("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.pbr_assessments WHERE assessmentId=@id) THEN 1 ELSE 0 END AS hasPbr,CASE WHEN EXISTS(SELECT 1 FROM dbo.patent_assessments WHERE assessmentId=@id) THEN 1 ELSE 0 END AS hasPatent");
         modes = modeResult.recordset[0];
@@ -300,7 +310,7 @@ router.post("/:id/senior-signoff", (0, middleware_1.requireRoles)("SENIOR_MANAGE
             disclosureId
         );
     }
-    if (modes.hasPatent) {
+    if (signedMechanismCode === "PATENT") {
         await (0, notifications_1.notifyRoles)(["MANAGER_IP"], "Patent assessment decision", `${decisionMessage} Review patent strategy and filing next steps.`, "assessment", id);
         await (0, notifications_1.notifyUsers)(disclosure.recordset.map((row) => row.createdBy), "Patent decision recorded", decisionMessage, "assessment", id);
     }

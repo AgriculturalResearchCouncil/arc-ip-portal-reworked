@@ -43,9 +43,7 @@ assessmentRouter.patch("/:id/patent/freedom-to-operate", (0, middleware_1.requir
     }), req.body);
     const result = await (0, query_1.query)(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
      USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
-       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
-       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
-         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
+       WHERE a.id=@assessmentId AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
        ON target.assessmentId=source.assessmentId
      WHEN MATCHED THEN UPDATE SET freedomToOperateAssessment=@assessment,
        freedomToOperateComments=@comments,updatedAt=SYSUTCDATETIME()
@@ -55,7 +53,7 @@ assessmentRouter.patch("/:id/patent/freedom-to-operate", (0, middleware_1.requir
         .input("assessment", pool_1.sql.NVarChar(pool_1.sql.MAX), body.assessment)
         .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments ?? null));
     if (!result.recordset[0])
-        throw new errors_1.HttpError(409, "Patent assessment is not editable", "workflow_conflict");
+        throw new errors_1.HttpError(409, "Assessment is not editable", "workflow_conflict");
     await (0, audit_1.auditMutation)(req.user, "patent.assessment.fto.save", "assessment", assessmentId);
     res.json({ assessment: result.recordset[0] });
 }));
@@ -70,13 +68,11 @@ assessmentRouter.post("/:id/patent/search-report", (0, middleware_1.requireRoles
         throw new errors_1.HttpError(400, "A search report PDF is required", "validation_error");
     if (req.file.mimetype !== "application/pdf")
         throw new errors_1.HttpError(415, "Search reports must be PDF files", "unsupported_media_type");
-    const assessment = await (0, query_1.query)(`SELECT a.status,a.seniorSignedAt,mechanism.code AS mechanismCode
-     FROM dbo.assessments a JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
+    const assessment = await (0, query_1.query)(`SELECT a.status,a.seniorSignedAt
+     FROM dbo.assessments a
      WHERE a.id=@id`, (request) => request.input("id", pool_1.sql.Int, assessmentId));
     if (!assessment.recordset[0])
         throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-    if (assessment.recordset[0].mechanismCode !== "PATENT")
-        throw new errors_1.HttpError(409, "Search reports are only available for patent assessments", "workflow_conflict");
     if (assessment.recordset[0].status !== "IN_PROGRESS" || assessment.recordset[0].seniorSignedAt)
         throw new errors_1.HttpError(409, "Search reports can only be changed while the assessment is in progress", "workflow_conflict");
     const pool = await (0, pool_1.getPool)();
@@ -187,18 +183,15 @@ assessmentRouter.post("/:id/patent/recommendations", (0, middleware_1.requireRol
     let recommendation;
     try {
         const assessment = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
-            .query(`SELECT a.status,a.disclosureId,d.createdBy AS disclosureOwnerId,mechanism.code AS mechanismCode
+            .query(`SELECT a.status,a.disclosureId,d.createdBy AS disclosureOwnerId
              FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
              JOIN dbo.disclosures d ON d.id=a.disclosureId
-             LEFT JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
              WHERE a.id=@id`);
         const row = assessment.recordset[0];
         if (!row)
             throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-        if (row.mechanismCode !== "PATENT")
-            throw new errors_1.HttpError(409, "Patent recommendations require a patent assessment", "workflow_conflict");
         if (row.status !== "IN_PROGRESS")
-            throw new errors_1.HttpError(409, "Recommendations can only be recorded while an assessment is in progress", "workflow_conflict");
+            throw new errors_1.HttpError(409, "Recommendations can only be recorded while the assessment is in progress", "workflow_conflict");
         const inserted = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
             .input("recommendation", pool_1.sql.NVarChar(35), body.recommendation)
             .input("comments", pool_1.sql.NVarChar(pool_1.sql.MAX), body.comments)
@@ -240,9 +233,7 @@ assessmentRouter.put("/:id/patent", (0, middleware_1.requireRoles)(...caseReader
         throw new errors_1.HttpError(404, "Assessment not found", "not_found");
     const result = await (0, query_1.query)(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
      USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
-       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
-       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
-         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
+       WHERE a.id=@assessmentId AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
        ON target.assessmentId=source.assessmentId
      WHEN MATCHED THEN UPDATE SET priorArtJson=@report,updatedAt=SYSUTCDATETIME()
      WHEN NOT MATCHED THEN INSERT(assessmentId,priorArtJson) VALUES(source.assessmentId,@report)
@@ -257,9 +248,7 @@ assessmentRouter.patch("/:id/patent/prior-art", (0, middleware_1.requireRoles)(.
     const { review } = (0, validation_1.parseBody)(zod_1.z.object({ review: zod_1.z.string().trim().min(1).max(10000) }), req.body);
     const result = await (0, query_1.query)(`MERGE dbo.patent_assessments WITH (HOLDLOCK) AS target
      USING (SELECT a.id AS assessmentId FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
-       JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
-       WHERE a.id=@assessmentId AND mechanism.code='PATENT'
-         AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
+       WHERE a.id=@assessmentId AND a.status='IN_PROGRESS' AND a.seniorSignedAt IS NULL) AS source
        ON target.assessmentId=source.assessmentId
      WHEN MATCHED AND (target.priorArtJson IS NULL OR
        (ISJSON(target.priorArtJson)=1 AND LEFT(LTRIM(target.priorArtJson),1)='{'))
@@ -282,14 +271,13 @@ assessmentRouter.post("/:id/patent/priorart-doc", (0, middleware_1.requireRoles)
     let document;
     try {
         const parent = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, assessmentId)
-            .query(`SELECT a.status,a.seniorSignedAt,mechanism.code AS mechanismCode
+            .query(`SELECT a.status,a.seniorSignedAt
               FROM dbo.assessments a WITH (UPDLOCK,HOLDLOCK)
-              JOIN dbo.ProtectionMechanisms mechanism ON mechanism.id=a.protectionMechanismId
               WHERE a.id=@id`);
         if (!parent.recordset[0])
             throw new errors_1.HttpError(404, "Assessment not found", "not_found");
-        if (parent.recordset[0].mechanismCode !== "PATENT" || parent.recordset[0].status !== "IN_PROGRESS" || parent.recordset[0].seniorSignedAt)
-            throw new errors_1.HttpError(409, "Prior-art documents can only be added to an in-progress patent assessment", "workflow_conflict");
+        if (parent.recordset[0].status !== "IN_PROGRESS" || parent.recordset[0].seniorSignedAt)
+            throw new errors_1.HttpError(409, "Prior-art documents can only be added to an in-progress assessment", "workflow_conflict");
         document = await (0, storage_1.storeDocument)(req.file, req.user.id, { assessmentId },
           (0, storage_1.parseDocumentDescription)(req.body), transaction);
         await transaction.commit();

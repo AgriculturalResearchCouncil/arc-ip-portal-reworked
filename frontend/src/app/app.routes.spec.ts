@@ -64,9 +64,16 @@ describe('application layout routes', () => {
       expect(shell?.children?.find((route) => route.path === `workflows/${type}`)).toBeDefined();
     }
     expect(component.visibleMenu.map((item) => item.path)).toContain('/disclosures/new');
-    expect(component.visibleMenu.map((item) => item.path)).toContain('/assessments');
+    expect(component.visibleMenu.map((item) => item.path)).not.toContain('/assessments');
     expect(component.visibleMenu.map((item) => item.path)).not.toContain('/assessments/new');
     expect(shell?.children?.find((route) => route.path === 'assessments/new')?.data?.['roles']).toContain('ADMIN');
+    const managerInjector = Injector.create({ providers: [
+      { provide: AuthService, useValue: { user: { roles: ['MANAGER_IP'] } } },
+      { provide: Router, useValue: {} },
+      { provide: MenuController, useValue: {} }
+    ] });
+    const managerMenu = runInInjectionContext(managerInjector, () => new AppShellComponent()).visibleMenu;
+    expect(managerMenu.map((item) => item.path)).toContain('/assessments');
   });
 
   it('toggles the desktop sidebar and delegates mobile toggling to Ionic', () => {
