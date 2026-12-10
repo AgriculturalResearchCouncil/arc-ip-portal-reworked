@@ -6,13 +6,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer, switchMap, catchError, of } from 'rxjs';
 import { ApiService } from '../core/api/api.service';
 
-interface NotificationPage {
-  items?: Array<{ isRead?: boolean }>;
-  unreadCount?: number;
-}
-
-type NotificationResponse = NotificationPage | Array<{ isRead?: boolean }>;
-
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
@@ -45,7 +38,7 @@ export class NotificationBellComponent {
 
   constructor() {
     timer(0, 60_000).pipe(
-      switchMap(() => this.api.get<NotificationResponse>('/notifications', { unread: true }).pipe(
+      switchMap(() => this.api.get<{ unreadCount: number }>('/notifications/unread-count').pipe(
         catchError((error: unknown) => {
           console.error('Could not refresh notification count', error);
           return of(null);
@@ -54,9 +47,7 @@ export class NotificationBellComponent {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe((response) => {
       if (!response) return;
-      this.unreadCount = Array.isArray(response)
-        ? response.filter((item) => !item.isRead).length
-        : response.unreadCount ?? response.items?.filter((item) => !item.isRead).length ?? 0;
+      this.unreadCount = response.unreadCount;
       this.changeDetector.markForCheck();
     });
   }

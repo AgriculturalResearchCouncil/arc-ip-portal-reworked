@@ -41,7 +41,7 @@ async function ensureDatabase() {
 async function deploy() {
     await ensureDatabase();
     const pool = await (0, pool_1.getPool)();
-    for (const file of ["schema.sql", "migrations/20261210-ip-officer-assignment.sql", "seed.sql", "views.sql"]) {
+    for (const file of ["schema.sql", "migrations/20261210-ip-officer-assignment.sql", "migrations/20261210-notification-archive.sql", "seed.sql", "views.sql"]) {
         const source = await promises_1.default.readFile(node_path_1.default.join(process.cwd(), "db", file), "utf8");
         const batches = source.split(/^\s*GO\s*$/gim).map((batch) => batch.trim()).filter(Boolean);
         for (let index = 0; index < batches.length; index++) {

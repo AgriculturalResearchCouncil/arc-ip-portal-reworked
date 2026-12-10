@@ -394,6 +394,8 @@ CREATE TABLE IF NOT EXISTS notifications (
   resourceId INTEGER,
   isRead INTEGER NOT NULL DEFAULT 0 CHECK(isRead IN (0,1)),
   readAt TEXT,
+  archivedAt TEXT,
+  restoredAt TEXT,
   eventKey TEXT,
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

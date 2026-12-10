@@ -82,6 +82,12 @@ The general Documents page requires a disclosure, assessment, or patent case bef
 
 The document library uses `GET /api/documents?scope=mine` to list documents linked to disclosures the signed-in user created or is linked to as an inventor, including documents attached to associated assessments and patent cases. This filter applies even to privileged users and does not include unrelated records merely because the user uploaded their documents. The unfiltered endpoint continues to list all documents the user is authorized to access. The browser preview supports PDFs; other document types can be downloaded.
 
+### Notification inbox and archive
+
+The notifications page shows up to 20 active updates. Older updates appear automatically in the paged archive, and users can manually archive or restore their own notifications. Restoring an update moves it into the latest 20; another older update may move into the archive. Archiving does not mark an update read, and the bell count includes unread updates in both views. No notifications are deleted.
+
+Deploy the targeted [notification archive migration](db/migrations/20261210-notification-archive.sql) to the intended SQL Server database before deploying this UI and API. Review the target and backup first. The legacy unscoped notification list remains available for existing API clients; the portal uses the bounded scoped API.
+
 ## Notification email relay
 
 Portal notifications are always stored in the database. Email is opt-in: run `npm run db:migrate`, then configure `SMTP_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `EMAIL_USER`, and `PORTAL_BASE_URL` in the backend environment and restart the API. The provided ARC relay settings are in `.env.example`; `EMAIL_USER` is the From address, and no SMTP password or login is configured. With port 25 and `SMTP_SECURE=false`, the connection does not force STARTTLS; Nodemailer can use STARTTLS if the relay advertises it. Confirm the relay's transport policy with ARC mail administrators before requiring encryption. They must authorize the backend host's public IP or connector and the sender; SMTP connectivity alone does not establish relay permission.
@@ -205,7 +211,7 @@ All routes below are under `/api`; authenticated routes accept `Authorization: B
 - `/search?q=...&limit=10`: searches accessible disclosures, assessments, patent cases, PBR applications, documents, and people linked to disclosures. Searches include names, account names and email addresses, record titles and numbers, statuses, project details, relevant dates (YYYY-MM-DD), jurisdictions and selected workflow text; matching people also return accessible linked records. Search does not expose a user directory, audit records, signatures or document contents, and respects each record's existing access rules. The result limit is 1–50.
 - `/search/graph?q=...`: returns an access-filtered relationship graph for search matches and their related disclosures, contributors, assessments, PBR applications, patents, assets and documents. The graph is capped at 100 nodes and reports when results are truncated.
 - `/documents`: list, multipart `POST /` with `file` and exactly one supported parent (`disclosureId`/`disclosureFormId`, `assessmentId`/`assessmentReportId`, or `patentCaseId`), `GET /:id/download`, `GET /:id/view`, `DELETE /:id`.
-- `/notifications`: recipient list (supports `unread=true`), admin create, recipient-only `PATCH /:id/read`.
+- `/notifications`: legacy recipient list (supports `unread=true`); `GET /?scope=active|archive&page=1` returns up to 20 items with page and `hasMore`; `GET /unread-count` includes unread archived updates. Admin create and recipient-only `PATCH /:id/read`, `/:id/archive`, and `/:id/restore` are also available.
 - `/audit`: admin/senior-manager `GET /` (paged) and `GET /:id`.
 
 Resource/user IDs in API paths and JSON are positive integers. Mutation request/response fields are validated with Zod, mutations are role-authorized and audited, and errors use `{ "error": { "code": "...", "message": "..." } }`.

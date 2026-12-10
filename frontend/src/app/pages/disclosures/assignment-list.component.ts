@@ -201,6 +201,14 @@ export class AssignmentListComponent implements OnInit {
     this.error = '';
     this.api.get<{ assignments: Assignment[]; managers: Manager[]; officers: Officer[]; automaticAssignmentEnabled: boolean }>('/assignments').subscribe({
       next: (result) => {
+        if (!result || !Array.isArray(result.assignments) || !Array.isArray(result.managers)
+          || !Array.isArray(result.officers) || typeof result.automaticAssignmentEnabled !== 'boolean') {
+          console.error('Assignments API returned an incompatible response');
+          this.error = 'Could not load assignments: the server API may be out of date.';
+          this.loading = false;
+          this.changeDetector.markForCheck();
+          return;
+        }
         this.assignments = result.assignments;
         this.managers = result.managers;
         this.officers = result.officers;
@@ -260,6 +268,13 @@ export class AssignmentListComponent implements OnInit {
     this.api.get<{ history: AssignmentHistory[]; managerHistory: ManagerHistory[] }>(`/assignments/${id}/history`).subscribe({
       next: (result) => {
         if (this.historyVersions[id] !== version) return;
+        if (!result || !Array.isArray(result.history) || !Array.isArray(result.managerHistory)) {
+          console.error('Assignment history API returned an incompatible response');
+          this.historyErrors[id] = 'Could not load assignment history: the server API may be out of date.';
+          this.historyLoading[id] = false;
+          this.changeDetector.markForCheck();
+          return;
+        }
         this.history[id] = result.history;
         this.managerHistory[id] = result.managerHistory;
         this.historyLoading[id] = false;

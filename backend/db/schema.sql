@@ -746,6 +746,8 @@ CREATE TABLE dbo.notifications (
   resourceId INT NULL,
   isRead BIT NOT NULL CONSTRAINT DF_notifications_read DEFAULT 0,
   readAt DATETIME2(3) NULL,
+  archivedAt DATETIME2(3) NULL,
+  restoredAt DATETIME2(3) NULL,
   createdAt DATETIME2(3) NOT NULL CONSTRAINT DF_notifications_created DEFAULT SYSUTCDATETIME(),
   CONSTRAINT FK_notifications_user FOREIGN KEY(recipientId) REFERENCES dbo.users(id) ON DELETE CASCADE
 );

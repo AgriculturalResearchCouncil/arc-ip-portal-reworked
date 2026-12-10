@@ -42,6 +42,13 @@ test("IP officer migration is rerunnable and included in database deployment", (
   assert.match(read("src/db/deploy.js"), /migrations\/20261210-ip-officer-assignment\.sql/);
 });
 
+test("notification archive migration is rerunnable and included in deployment", () => {
+  const migration = read("db/migrations/20261210-notification-archive.sql");
+  assert.match(migration, /IF COL_LENGTH\('dbo\.notifications','archivedAt'\) IS NULL/);
+  assert.match(migration, /IF COL_LENGTH\('dbo\.notifications','restoredAt'\) IS NULL/);
+  assert.match(read("src/db/deploy.js"), /migrations\/20261210-notification-archive\.sql/);
+});
+
 test("routes include the workflow operations rather than the earlier simplified endpoints", () => {
   const app = read("src/app.js");
   const config = read("src/config.js");

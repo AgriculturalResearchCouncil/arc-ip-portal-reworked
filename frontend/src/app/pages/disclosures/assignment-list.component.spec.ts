@@ -68,6 +68,17 @@ describe('disclosure assignments', () => {
     vi.restoreAllMocks();
   });
 
+  it('reports an incompatible assignments API instead of claiming automation is disabled', () => {
+    const { component, get } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    get.mockReturnValue(of({ assignments: [], managers: [] }));
+    component.load();
+    expect(component.error).toContain('server API may be out of date');
+    expect(component.loaded).toBe(false);
+    expect(component.loading).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it('distinguishes a failed history request from an empty history and allows retry', () => {
     const { component, assignment, get } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -100,5 +111,15 @@ describe('disclosure assignments', () => {
     expect(component.managerHistory[7]).toEqual([managerEvent]);
     initialRequest.next({ history: [], managerHistory: [] });
     expect(component.managerHistory[7]).toEqual([managerEvent]);
+  });
+
+  it('reports an incompatible history API instead of displaying an empty history', () => {
+    const { component, assignment, get } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    get.mockReturnValueOnce(of({ history: [] }));
+    component.toggleHistory(assignment);
+    expect(component.historyErrors[7]).toContain('server API may be out of date');
+    expect(component.history[7]).toBeUndefined();
+    vi.restoreAllMocks();
   });
 });
