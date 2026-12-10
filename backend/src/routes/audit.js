@@ -11,7 +11,7 @@ const errors_1 = require("../errors");
 const router = (0, express_1.Router)();
 const eventDetails = `
   SELECT a.id,a.userId,u.displayName AS userName,u.email,a.action,a.resourceType,a.resourceId,
-    a.detailsJson,a.createdAt,
+    a.detailsJson,a.createdAt,linkedDisclosure.id AS disclosureId,linkedDisclosure.title AS disclosureName,
     COALESCE(directDisclosure.title,assessmentDisclosure.title,caseRecord.title,renewalCase.title,
       pbrDisclosure.title,strategyDisclosure.title,documentRecord.fileName,targetUser.displayName,notification.title) AS resourceName
   FROM audit_page a
@@ -31,6 +31,12 @@ const eventDetails = `
     ELSE COALESCE(pbrStrategy.pbrId,pbrApplication.pbrId) END
   LEFT JOIN dbo.disclosures pbrDisclosure ON pbrDisclosure.id=pbr.disclosureId
   LEFT JOIN dbo.documents documentRecord ON a.resourceType='document' AND documentRecord.id=a.resourceId
+  LEFT JOIN dbo.assessments documentAssessment ON documentAssessment.id=documentRecord.assessmentId
+  LEFT JOIN dbo.patent_cases documentCase ON documentCase.id=documentRecord.patentCaseId
+  LEFT JOIN dbo.disclosures linkedDisclosure ON linkedDisclosure.id=COALESCE(
+    directDisclosure.id,assessment.disclosureId,caseRecord.disclosureId,renewalCase.disclosureId,
+    pbr.disclosureId,strategyAssessment.disclosureId,documentRecord.disclosureId,
+    documentAssessment.disclosureId,documentCase.disclosureId)
   LEFT JOIN dbo.users targetUser ON a.resourceType='user' AND targetUser.id=a.resourceId
   LEFT JOIN dbo.notifications notification ON a.resourceType='notification' AND notification.id=a.resourceId`;
 router.get("/", (0, middleware_1.requireRoles)("ADMIN", "SENIOR_MANAGER"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {

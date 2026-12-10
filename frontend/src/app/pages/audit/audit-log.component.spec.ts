@@ -70,4 +70,15 @@ describe('audit log', () => {
     expect(component.actionDetails('[]')).toEqual(['Recorded details are invalid and cannot be displayed']);
     expect(component.actionDetails('{"fieldsSubmitted":["secret"]}')).toEqual(['Some recorded details are not displayed']);
   });
+
+  it('shows the associated disclosure for related records without duplicating direct disclosures', () => {
+    const component = componentWith(vi.fn());
+    const event = { id: 1, userName: 'Test User', email: 'test@example.invalid',
+      action: 'document.upload', resourceType: 'document', resourceId: 9, resourceName: 'file.pdf',
+      disclosureId: 7, disclosureName: 'Research project', createdAt: '2026-01-01T10:00:00Z' };
+    expect(component.disclosureReference(event)).toBe('Disclosure #7: Research project');
+    expect(component.disclosureReference({ ...event, disclosureName: null })).toBe('Disclosure #7: Name unavailable');
+    expect(component.disclosureReference({ ...event, disclosureId: null })).toBeNull();
+    expect(component.disclosureReference({ ...event, resourceType: 'disclosure' })).toBeNull();
+  });
 });

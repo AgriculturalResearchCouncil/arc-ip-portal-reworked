@@ -313,7 +313,7 @@ interface PortalDocument {
           <p *ngIf="description">{{ description }}</p>
 
           <div class="page-toolbar" *ngIf="!canCreate && (isDocuments || routePath === 'disclosures')">
-            <p *ngIf="isDocuments">Browse, preview and download files linked to disclosures you created or contributed to as an inventor, including their assessments and patent cases.</p>
+            <p *ngIf="isDocuments">Browse and download files linked to disclosures you created or contributed to as an inventor, including their assessments and patent cases. PDF files can also be previewed.</p>
             <p *ngIf="routePath === 'disclosures'">Use one ARC IP Disclosure Form for all applicable protection types.</p>
           </div>
           <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
@@ -342,6 +342,7 @@ interface PortalDocument {
                       <td>
                         <div class="document-actions">
                           <ion-button fill="outline" size="small" [routerLink]="['/documents', documentRow(row).id, 'view']"
+                            [queryParams]="{ returnUrl: currentUrl }"
                             [disabled]="!isPdf(row)" [attr.aria-label]="'Preview ' + documentRow(row).fileName">
                             <ion-icon name="eye-outline" slot="start"></ion-icon>Preview
                           </ion-button>
@@ -738,7 +739,7 @@ interface PortalDocument {
                 <h3>Search Report</h3>
                 <p *ngIf="searchReportDocumentId">
                   Uploaded {{ searchReportUploadedAt ? (searchReportUploadedAt | date:'medium') : '' }}.
-                  <a [routerLink]="['/documents', searchReportDocumentId, 'view']">Open report</a>
+                  <a [routerLink]="['/documents', searchReportDocumentId, 'view']" [queryParams]="{ returnUrl: currentUrl }">Open report</a>
                 </p>
                 <p *ngIf="!searchReportDocumentId">No search report has been uploaded.</p>
                 <ion-textarea label="Comments" labelPlacement="stacked" [(ngModel)]="searchReportComments"
@@ -1190,6 +1191,7 @@ export class WorkflowPageComponent {
   readonly actionMethod = String(this.route.snapshot.data['method'] ?? '');
   readonly canCreate = ['POST', 'PUT', 'PATCH'].includes(this.actionMethod);
   readonly routePath = this.router.url.split('?')[0].replace(/^\/+/, '');
+  readonly currentUrl = this.router.url;
   readonly workflowKey = String(this.route.snapshot.data['workflow'] ?? '');
   readonly workflowProtectionCode = isProtectionWorkflow(this.workflowKey) ? protectionTypes[this.workflowKey] : '';
   readonly isNewDisclosure = this.routePath === 'disclosures/new'

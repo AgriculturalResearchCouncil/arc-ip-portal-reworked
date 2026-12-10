@@ -81,7 +81,7 @@ interface AssignmentHistory {
             <p *ngIf="loaded && !automaticAssignmentEnabled">Automatic IP officer assignment is disabled; assign officers manually.</p>
             <p *ngIf="loading" role="status">Loading assignments…</p>
             <p *ngIf="loaded && !loading && !assignments.length">No tracked assignments yet. Only new submissions are tracked.</p>
-            <div class="table-wrap data-table-container" *ngIf="assignments.length">
+            <div class="table-wrap data-table-container" *ngIf="loaded && assignments.length">
               <table>
                 <thead><tr><th>Disclosure</th><th>Assigned manager</th><th>Acceptance</th><th>IP officer</th><th>Assign or reassign officer</th><th>Action</th></tr></thead>
                 <tbody><ng-container *ngFor="let item of assignments"><tr>
@@ -169,6 +169,7 @@ export class AssignmentListComponent implements OnInit {
   }
   load(): void {
     this.loading = true;
+    this.loaded = false;
     this.error = '';
     this.api.get<{ assignments: Assignment[]; managers: Manager[]; officers: Officer[]; automaticAssignmentEnabled: boolean }>('/assignments').subscribe({
       next: (result) => {
@@ -184,7 +185,6 @@ export class AssignmentListComponent implements OnInit {
         console.error('Assignments could not be loaded', error);
         this.error = 'Could not load assignments. Please retry.';
         this.loading = false;
-        this.loaded = true;
         this.changeDetector.markForCheck();
       }
     });

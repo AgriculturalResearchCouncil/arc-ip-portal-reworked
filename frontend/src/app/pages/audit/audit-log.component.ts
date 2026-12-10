@@ -22,6 +22,8 @@ interface AuditEvent {
   resourceType: string;
   resourceId: number | null;
   resourceName: string | null;
+  disclosureId: number | null;
+  disclosureName: string | null;
   detailsJson?: string | null;
   createdAt: string;
 }
@@ -52,6 +54,7 @@ const actionLabels: Record<string, string> = {
   'disclosure.status.update': 'Updated disclosure status',
   'disclosure.assignment.update': 'Assigned disclosure manager',
   'disclosure.assignment.accept': 'Accepted disclosure assignment',
+  'disclosure.officer.assignment': 'Assigned disclosure officer',
   'document.upload': 'Uploaded document',
   'document.delete': 'Deleted document',
   'notification.create': 'Created notification',
@@ -162,7 +165,8 @@ const codedDetails: Record<string, string> = {
                 <tbody>
                   <tr *ngFor="let event of events">
                     <td><time [attr.datetime]="event.createdAt">{{ event.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></td>
-                    <td><strong>{{ event.resourceName || 'Name unavailable' }}</strong><small>{{ recordReference(event) }}</small></td>
+                    <td><strong>{{ event.resourceName || 'Name unavailable' }}</strong><small>{{ recordReference(event) }}</small>
+                      <small *ngIf="disclosureReference(event) as disclosure">{{ disclosure }}</small></td>
                     <td><strong>{{ actionLabel(event.action) }}</strong><small *ngFor="let detail of actionDetails(event.detailsJson)">{{ detail }}</small></td>
                     <td><strong>{{ event.userName || event.email }}</strong><small *ngIf="event.userName && event.email">{{ event.email }}</small></td>
                   </tr>
@@ -280,5 +284,10 @@ export class AuditLogComponent implements OnInit {
   recordReference(event: AuditEvent): string {
     const type = resourceLabels[event.resourceType] ?? event.resourceType.replace(/_/g, ' ');
     return event.resourceId === null ? type : `${type} #${event.resourceId}`;
+  }
+
+  disclosureReference(event: AuditEvent): string | null {
+    if (event.resourceType === 'disclosure' || event.disclosureId == null) return null;
+    return `Disclosure #${event.disclosureId}: ${event.disclosureName || 'Name unavailable'}`;
   }
 }

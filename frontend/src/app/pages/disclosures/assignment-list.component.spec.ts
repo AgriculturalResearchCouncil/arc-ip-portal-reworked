@@ -56,4 +56,15 @@ describe('disclosure assignments', () => {
     expect(component.busyId).toBeNull();
     vi.restoreAllMocks();
   });
+
+  it('does not present assignment status or stale data as loaded when a refresh fails', () => {
+    const { component, get } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    get.mockReturnValue(throwError(() => new Error('load failed')));
+    component.load();
+    expect(component.error).toContain('Could not load assignments');
+    expect(component.loading).toBe(false);
+    expect(component.loaded).toBe(false);
+    vi.restoreAllMocks();
+  });
 });
