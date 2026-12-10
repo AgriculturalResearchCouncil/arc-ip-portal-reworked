@@ -78,6 +78,38 @@ CREATE TABLE IF NOT EXISTS disclosures (
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS ip_officer_assignment_settings (
+  userId INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  isAvailable INTEGER NOT NULL DEFAULT 1 CHECK(isAvailable IN (0,1)),
+  capacity REAL NOT NULL DEFAULT 1 CHECK(capacity > 0),
+  maxActiveWorkload REAL CHECK(maxActiveWorkload IS NULL OR maxActiveWorkload > 0),
+  updatedBy INTEGER REFERENCES users(id),
+  updatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS disclosure_officer_assignments (
+  disclosureId INTEGER PRIMARY KEY REFERENCES disclosures(id),
+  officerId INTEGER NOT NULL REFERENCES users(id),
+  assignmentMethod TEXT NOT NULL CHECK(assignmentMethod IN ('AUTOMATIC','MANUAL','MANUAL_REASSIGNMENT')),
+  assignedBy INTEGER REFERENCES users(id),
+  assignedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reassignmentReason TEXT,
+  algorithmVersion TEXT,
+  workloadSnapshotJson TEXT CHECK(workloadSnapshotJson IS NULL OR json_valid(workloadSnapshotJson))
+);
+CREATE TABLE IF NOT EXISTS disclosure_assignment_history (
+  id INTEGER PRIMARY KEY,
+  disclosureId INTEGER NOT NULL REFERENCES disclosures(id),
+  previousOfficerId INTEGER REFERENCES users(id),
+  newOfficerId INTEGER NOT NULL REFERENCES users(id),
+  assignmentMethod TEXT NOT NULL CHECK(assignmentMethod IN ('AUTOMATIC','MANUAL','MANUAL_REASSIGNMENT')),
+  assignedBy INTEGER REFERENCES users(id),
+  assignedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reassignmentReason TEXT,
+  algorithmVersion TEXT,
+  workloadSnapshotJson TEXT CHECK(workloadSnapshotJson IS NULL OR json_valid(workloadSnapshotJson))
+);
+CREATE INDEX IF NOT EXISTS IX_disclosure_assignment_history_disclosure
+  ON disclosure_assignment_history(disclosureId,assignedAt DESC,id DESC);
 CREATE TABLE IF NOT EXISTS disclosure_inventors (
   id INTEGER PRIMARY KEY,
   disclosureId INTEGER NOT NULL REFERENCES disclosures(id) ON DELETE CASCADE,
@@ -362,8 +394,11 @@ CREATE TABLE IF NOT EXISTS notifications (
   resourceId INTEGER,
   isRead INTEGER NOT NULL DEFAULT 0 CHECK(isRead IN (0,1)),
   readAt TEXT,
+  eventKey TEXT,
   createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE UNIQUE INDEX IF NOT EXISTS UX_notifications_recipient_event
+  ON notifications(recipientId,eventKey) WHERE eventKey IS NOT NULL;
 CREATE TABLE IF NOT EXISTS audit_events (
   id INTEGER PRIMARY KEY,
   userId INTEGER NOT NULL REFERENCES users(id),
@@ -375,7 +410,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
 );
 
 INSERT OR IGNORE INTO Roles(name) VALUES
-  ('USER'),('MANAGER_IP'),('SENIOR_MANAGER'),('PATENT_ATTORNEY'),('ADMIN');
+  ('USER'),('MANAGER_IP'),('IP_OFFICER'),('SENIOR_MANAGER'),('PATENT_ATTORNEY'),('ADMIN');
 INSERT OR IGNORE INTO ProtectionMechanisms(code,name,description) VALUES
   ('PATENT','Patent','Protection for inventions and technical processes'),
   ('PBR','Plant Breeders Rights','Protection for new plant varieties'),

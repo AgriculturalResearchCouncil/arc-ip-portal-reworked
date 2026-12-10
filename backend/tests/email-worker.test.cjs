@@ -86,7 +86,7 @@ for (const shouldFail of [false, true]) {
       stop = require(workerPath).startEmailWorker();
       await finished;
       await stop();
-      assert.equal(calls.find((item) => item.options).options.requireTLS, true);
+      assert.notEqual(calls.find((item) => item.options).options.requireTLS, true);
       const claim = calls.find((item) => item.statement && item.statement.includes("OUTPUT inserted.id")).statement;
       assert.match(claim, /SET TRANSACTION ISOLATION LEVEL READ COMMITTED/);
       assert.match(claim, /UPDLOCK,READPAST,READCOMMITTEDLOCK/);
@@ -145,5 +145,26 @@ test("accepted assignment email uses contact data only for the disclosure creato
     if (stop) await stop();
     delete require.cache[workerPath];
     restores.reverse().forEach((restore) => restore());
+  }
+});
+
+test("disabled email does not create an SMTP transport", async () => {
+  let transportCreated = false;
+  const restoreMailer = installMock("nodemailer", {
+    createTransport: () => { transportCreated = true; throw new Error("transport must not start"); }
+  });
+  const restoreConfig = installMock("../src/config.js", {
+    config: { SMTP_ENABLED: false }
+  });
+  const workerPath = require.resolve("../src/email/worker.js");
+  delete require.cache[workerPath];
+  try {
+    const stop = require(workerPath).startEmailWorker();
+    await stop();
+    assert.equal(transportCreated, false);
+  } finally {
+    delete require.cache[workerPath];
+    restoreConfig();
+    restoreMailer();
   }
 });

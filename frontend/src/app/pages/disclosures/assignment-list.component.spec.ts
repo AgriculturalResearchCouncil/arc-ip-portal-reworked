@@ -10,8 +10,13 @@ vi.mock('@ionic/angular', () => ({ IonicModule: class IonicModule {} }));
 
 function setup() {
   const assignment = { disclosureId: 7, title: 'Disclosure', status: 'SUBMITTED', managerId: 4,
-    managerName: 'Manager', acceptedAt: null, nextReminderAt: '', escalatedAt: null };
-  const get = vi.fn().mockReturnValue(of({ assignments: [assignment], managers: [{ id: 4, displayName: 'Manager', email: 'm@example.test' }] }));
+    managerName: 'Manager', acceptedAt: null, nextReminderAt: '', escalatedAt: null, officerId: null,
+    officerName: null, officerAssignmentMethod: null, officerAssignedAt: null };
+  const get = vi.fn().mockReturnValue(of({
+    assignments: [assignment], managers: [{ id: 4, displayName: 'Manager', email: 'm@example.test' }],
+    officers: [{ id: 6, displayName: 'Officer', isAvailable: true, capacity: 1, activeWorkload: 0, normalizedWorkload: 0 }],
+    automaticAssignmentEnabled: true
+  }));
   const put = vi.fn().mockReturnValue(of({ assigned: true }));
   const post = vi.fn().mockReturnValue(of({ accepted: true }));
   const injector = Injector.create({ providers: [
@@ -27,13 +32,16 @@ function setup() {
 describe('disclosure assignments', () => {
   it('assigns and accepts the current manager assignment, then reloads', () => {
     const { component, assignment, get, put, post } = setup();
-    component.selected[7] = 5;
-    component.assign(assignment);
+    component.selectedManager[7] = 5;
+    component.assignManager(assignment);
     expect(put).toHaveBeenCalledWith('/assignments/7', { managerId: 5 });
+    component.selectedOfficer[7] = 6;
+    component.assignOfficer(assignment);
+    expect(put).toHaveBeenCalledWith('/assignments/7/officer', { officerId: 6 });
     expect(component.canAccept(assignment)).toBe(true);
     component.accept(assignment);
     expect(post).toHaveBeenCalledWith('/assignments/7/accept', {});
-    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(4);
     expect(component.canAccept({ ...assignment, managerId: 5 })).toBe(false);
     expect(component.canAccept({ ...assignment, acceptedAt: '2026-01-01' })).toBe(false);
   });
@@ -42,8 +50,8 @@ describe('disclosure assignments', () => {
     const { component, assignment, put } = setup();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     put.mockReturnValue(throwError(() => new Error('conflict')));
-    component.selected[7] = 5;
-    component.assign(assignment);
+    component.selectedManager[7] = 5;
+    component.assignManager(assignment);
     expect(component.error).toContain('Could not update');
     expect(component.busyId).toBeNull();
     vi.restoreAllMocks();

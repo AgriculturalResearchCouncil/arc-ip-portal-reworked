@@ -17,7 +17,7 @@ test("SQL schema uses integer identity keys and the specified role values", () =
   ]) {
     assert.match(schema, new RegExp(`CREATE TABLE dbo\\.${table} \\([\\s\\S]*?id INT IDENTITY`, "i"), `${table} should have an INT IDENTITY primary key`);
   }
-  for (const role of ["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]) assert.ok(schema.includes(`'${role}'`));
+  for (const role of ["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]) assert.ok(schema.includes(`'${role}'`));
   assert.doesNotMatch(schema, /\bid\s+UNIQUEIDENTIFIER\b/i);
   assert.match(schema, /IF COL_LENGTH\('dbo\.users','role'\) IS NOT NULL[\s\S]*?ALTER TABLE dbo\.users DROP COLUMN role/i);
   assert.match(schema, /protectionMechanismId INT NULL/);
@@ -32,6 +32,14 @@ test("SQL schema uses integer identity keys and the specified role values", () =
   assert.match(seed, /'REGISTERED_DESIGN','Registered Design'/);
   assert.match(seed, /'PBR','Plant Breeders Rights'/);
   assert.doesNotMatch(seed, /\('TRADE_SECRET','Trade Secret'/);
+});
+
+test("IP officer migration is rerunnable and included in database deployment", () => {
+  const migration = read("db/migrations/20261210-ip-officer-assignment.sql");
+  assert.match(migration, /IF OBJECT_ID\('dbo\.disclosure_assignment_history','U'\) IS NULL/);
+  assert.match(migration, /IF COL_LENGTH\('dbo\.notifications','eventKey'\) IS NULL/);
+  assert.match(migration, /UX_notifications_recipient_event/);
+  assert.match(read("src/db/deploy.js"), /migrations\/20261210-ip-officer-assignment\.sql/);
 });
 
 test("routes include the workflow operations rather than the earlier simplified endpoints", () => {

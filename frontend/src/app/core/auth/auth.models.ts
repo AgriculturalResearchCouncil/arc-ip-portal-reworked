@@ -1,6 +1,7 @@
 export type AppRole =
   | 'USER'
   | 'MANAGER_IP'
+  | 'IP_OFFICER'
   | 'SENIOR_MANAGER'
   | 'PATENT_ATTORNEY'
   | 'ADMIN';

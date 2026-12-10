@@ -11,8 +11,8 @@ const validation_1 = require("../validation");
 const pool_1 = require("../db/pool");
 const arcAuthClient_1 = require("../auth/arcAuthClient");
 const router = (0, express_1.Router)();
-const roleSchema = zod_1.z.enum(["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]);
-const rolesSchema = zod_1.z.array(roleSchema).min(1).max(5).refine((roles) => new Set(roles).size === roles.length, "Roles must be unique");
+const roleSchema = zod_1.z.enum(["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]);
+const rolesSchema = zod_1.z.array(roleSchema).min(1).max(6).refine((roles) => new Set(roles).size === roles.length, "Roles must be unique");
 const userProjection = `u.id,u.email,u.displayName,u.isActive,u.createdAt,u.updatedAt,u.firstName,u.lastName,u.department,u.title,
   COALESCE(roleSet.roles,'') AS roleNames`;
 const userJoins = `FROM dbo.users u OUTER APPLY (
@@ -103,6 +103,48 @@ router.get("/external-attorney", optionalAdmin_1.requireAdmin, (0, asyncHandler_
     WHERE EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=u.id AND r.name='PATENT_ATTORNEY')
     ORDER BY u.displayName`);
     res.json(result.recordset.map((row) => normalizeUser(row)));
+}));
+router.get("/:id/ip-officer-settings", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const result = await (0, query_1.query)(`SELECT u.id AS userId,COALESCE(s.isAvailable,1) AS isAvailable,
+    COALESCE(s.capacity,1) AS capacity,s.maxActiveWorkload
+    FROM dbo.users u
+    JOIN dbo.UserRoles ur ON ur.userId=u.id JOIN dbo.Roles r ON r.id=ur.roleId
+    LEFT JOIN dbo.ip_officer_assignment_settings s ON s.userId=u.id
+    WHERE u.id=@id AND r.name='IP_OFFICER'`, (request) => request.input("id", pool_1.sql.Int, id));
+    if (!result.recordset[0])
+        throw new errors_1.HttpError(404, "IP officer not found", "not_found");
+    res.json({ settings: result.recordset[0] });
+}));
+router.put("/:id/ip-officer-settings", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+    const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
+    const body = (0, validation_1.parseBody)(zod_1.z.object({
+        isAvailable: zod_1.z.boolean().optional(),
+        capacity: zod_1.z.number().positive().max(10000).optional(),
+        maxActiveWorkload: zod_1.z.number().positive().max(100000).nullable().optional()
+    }).refine((value) => Object.keys(value).length > 0), req.body);
+    const officer = await (0, query_1.query)(`SELECT u.id FROM dbo.users u
+    JOIN dbo.UserRoles ur ON ur.userId=u.id JOIN dbo.Roles r ON r.id=ur.roleId
+    WHERE u.id=@id AND r.name='IP_OFFICER'`, (request) => request.input("id", pool_1.sql.Int, id));
+    if (!officer.recordset[0])
+        throw new errors_1.HttpError(404, "IP officer not found", "not_found");
+    await (0, query_1.query)(`IF EXISTS(SELECT 1 FROM dbo.ip_officer_assignment_settings WHERE userId=@id)
+      UPDATE dbo.ip_officer_assignment_settings SET
+        isAvailable=COALESCE(@available,isAvailable),capacity=COALESCE(@capacity,capacity),
+        maxActiveWorkload=CASE WHEN @maxSet=1 THEN @maxWorkload ELSE maxActiveWorkload END,
+        updatedBy=@actor,updatedAt=SYSUTCDATETIME() WHERE userId=@id
+    ELSE
+      INSERT dbo.ip_officer_assignment_settings(userId,isAvailable,capacity,maxActiveWorkload,updatedBy)
+      VALUES(@id,COALESCE(@available,1),COALESCE(@capacity,1),CASE WHEN @maxSet=1 THEN @maxWorkload ELSE NULL END,@actor)`,
+    (request) => request.input("id", pool_1.sql.Int, id).input("available", pool_1.sql.Bit, body.isAvailable ?? null)
+        .input("capacity", pool_1.sql.Decimal(9, 3), body.capacity ?? null)
+        .input("maxSet", pool_1.sql.Bit, Object.prototype.hasOwnProperty.call(body, "maxActiveWorkload"))
+        .input("maxWorkload", pool_1.sql.Decimal(9, 3), body.maxActiveWorkload ?? null)
+        .input("actor", pool_1.sql.Int, req.user.id));
+    await (0, audit_1.auditMutation)(req.user, "user.ip_officer_settings.update", "user", id, body);
+    const updated = await (0, query_1.query)(`SELECT userId,isAvailable,capacity,maxActiveWorkload
+    FROM dbo.ip_officer_assignment_settings WHERE userId=@id`, (request) => request.input("id", pool_1.sql.Int, id));
+    res.json({ settings: updated.recordset[0] });
 }));
 router.get("/:id", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);

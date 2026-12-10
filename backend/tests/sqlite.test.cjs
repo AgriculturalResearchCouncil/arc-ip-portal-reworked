@@ -61,6 +61,41 @@ test("SQLite test fixture only allows signed disclosure submissions totaling 100
   }
 });
 
+test("SQLite schema supports officer settings, assignment history, and notification idempotency", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec(demoSchema);
+    const user = db.prepare(
+      "INSERT INTO users(arcSubject,email,displayName) VALUES(?,?,?)"
+    ).run("arc-officer", "officer@example.test", "IP Officer");
+    const disclosure = db.prepare("INSERT INTO disclosures(title,createdBy) VALUES(?,?)")
+      .run("Assigned disclosure", user.lastInsertRowid);
+    assert.ok(db.prepare("SELECT id FROM Roles WHERE name='IP_OFFICER'").get());
+    assert.throws(() => db.prepare(
+      "INSERT INTO ip_officer_assignment_settings(userId,capacity) VALUES(?,0)"
+    ).run(user.lastInsertRowid), /CHECK constraint failed/);
+    db.prepare("INSERT INTO ip_officer_assignment_settings(userId,capacity) VALUES(?,?)")
+      .run(user.lastInsertRowid, 2);
+    db.prepare(`INSERT INTO disclosure_officer_assignments(
+      disclosureId,officerId,assignmentMethod,algorithmVersion,workloadSnapshotJson
+    ) VALUES(?,?,'AUTOMATIC','weighted-capacity-v1','{"officerId":1}')`)
+      .run(disclosure.lastInsertRowid, user.lastInsertRowid);
+    db.prepare(`INSERT INTO disclosure_assignment_history(
+      disclosureId,newOfficerId,assignmentMethod,algorithmVersion,workloadSnapshotJson
+    ) VALUES(?,?,'AUTOMATIC','weighted-capacity-v1','{"officerId":1}')`)
+      .run(disclosure.lastInsertRowid, user.lastInsertRowid);
+    const notification = db.prepare(
+      "INSERT INTO notifications(recipientId,title,message,eventKey) VALUES(?,?,?,?)"
+    );
+    notification.run(user.lastInsertRowid, "Assignment", "Review the disclosure", "assignment:1");
+    assert.throws(() => notification.run(
+      user.lastInsertRowid, "Assignment", "Review the disclosure", "assignment:1"
+    ), /UNIQUE constraint failed/);
+  } finally {
+    db.close();
+  }
+});
+
 test("SQLite demo setup seeds and removes a complete synthetic workflow", () => {
   const db = new Database(":memory:");
   try {

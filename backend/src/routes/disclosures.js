@@ -64,12 +64,17 @@ const technicalDetailsSchema = zod_1.z.object({
     relevantAgreements: zod_1.z.string().max(6000).optional()
 });
 router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const canReadAll = !(0, types_1.hasRole)(req.user, "USER") || req.user.roles.length > 1;
+    const canReadAll = req.user.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"].includes(role));
     const result = await (0, query_1.query)(`SELECT d.*,u.displayName AS createdByName,pm.name AS requestedProtectionMechanismName,pm.code AS requestedProtectionMechanismCode
      FROM dbo.disclosures d JOIN dbo.users u ON u.id=d.createdBy
      LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=d.requestedProtectionMechanismId
      WHERE @canReadAll=1 OR d.createdBy=@userId OR EXISTS(
        SELECT 1 FROM dbo.disclosure_inventors i WHERE i.disclosureId=d.id AND i.userId=@userId
+     ) OR EXISTS(
+       SELECT 1 FROM dbo.disclosure_officer_assignments oa
+       WHERE oa.disclosureId=d.id AND oa.officerId=@userId
+         AND EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+           WHERE ur.userId=@userId AND r.name='IP_OFFICER')
      ) ORDER BY d.createdAt DESC`, (request) => request.input("canReadAll", pool_1.sql.Bit, canReadAll).input("userId", pool_1.sql.Int, req.user.id));
     res.json(result.recordset);
 }));
@@ -130,6 +135,21 @@ router.get("/:id", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         if (!inventor.recordset[0])
             throw new errors_1.HttpError(403, "You do not have access to this disclosure", "forbidden");
     }
+    const canReadAll = req.user.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"].includes(role));
+    if (!canReadAll) {
+        const access = await (0, query_1.query)(`SELECT 1 WHERE EXISTS(
+      SELECT 1 FROM dbo.disclosures WHERE id=@id AND createdBy=@userId
+    ) OR EXISTS(
+      SELECT 1 FROM dbo.disclosure_inventors WHERE disclosureId=@id AND userId=@userId
+    ) OR EXISTS(
+      SELECT 1 FROM dbo.disclosure_officer_assignments oa
+      WHERE oa.disclosureId=@id AND oa.officerId=@userId
+        AND EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+          WHERE ur.userId=@userId AND r.name='IP_OFFICER')
+    )`, (request) => request.input("id", pool_1.sql.Int, id).input("userId", pool_1.sql.Int, req.user.id));
+        if (!access.recordset[0])
+            throw new errors_1.HttpError(403, "You do not have access to this disclosure", "forbidden");
+    }
     const inventors = await (0, query_1.query)("SELECT i.id,i.userId,i.arcUsername,i.fullName,i.campusCompany,i.idPassport,i.nationality,u.email,u.displayName,i.contribution,i.signatureDate,i.signaturePlace,i.signedAt FROM dbo.disclosure_inventors i JOIN dbo.users u ON u.id=i.userId WHERE i.disclosureId=@id ORDER BY i.createdAt", (request) => request.input("id", pool_1.sql.Int, id));
     const externalInventors = await (0, query_1.query)("SELECT id,userId,arcUsername,fullName,campusCompany,idPassport,nationality,contribution AS contributionPercent,signatureContentType,signatureDate,signaturePlace,signedAt FROM dbo.disclosure_inventors WHERE disclosureId=@id AND userId IS NULL ORDER BY createdAt", (request) => request.input("id", pool_1.sql.Int, id));
     const externalParties = await (0, query_1.query)("SELECT id,fullName,company,capacity,idPassport,nationality,contribution AS contributionPercent FROM dbo.disclosure_external_parties WHERE disclosureId=@id ORDER BY id", (request) => request.input("id", pool_1.sql.Int, id));
@@ -142,6 +162,11 @@ router.get("/:id/inventors/:inventorId/signature", (0, asyncHandler_1.asyncHandl
     const result = await (0, query_1.query)(`SELECT i.signatureData,i.signatureContentType,i.signedAt,
        CASE WHEN @privileged=1 OR d.createdBy=@userId OR EXISTS(
          SELECT 1 FROM dbo.disclosure_inventors member WHERE member.disclosureId=d.id AND member.userId=@userId
+       ) OR EXISTS(
+         SELECT 1 FROM dbo.disclosure_officer_assignments oa
+         WHERE oa.disclosureId=d.id AND oa.officerId=@userId
+           AND EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+             WHERE ur.userId=@userId AND r.name='IP_OFFICER')
        ) THEN 1 ELSE 0 END AS canRead
      FROM dbo.disclosure_inventors i JOIN dbo.disclosures d ON d.id=i.disclosureId
      WHERE i.disclosureId=@disclosureId AND i.id=@inventorId`, (request) => request.input("disclosureId", pool_1.sql.Int, disclosureId).input("inventorId", pool_1.sql.Int, inventorId)
@@ -538,7 +563,15 @@ router.post("/:id/submit", (0, middleware_1.requireRoles)("USER", "MANAGER_IP", 
         const managers = await (0, assignment_1.roleRecipients)(transaction, "MANAGER_IP");
         if (!managers.length)
             console.error("No active IP manager available for disclosure submission notification", { disclosureId: id });
-        await (0, assignment_1.assignmentNotification)(transaction, managers, "Disclosure submitted", `Disclosure ${id} is ready for IP management review and assignment.`, id);
+        const submissionKey = `DISCLOSURE_SUBMITTED:${id}:${new Date(disclosure.submittedAt).toISOString()}`;
+        await (0, assignment_1.assignmentNotification)(transaction, managers, "Disclosure submitted", `Disclosure ${id} is ready for IP management review and assignment.`, id, submissionKey);
+        const participants = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .query("SELECT i.userId FROM dbo.disclosure_inventors i JOIN dbo.users u ON u.id=i.userId AND u.isActive=1 WHERE i.disclosureId=@id AND i.userId IS NOT NULL");
+        const confirmationRecipients = [...new Set([disclosure.createdBy, ...participants.recordset.map((row) => row.userId)])]
+            .filter((userId) => !managers.includes(userId));
+        await (0, assignment_1.assignmentNotification)(transaction, confirmationRecipients, "Disclosure submission confirmation",
+            `Disclosure ${id} was successfully submitted. Sign in to the ARC IP Portal to follow its progress.`, id,
+            `DISCLOSURE_SUBMISSION_CONFIRMATION:${id}:${new Date(disclosure.submittedAt).toISOString()}`);
         await transaction.commit();
     }
     catch (error) {

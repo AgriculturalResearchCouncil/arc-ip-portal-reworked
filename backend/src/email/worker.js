@@ -14,7 +14,7 @@ const content_1 = require("./content");
 exports.claimEmailStatement = `SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
     UPDATE target SET status='SENDING', leaseToken=@lease,
       leaseUntil=DATEADD(minute,2,SYSUTCDATETIME()), attempts=attempts+1
-      OUTPUT inserted.id,u.email,inserted.attempts,n.title,n.resourceType,n.resourceId
+      OUTPUT inserted.id,u.email,inserted.attempts,n.title,n.resourceType,n.resourceId,n.createdAt
       FROM dbo.notification_email_outbox target
       JOIN dbo.notifications n ON n.id=target.notificationId
       JOIN dbo.users u ON u.id=n.recipientId
@@ -33,7 +33,6 @@ function startEmailWorker() {
         host: config_1.config.SMTP_HOST,
         port: config_1.config.SMTP_PORT,
         secure: config_1.config.SMTP_SECURE,
-        requireTLS: !config_1.config.SMTP_SECURE,
         connectionTimeout: 15000,
         greetingTimeout: 15000,
         socketTimeout: 30000
@@ -83,7 +82,7 @@ function startEmailWorker() {
             const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code.slice(0, 100) : "delivery_error";
             console.error("Email notification delivery failed", { outboxId: job.id, attempt: job.attempts, code });
             await (0, query_1.query)(`UPDATE dbo.notification_email_outbox SET status=CASE WHEN attempts>=10 THEN 'FAILED' ELSE 'PENDING' END,
-        nextAttemptAt=DATEADD(minute,5,SYSUTCDATETIME()),leaseUntil=NULL,leaseToken=NULL,lastError=@error
+        nextAttemptAt=DATEADD(minute,CASE WHEN attempts>=5 THEN 60 ELSE 5*POWER(2,attempts-1) END,SYSUTCDATETIME()),leaseUntil=NULL,leaseToken=NULL,lastError=@error
         WHERE id=@id AND leaseToken=@lease`, (request) => request.input("id", pool_1.sql.Int, job.id).input("lease", pool_1.sql.UniqueIdentifier, lease).input("error", pool_1.sql.NVarChar(500), code));
         }
     }

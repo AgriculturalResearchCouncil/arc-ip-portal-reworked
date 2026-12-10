@@ -26,8 +26,28 @@ interface Assignment {
   acceptedAt: string | null;
   nextReminderAt: string;
   escalatedAt: string | null;
+  officerId: number | null;
+  officerName: string | null;
+  officerAssignmentMethod: string | null;
+  officerAssignedAt: string | null;
 }
 interface Manager { id: number; displayName: string; email: string; }
+interface Officer {
+  id: number;
+  displayName: string;
+  isAvailable: boolean;
+  capacity: number;
+  activeWorkload: number;
+  normalizedWorkload: number;
+}
+interface AssignmentHistory {
+  id: number;
+  previousOfficerName: string | null;
+  newOfficerName: string;
+  assignmentMethod: string;
+  assignedAt: string;
+  reassignmentReason: string | null;
+}
 
 @Component({
   standalone: true,
@@ -57,27 +77,55 @@ interface Manager { id: number; displayName: string; email: string; }
           </ion-card-header>
           <ion-card-content>
             <ion-text color="danger" *ngIf="error"><p role="alert">{{ error }}</p></ion-text>
+            <p *ngIf="loaded && automaticAssignmentEnabled">Automatic IP officer assignment is enabled. It runs after manager acceptance.</p>
+            <p *ngIf="loaded && !automaticAssignmentEnabled">Automatic IP officer assignment is disabled; assign officers manually.</p>
             <p *ngIf="loading" role="status">Loading assignments…</p>
             <p *ngIf="loaded && !loading && !assignments.length">No tracked assignments yet. Only new submissions are tracked.</p>
             <div class="table-wrap data-table-container" *ngIf="assignments.length">
               <table>
-                <thead><tr><th>Disclosure</th><th>Assigned manager</th><th>Acceptance</th><th>Assign or reassign</th><th>Action</th></tr></thead>
-                <tbody><tr *ngFor="let item of assignments">
+                <thead><tr><th>Disclosure</th><th>Assigned manager</th><th>Acceptance</th><th>IP officer</th><th>Assign or reassign officer</th><th>Action</th></tr></thead>
+                <tbody><ng-container *ngFor="let item of assignments"><tr>
                   <td><a [routerLink]="['/disclosures', item.disclosureId]">{{ item.title }}</a><small>#{{ item.disclosureId }}</small></td>
-                  <td>{{ item.managerName || 'Unassigned' }}</td>
+                  <td>{{ item.managerName || 'Unassigned' }}
+                    <ion-select aria-label="Select IP manager" placeholder="Select manager"
+                      [(ngModel)]="selectedManager[item.disclosureId]" [disabled]="busyId !== null">
+                      <ion-select-option *ngFor="let manager of managers" [value]="manager.id">
+                        {{ manager.displayName }} ({{ manager.email }})
+                      </ion-select-option>
+                    </ion-select>
+                  </td>
                   <td>{{ item.acceptedAt ? 'Accepted' : 'Awaiting acceptance' }}
                     <small *ngIf="item.escalatedAt && !item.acceptedAt">Escalated to senior managers</small>
                   </td>
-                  <td><ion-select aria-label="Select IP manager" placeholder="Select manager"
-                    [(ngModel)]="selected[item.disclosureId]" [disabled]="busyId !== null">
-                    <ion-select-option *ngFor="let manager of managers" [value]="manager.id">{{ manager.displayName }} ({{ manager.email }})</ion-select-option>
+                  <td>{{ item.officerName || 'Unassigned' }}
+                    <small *ngIf="item.officerAssignmentMethod">{{ item.officerAssignmentMethod.replace('_', ' ') }} · {{ item.officerAssignedAt | date:'mediumDate' }}</small>
+                  </td>
+                  <td><ion-select aria-label="Select IP officer" placeholder="Select officer"
+                    [(ngModel)]="selectedOfficer[item.disclosureId]" [disabled]="busyId !== null">
+                    <ion-select-option *ngFor="let officer of availableOfficers" [value]="officer.id">
+                      {{ officer.displayName }} ({{ officer.activeWorkload }}/{{ officer.capacity }} workload)
+                    </ion-select-option>
                   </ion-select></td>
                   <td><div class="actions">
-                    <ion-button size="small" fill="outline" (click)="assign(item)"
-                      [disabled]="busyId !== null || !selected[item.disclosureId] || selected[item.disclosureId] === item.managerId">Assign</ion-button>
+                    <ion-button size="small" fill="outline" (click)="assignManager(item)"
+                      [disabled]="busyId !== null || !selectedManager[item.disclosureId] || selectedManager[item.disclosureId] === item.managerId">Assign manager</ion-button>
                     <ion-button *ngIf="canAccept(item)" size="small" (click)="accept(item)" [disabled]="busyId !== null">Accept</ion-button>
+                    <ion-button size="small" fill="outline" (click)="assignOfficer(item)"
+                      [disabled]="busyId !== null || !selectedOfficer[item.disclosureId] || selectedOfficer[item.disclosureId] === item.officerId">Assign officer</ion-button>
+                    <ion-button size="small" fill="clear" (click)="toggleHistory(item)">History</ion-button>
                   </div></td>
-                </tr></tbody>
+                </tr><tr *ngIf="expanded[item.disclosureId]"><td colspan="6">
+                  <p *ngIf="historyLoading[item.disclosureId]" role="status">Loading assignment history...</p>
+                  <p *ngIf="!historyLoading[item.disclosureId] && !history[item.disclosureId]?.length">No officer assignment history.</p>
+                  <ul *ngIf="history[item.disclosureId]?.length">
+                    <li *ngFor="let entry of history[item.disclosureId]">
+                      {{ entry.assignmentMethod.replace('_', ' ') }}:
+                      {{ entry.previousOfficerName || 'Unassigned' }} → {{ entry.newOfficerName }}
+                      · {{ entry.assignedAt | date:'medium' }}
+                      <span *ngIf="entry.reassignmentReason"> · {{ entry.reassignmentReason }}</span>
+                    </li>
+                  </ul>
+                </td></tr></ng-container></tbody>
               </table>
             </div>
           </ion-card-content>
@@ -101,13 +149,20 @@ export class AssignmentListComponent implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   assignments: Assignment[] = [];
   managers: Manager[] = [];
-  selected: Record<number, number | undefined> = {};
+  officers: Officer[] = [];
+  selectedManager: Record<number, number | undefined> = {};
+  selectedOfficer: Record<number, number | undefined> = {};
+  history: Record<number, AssignmentHistory[]> = {};
+  historyLoading: Record<number, boolean> = {};
+  expanded: Record<number, boolean> = {};
+  automaticAssignmentEnabled = false;
   loading = false;
   loaded = false;
   busyId: number | null = null;
   error = '';
 
   ngOnInit(): void { this.load(); }
+  get availableOfficers(): Officer[] { return this.officers.filter((officer) => officer.isAvailable); }
   canAccept(item: Assignment): boolean {
     return !item.acceptedAt && item.managerId === this.auth.user?.id
       && !!this.auth.user?.roles.includes('MANAGER_IP');
@@ -115,10 +170,12 @@ export class AssignmentListComponent implements OnInit {
   load(): void {
     this.loading = true;
     this.error = '';
-    this.api.get<{ assignments: Assignment[]; managers: Manager[] }>('/assignments').subscribe({
+    this.api.get<{ assignments: Assignment[]; managers: Manager[]; officers: Officer[]; automaticAssignmentEnabled: boolean }>('/assignments').subscribe({
       next: (result) => {
         this.assignments = result.assignments;
         this.managers = result.managers;
+        this.officers = result.officers;
+        this.automaticAssignmentEnabled = result.automaticAssignmentEnabled;
         this.loading = false;
         this.loaded = true;
         this.changeDetector.markForCheck();
@@ -132,10 +189,15 @@ export class AssignmentListComponent implements OnInit {
       }
     });
   }
-  assign(item: Assignment): void {
-    const managerId = this.selected[item.disclosureId];
+  assignManager(item: Assignment): void {
+    const managerId = this.selectedManager[item.disclosureId];
     if (!managerId || this.busyId !== null) return;
     this.mutate(item, this.api.put(`/assignments/${item.disclosureId}`, { managerId }));
+  }
+  assignOfficer(item: Assignment): void {
+    const officerId = this.selectedOfficer[item.disclosureId];
+    if (!officerId || this.busyId !== null) return;
+    this.mutate(item, this.api.put(`/assignments/${item.disclosureId}/officer`, { officerId }));
   }
   accept(item: Assignment): void {
     if (!this.canAccept(item) || this.busyId !== null) return;
@@ -150,6 +212,25 @@ export class AssignmentListComponent implements OnInit {
         console.error('Assignment could not be updated', error);
         this.error = 'Could not update the assignment. Refresh and try again.';
         this.busyId = null;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+  toggleHistory(item: Assignment): void {
+    const id = item.disclosureId;
+    this.expanded[id] = !this.expanded[id];
+    if (!this.expanded[id] || this.history[id] || this.historyLoading[id]) return;
+    this.historyLoading[id] = true;
+    this.api.get<{ history: AssignmentHistory[] }>(`/assignments/${id}/history`).subscribe({
+      next: (result) => {
+        this.history[id] = result.history;
+        this.historyLoading[id] = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Assignment history could not be loaded', error);
+        this.error = 'Could not load assignment history. Please retry.';
+        this.historyLoading[id] = false;
         this.changeDetector.markForCheck();
       }
     });

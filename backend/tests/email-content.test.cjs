@@ -8,6 +8,7 @@ test("disclosure submission email contains creator contact and direct link", () 
   assert.match(result.text, /Disclosure #23.*IP management review/);
   assert.match(result.text, /http:\/\/arcgeoserver01\.arc\.local:8201\/disclosures\/23/);
   assert.match(result.text, /Creator: Example Creator\nEmail: creator@example\.invalid\nPhone: Not available/);
+  assert.match(result.html, /Open the ARC IP Portal/);
 });
 
 test("disclosure submission email fails if creator contact is unavailable", () => {
@@ -44,4 +45,15 @@ test("unknown and mismatched notifications use a generic safe link", () => {
 
 test("email remains usable if portal URL is not configured", () => {
   assert.doesNotMatch(notificationEmail({ title: "", resourceType: null, resourceId: null }).text, /Open the portal/);
+});
+
+test("officer assignment notifications use safe direct links and escaped HTML", () => {
+  const result = notificationEmail({ title: "Disclosure officer assigned", resourceType: "disclosure", resourceId: 23 },
+    "https://portal.example.test");
+  assert.match(result.subject, /Disclosure officer assigned \| #23/);
+  assert.match(result.text, /https:\/\/portal\.example\.test\/disclosures\/23/);
+  const escaped = notificationEmail({ title: "Disclosure assignment accepted", resourceType: "disclosure", resourceId: 23 },
+    undefined, undefined, "Manager: <Manager & Co>");
+  assert.match(escaped.html, /&lt;Manager &amp; Co&gt;/);
+  assert.doesNotMatch(escaped.html, /<Manager & Co>/);
 });

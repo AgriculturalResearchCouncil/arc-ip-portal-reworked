@@ -12,7 +12,7 @@ const storage_1 = require("../documents/storage");
 const upload_1 = require("../middleware/upload");
 const validation_1 = require("../validation");
 const router = (0, express_1.Router)();
-const uploaderRoles = ["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
+const uploaderRoles = ["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
 const documentOwnRecordPredicate = `EXISTS(
   SELECT 1 FROM dbo.disclosures disclosure
   WHERE disclosure.id=COALESCE(d.disclosureId,
@@ -23,7 +23,17 @@ const documentOwnRecordPredicate = `EXISTS(
       WHERE inventor.disclosureId=disclosure.id AND inventor.userId=@userId
     ))
 )`;
-const documentAccessPredicate = `(d.uploadedBy=@userId OR @privileged=1 OR (${documentOwnRecordPredicate}
+const documentAssignedRecordPredicate = `EXISTS(
+  SELECT 1 FROM dbo.disclosures disclosure
+  JOIN dbo.disclosure_officer_assignments officerAssignment ON officerAssignment.disclosureId=disclosure.id
+  WHERE disclosure.id=COALESCE(d.disclosureId,
+    (SELECT assessment.disclosureId FROM dbo.assessments assessment WHERE assessment.id=d.assessmentId),
+    (SELECT patentCase.disclosureId FROM dbo.patent_cases patentCase WHERE patentCase.id=d.patentCaseId))
+    AND officerAssignment.officerId=@userId
+    AND EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+      WHERE ur.userId=@userId AND r.name='IP_OFFICER')
+)`;
+const documentAccessPredicate = `(d.uploadedBy=@userId OR @privileged=1 OR ((${documentOwnRecordPredicate} OR ${documentAssignedRecordPredicate})
   AND NOT EXISTS(SELECT 1 FROM dbo.patent_assessments restrictedReport
     WHERE restrictedReport.searchReportDocumentId=d.id AND restrictedReport.searchReportVisibleToDiscloser=0)))`;
 function bindDocumentAccess(request, user) {
@@ -42,6 +52,11 @@ async function availableParents(user, parent) {
        FROM dbo.disclosures d
        WHERE (@canPatent=1 OR d.createdBy=@userId OR EXISTS(
          SELECT 1 FROM dbo.disclosure_inventors i WHERE i.disclosureId=d.id AND i.userId=@userId
+       ) OR EXISTS(
+         SELECT 1 FROM dbo.disclosure_officer_assignments oa
+         WHERE oa.disclosureId=d.id AND oa.officerId=@userId
+           AND EXISTS(SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+             WHERE ur.userId=@userId AND r.name='IP_OFFICER')
        ))
        UNION ALL
        SELECT 'assessment',a.id,d.title

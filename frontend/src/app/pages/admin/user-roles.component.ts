@@ -35,6 +35,12 @@ interface RoleOption {
   label: string;
   description: string;
 }
+interface OfficerSettings {
+  userId: number;
+  isAvailable: boolean;
+  capacity: number;
+  maxActiveWorkload: number | null;
+}
 
 @Component({
   standalone: true,
@@ -66,14 +72,14 @@ interface RoleOption {
           <ion-card-content>
             <div class="toolbar">
               <ion-input label="Find a user" labelPlacement="stacked" placeholder="Name or email"
-                [(ngModel)]="search" (keyup.enter)="loadUsers()" [disabled]="loading || saving"></ion-input>
-              <ion-button fill="outline" (click)="loadUsers()" [disabled]="loading || saving">Search</ion-button>
+                [(ngModel)]="search" (keyup.enter)="loadUsers()" [disabled]="loading || saving || settingsSaving"></ion-input>
+              <ion-button fill="outline" (click)="loadUsers()" [disabled]="loading || saving || settingsSaving">Search</ion-button>
             </div>
             <p *ngIf="loading" role="status">Loading users...</p>
             <ion-text color="danger" *ngIf="listError"><p role="alert">{{ listError }}</p></ion-text>
             <p *ngIf="!loading && !listError && !users.length">No users found.</p>
             <ion-list *ngIf="!loading && users.length">
-              <ion-item *ngFor="let user of users" button detail="false" (click)="select(user)" [disabled]="saving"
+              <ion-item *ngFor="let user of users" button detail="false" (click)="select(user)" [disabled]="saving || settingsSaving"
                 [class.selected]="selected?.id === user.id">
                 <ion-label>
                   <h2>{{ user.displayName }}</h2>
@@ -86,16 +92,36 @@ interface RoleOption {
               <h2>Edit roles for {{ user.displayName }}</h2>
               <p>{{ user.email }}. Select at least one role.</p>
               <ion-item *ngFor="let option of roleOptions">
-                <ion-checkbox slot="start" [checked]="hasRole(option.value)" [disabled]="saving"
+                <ion-checkbox slot="start" [checked]="hasRole(option.value)" [disabled]="saving || settingsSaving"
                   (ionChange)="setRole(option.value, $event.detail.checked)" [attr.aria-label]="option.label"></ion-checkbox>
                 <ion-label><h3>{{ option.label }}</h3><p>{{ option.description }}</p></ion-label>
               </ion-item>
               <p *ngIf="!selectedRoles.length" class="validation">Select at least one role before saving.</p>
               <ion-text color="danger" *ngIf="saveError"><p role="alert">{{ saveError }}</p></ion-text>
               <p *ngIf="success" role="status">{{ success }}</p>
-              <ion-button (click)="save()" [disabled]="saving || !selectedRoles.length || !changed">
+              <ion-button (click)="save()" [disabled]="saving || settingsSaving || !selectedRoles.length || !changed">
                 {{ saving ? 'Saving...' : 'Save roles' }}
               </ion-button>
+            </section>
+            <section class="role-editor" *ngIf="selected && selectedRoles.includes('IP_OFFICER')">
+              <h2>IP officer assignment settings</h2>
+              <p *ngIf="settingsLoading" role="status">Loading assignment settings...</p>
+              <ng-container *ngIf="officerSettings as settings">
+                <ion-item>
+                  <ion-checkbox slot="start" [(ngModel)]="settings.isAvailable" [disabled]="settingsSaving"></ion-checkbox>
+                  <ion-label><h3>Available for automatic assignment</h3></ion-label>
+                </ion-item>
+                <ion-input label="Relative capacity" labelPlacement="stacked" type="number" min="0.001" step="0.1"
+                  [(ngModel)]="settings.capacity" [disabled]="settingsSaving"></ion-input>
+                <ion-input label="Maximum active workload (optional)" labelPlacement="stacked" type="number" min="0.001" step="0.1"
+                  [(ngModel)]="settings.maxActiveWorkload" [disabled]="settingsSaving"></ion-input>
+                <ion-text color="danger" *ngIf="settingsError"><p role="alert">{{ settingsError }}</p></ion-text>
+                <ion-button fill="outline" (click)="saveOfficerSettings()"
+                  [disabled]="settingsSaving || settingsLoading || !settingsChanged || !validSettings">
+                  {{ settingsSaving ? 'Saving...' : 'Save assignment settings' }}
+                </ion-button>
+              </ng-container>
+              <ion-text color="danger" *ngIf="settingsError && !officerSettings"><p role="alert">{{ settingsError }}</p></ion-text>
             </section>
           </ion-card-content>
         </ion-card>
@@ -122,6 +148,7 @@ export class UserRolesComponent implements OnInit {
   readonly roleOptions: RoleOption[] = [
     { value: 'USER', label: 'User', description: 'Create and manage permitted disclosures and applications.' },
     { value: 'MANAGER_IP', label: 'IP manager', description: 'Manage IP assessments and workflows.' },
+    { value: 'IP_OFFICER', label: 'IP officer', description: 'Review disclosures assigned automatically or by an IP manager.' },
     { value: 'SENIOR_MANAGER', label: 'Senior manager', description: 'Review and sign off assessments.' },
     { value: 'PATENT_ATTORNEY', label: 'Patent attorney', description: 'Access permitted patent case workflows.' },
     { value: 'ADMIN', label: 'Administrator', description: 'Administer users, roles and portal configuration.' }
@@ -135,11 +162,16 @@ export class UserRolesComponent implements OnInit {
   listError = '';
   saveError = '';
   success = '';
+  officerSettings: OfficerSettings | null = null;
+  private officerSettingsBaseline: OfficerSettings | null = null;
+  settingsLoading = false;
+  settingsSaving = false;
+  settingsError = '';
 
   ngOnInit(): void { this.loadUsers(); }
 
   loadUsers(): void {
-    if (this.loading || this.saving) return;
+    if (this.loading || this.saving || this.settingsSaving) return;
     this.loading = true;
     this.listError = '';
     this.api.get<AdminUser[]>('/users', { search: this.search.trim() }).subscribe({
@@ -162,11 +194,29 @@ export class UserRolesComponent implements OnInit {
   }
 
   select(user: AdminUser): void {
-    if (this.saving) return;
+    if (this.saving || this.settingsSaving) return;
     this.selected = user;
     this.selectedRoles = [...user.roles];
     this.saveError = '';
     this.success = '';
+    this.officerSettings = null;
+    this.officerSettingsBaseline = null;
+    this.settingsLoading = false;
+    this.settingsError = '';
+    if (user.roles.includes('IP_OFFICER')) this.loadOfficerSettings(user.id);
+  }
+
+  get settingsChanged(): boolean {
+    return !!this.officerSettings && !!this.officerSettingsBaseline
+      && (this.officerSettings.isAvailable !== this.officerSettingsBaseline.isAvailable
+        || Number(this.officerSettings.capacity) !== Number(this.officerSettingsBaseline.capacity)
+        || (this.officerSettings.maxActiveWorkload === null ? null : Number(this.officerSettings.maxActiveWorkload))
+          !== this.officerSettingsBaseline.maxActiveWorkload);
+  }
+
+  get validSettings(): boolean {
+    return !!this.officerSettings && Number(this.officerSettings.capacity) > 0
+      && (this.officerSettings.maxActiveWorkload === null || Number(this.officerSettings.maxActiveWorkload) > 0);
   }
 
   hasRole(role: AppRole): boolean { return this.selectedRoles.includes(role); }
@@ -189,7 +239,7 @@ export class UserRolesComponent implements OnInit {
   }
 
   save(): void {
-    if (!this.selected || !this.selectedRoles.length || !this.changed || this.saving) return;
+    if (!this.selected || !this.selectedRoles.length || !this.changed || this.saving || this.settingsSaving) return;
     const user = this.selected;
     const roles = [...this.selectedRoles];
     this.saving = true;
@@ -200,6 +250,11 @@ export class UserRolesComponent implements OnInit {
         user.roles = [...result.roles];
         this.selectedRoles = [...result.roles];
         this.saving = false;
+        if (result.roles.includes('IP_OFFICER')) this.loadOfficerSettings(user.id);
+        else {
+          this.officerSettings = null;
+          this.officerSettingsBaseline = null;
+        }
         if (this.auth.user?.id === user.id) {
           this.auth.updateSessionRoles(result.roles);
           if (!result.roles.includes('ADMIN')) void this.router.navigate(['/']);
@@ -215,6 +270,55 @@ export class UserRolesComponent implements OnInit {
             ? 'Administrator access is required to change roles.'
             : 'Could not save roles. Please retry.';
         this.saving = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  private loadOfficerSettings(userId: number): void {
+    this.settingsLoading = true;
+    this.settingsError = '';
+    this.api.get<{ settings: OfficerSettings }>(`/users/${userId}/ip-officer-settings`).subscribe({
+      next: (result) => {
+        if (this.selected?.id !== userId) return;
+        this.officerSettings = { ...result.settings };
+        this.officerSettingsBaseline = { ...result.settings };
+        this.settingsLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Could not load IP officer assignment settings', error);
+        if (this.selected?.id !== userId) return;
+        this.settingsError = 'Could not load assignment settings. Please retry.';
+        this.settingsLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  saveOfficerSettings(): void {
+    const user = this.selected;
+    const settings = this.officerSettings;
+    if (!user || !settings || !this.validSettings || !this.settingsChanged || this.settingsSaving || this.saving) return;
+    this.settingsSaving = true;
+    this.settingsError = '';
+    this.api.put<{ settings: OfficerSettings }>(`/users/${user.id}/ip-officer-settings`, {
+      isAvailable: settings.isAvailable,
+      capacity: Number(settings.capacity),
+      maxActiveWorkload: settings.maxActiveWorkload === null || settings.maxActiveWorkload === undefined
+        ? null : Number(settings.maxActiveWorkload)
+    }).subscribe({
+      next: (result) => {
+        this.officerSettings = { ...result.settings };
+        this.officerSettingsBaseline = { ...result.settings };
+        this.settingsSaving = false;
+        this.success = 'IP officer assignment settings saved.';
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Could not save IP officer assignment settings', error);
+        this.settingsError = 'Could not save assignment settings. Check the values and retry.';
+        this.settingsSaving = false;
         this.changeDetector.markForCheck();
       }
     });

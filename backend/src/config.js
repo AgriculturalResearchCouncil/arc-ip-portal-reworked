@@ -51,6 +51,7 @@ const envSchema = zod_1.z.object({
     SMTP_PORT: zod_1.z.coerce.number().int().min(1).max(65535).default(25),
     SMTP_SECURE: booleanFromEnv.default(false),
     EMAIL_USER: zod_1.z.string().email().optional(),
+    AUTO_DISCLOSURE_ASSIGNMENT_ENABLED: booleanFromEnv.default(true),
     PORTAL_BASE_URL: zod_1.z.string().url().optional().refine((value) => {
         if (!value)
             return true;

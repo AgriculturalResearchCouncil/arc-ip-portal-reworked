@@ -17,6 +17,7 @@ import { AssignmentListComponent } from './pages/disclosures/assignment-list.com
 import { LegacyAssetsComponent } from './pages/legacy-assets.component';
 
 const userRoles = ['USER', 'MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'];
+const disclosureReaderRoles = [...userRoles, 'IP_OFFICER'];
 const managerRoles = ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'];
 
 export const routes: Routes = [
@@ -40,13 +41,13 @@ export const routes: Routes = [
       ...Object.keys(protectionTypes).map((workflow) => ({
         path: `workflows/${workflow}`, component: ProtectionWorkflowComponent, data: { workflow }
       })),
-      { path: 'disclosures', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosures', endpoint: '/disclosures', roles: userRoles } },
+      { path: 'disclosures', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosures', endpoint: '/disclosures', roles: disclosureReaderRoles } },
       { path: 'disclosures/new', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create disclosure', endpoint: '/disclosures', method: 'POST', roles: userRoles } },
       { path: 'disclosures/:id/edit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Edit disclosure', endpoint: '/disclosures/:id', appendId: false, method: 'PUT', roles: userRoles } },
       { path: 'disclosures/:id/submit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Submit disclosure', endpoint: '/disclosures/:id/submit', appendId: false, method: 'POST', roles: userRoles } },
       { path: 'disclosures/:id/attach-description', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Attach detailed description', endpoint: '/disclosures/:id/attach-description', appendId: false, method: 'POST', uploadPath: '/disclosures/:id/attach-description', roles: userRoles } },
       { path: 'disclosures/:id/assessments/new', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create assessment', endpoint: '/disclosures/:id/assessments', appendId: false, method: 'POST', roles: managerRoles } },
-      { path: 'disclosures/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosure details', endpoint: '/disclosures', roles: userRoles } },
+      { path: 'disclosures/:id', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Disclosure details', endpoint: '/disclosures', roles: disclosureReaderRoles } },
       { path: 'assessments', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Assessments', endpoint: '/assessments', roles: managerRoles } },
       { path: 'assessments/new', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Create assessment', endpoint: '/assessments', method: 'POST', roles: managerRoles } },
       { path: 'assessments/:id/submit', component: WorkflowPageComponent, canActivate: [roleGuard], data: { title: 'Submit assessment for sign-off', endpoint: '/assessments/:id/submit', appendId: false, method: 'POST', roles: managerRoles } },

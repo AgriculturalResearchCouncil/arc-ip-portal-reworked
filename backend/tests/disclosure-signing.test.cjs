@@ -82,6 +82,7 @@ test("ARC inventor signing requires the selected entry to match the authenticate
         bind(request);
         if (statement.startsWith("SELECT status,createdBy")) return { recordset: [{ status: "DRAFT", createdBy: 8 }] };
         if (statement.includes("SELECT d.*,pm.name")) return { recordset: [{ id: 10, createdBy: 8 }] };
+        if (statement.includes("SELECT 1 WHERE EXISTS")) return { recordset: [{ hasAccess: 1 }] };
         if (statement.includes("FROM dbo.disclosure_inventors i JOIN dbo.users")) {
           assert.match(statement, /i\.idPassport/);
           return { recordset: [{ id: 3, idPassport: "ID-123", contribution: 60 }] };

@@ -212,7 +212,7 @@ export class AppShellComponent {
   roleNames(roles: AppRole[]): string {
     const labels: Record<AppRole, string> = {
       USER: 'User', MANAGER_IP: 'IP manager', SENIOR_MANAGER: 'Senior manager',
-      PATENT_ATTORNEY: 'Patent attorney', ADMIN: 'Administrator'
+      IP_OFFICER: 'IP officer', PATENT_ATTORNEY: 'Patent attorney', ADMIN: 'Administrator'
     };
     return roles.map((role) => labels[role] ?? role).join(', ');
   }
