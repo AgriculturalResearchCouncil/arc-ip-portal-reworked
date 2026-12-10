@@ -48,6 +48,14 @@ interface AssignmentHistory {
   assignedAt: string;
   reassignmentReason: string | null;
 }
+interface ManagerHistory {
+  id: number;
+  action: 'disclosure.assignment.update' | 'disclosure.assignment.accept';
+  occurredAt: string;
+  actorName: string | null;
+  managerId: number | null;
+  managerName: string | null;
+}
 
 @Component({
   standalone: true,
@@ -116,15 +124,32 @@ interface AssignmentHistory {
                   </div></td>
                 </tr><tr *ngIf="expanded[item.disclosureId]"><td colspan="6">
                   <p *ngIf="historyLoading[item.disclosureId]" role="status">Loading assignment history...</p>
-                  <p *ngIf="!historyLoading[item.disclosureId] && !history[item.disclosureId]?.length">No officer assignment history.</p>
-                  <ul *ngIf="history[item.disclosureId]?.length">
-                    <li *ngFor="let entry of history[item.disclosureId]">
-                      {{ entry.assignmentMethod.replace('_', ' ') }}:
-                      {{ entry.previousOfficerName || 'Unassigned' }} → {{ entry.newOfficerName }}
-                      · {{ entry.assignedAt | date:'medium' }}
-                      <span *ngIf="entry.reassignmentReason"> · {{ entry.reassignmentReason }}</span>
-                    </li>
-                  </ul>
+                  <div *ngIf="historyErrors[item.disclosureId]" role="alert">
+                    {{ historyErrors[item.disclosureId] }}
+                    <ion-button size="small" fill="clear" (click)="loadHistory(item.disclosureId)">Retry</ion-button>
+                  </div>
+                  <ng-container *ngIf="!historyLoading[item.disclosureId] && history[item.disclosureId]">
+                    <strong>Manager assignment history</strong>
+                    <p *ngIf="managerHistory[item.disclosureId]?.length === 0">No recorded manager assignment history.</p>
+                    <ul *ngIf="managerHistory[item.disclosureId]?.length">
+                      <li *ngFor="let entry of managerHistory[item.disclosureId]">
+                        {{ entry.action === 'disclosure.assignment.accept' ? 'Manager accepted' : 'Manager assigned' }}:
+                        {{ entry.managerName || (entry.managerId ? 'User #' + entry.managerId : 'Manager unavailable') }}
+                        · {{ entry.occurredAt | date:'medium' }}
+                        <span *ngIf="entry.actorName"> · by {{ entry.actorName }}</span>
+                      </li>
+                    </ul>
+                    <strong>Officer assignment history</strong>
+                    <p *ngIf="history[item.disclosureId].length === 0">No officer assignment history.</p>
+                    <ul *ngIf="history[item.disclosureId].length">
+                      <li *ngFor="let entry of history[item.disclosureId]">
+                        {{ entry.assignmentMethod.replace('_', ' ') }}:
+                        {{ entry.previousOfficerName || 'Unassigned' }} → {{ entry.newOfficerName }}
+                        · {{ entry.assignedAt | date:'medium' }}
+                        <span *ngIf="entry.reassignmentReason"> · {{ entry.reassignmentReason }}</span>
+                      </li>
+                    </ul>
+                  </ng-container>
                 </td></tr></ng-container></tbody>
               </table>
             </div>
@@ -153,7 +178,10 @@ export class AssignmentListComponent implements OnInit {
   selectedManager: Record<number, number | undefined> = {};
   selectedOfficer: Record<number, number | undefined> = {};
   history: Record<number, AssignmentHistory[]> = {};
+  managerHistory: Record<number, ManagerHistory[]> = {};
   historyLoading: Record<number, boolean> = {};
+  historyErrors: Record<number, string> = {};
+  private readonly historyVersions: Record<number, number> = {};
   expanded: Record<number, boolean> = {};
   automaticAssignmentEnabled = false;
   loading = false;
@@ -179,6 +207,7 @@ export class AssignmentListComponent implements OnInit {
         this.automaticAssignmentEnabled = result.automaticAssignmentEnabled;
         this.loading = false;
         this.loaded = true;
+        this.refreshHistories();
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
@@ -220,19 +249,40 @@ export class AssignmentListComponent implements OnInit {
     const id = item.disclosureId;
     this.expanded[id] = !this.expanded[id];
     if (!this.expanded[id] || this.history[id] || this.historyLoading[id]) return;
+    this.loadHistory(id);
+  }
+  loadHistory(id: number): void {
+    if (this.historyLoading[id]) return;
+    const version = (this.historyVersions[id] ?? 0) + 1;
+    this.historyVersions[id] = version;
     this.historyLoading[id] = true;
-    this.api.get<{ history: AssignmentHistory[] }>(`/assignments/${id}/history`).subscribe({
+    delete this.historyErrors[id];
+    this.api.get<{ history: AssignmentHistory[]; managerHistory: ManagerHistory[] }>(`/assignments/${id}/history`).subscribe({
       next: (result) => {
+        if (this.historyVersions[id] !== version) return;
         this.history[id] = result.history;
+        this.managerHistory[id] = result.managerHistory;
         this.historyLoading[id] = false;
         this.changeDetector.markForCheck();
       },
       error: (error: unknown) => {
+        if (this.historyVersions[id] !== version) return;
         console.error('Assignment history could not be loaded', error);
-        this.error = 'Could not load assignment history. Please retry.';
+        this.historyErrors[id] = 'Could not load assignment history. Please retry.';
         this.historyLoading[id] = false;
         this.changeDetector.markForCheck();
       }
     });
+  }
+  private refreshHistories(): void {
+    for (const key of Object.keys(this.historyVersions)) {
+      const id = Number(key);
+      this.historyVersions[id]++;
+      this.historyLoading[id] = false;
+      delete this.history[id];
+      delete this.managerHistory[id];
+      delete this.historyErrors[id];
+      if (this.expanded[id]) this.loadHistory(id);
+    }
   }
 }

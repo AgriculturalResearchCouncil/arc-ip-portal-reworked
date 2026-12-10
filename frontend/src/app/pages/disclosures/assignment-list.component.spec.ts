@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../../core/api/api.service';
 import { AuthService } from '../../core/auth/auth.service';
@@ -66,5 +66,39 @@ describe('disclosure assignments', () => {
     expect(component.loading).toBe(false);
     expect(component.loaded).toBe(false);
     vi.restoreAllMocks();
+  });
+
+  it('distinguishes a failed history request from an empty history and allows retry', () => {
+    const { component, assignment, get } = setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    get.mockReturnValueOnce(throwError(() => new Error('unavailable')))
+      .mockReturnValueOnce(of({ history: [], managerHistory: [] }));
+    component.toggleHistory(assignment);
+    expect(component.historyErrors[7]).toContain('Could not load');
+    expect(component.history[7]).toBeUndefined();
+    expect(component.historyLoading[7]).toBe(false);
+    component.loadHistory(7);
+    expect(get).toHaveBeenLastCalledWith('/assignments/7/history');
+    expect(component.historyErrors[7]).toBeUndefined();
+    expect(component.history[7]).toEqual([]);
+    expect(component.managerHistory[7]).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it('refreshes expanded manager and officer history after an assignment update and ignores stale responses', () => {
+    const { component, assignment, get } = setup();
+    const initialRequest = new Subject<{ history: never[]; managerHistory: never[] }>();
+    const listResponse = get.mock.results[0].value;
+    const managerEvent = { id: 1, action: 'disclosure.assignment.accept', occurredAt: '2026-01-01',
+      actorName: 'Manager', managerId: 4, managerName: 'Manager' };
+    get.mockReturnValueOnce(initialRequest)
+      .mockReturnValueOnce(listResponse)
+      .mockReturnValueOnce(of({ history: [], managerHistory: [managerEvent] }));
+    component.toggleHistory(assignment);
+    component.selectedManager[7] = 5;
+    component.assignManager(assignment);
+    expect(component.managerHistory[7]).toEqual([managerEvent]);
+    initialRequest.next({ history: [], managerHistory: [] });
+    expect(component.managerHistory[7]).toEqual([managerEvent]);
   });
 });

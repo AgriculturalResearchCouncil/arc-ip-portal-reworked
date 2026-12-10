@@ -38,14 +38,26 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
 router.get("/:id/history", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT h.id,h.previousOfficerId,previous.displayName AS previousOfficerName,
-    h.newOfficerId,current.displayName AS newOfficerName,h.assignmentMethod,h.assignedBy,actor.displayName AS assignedByName,
+    h.newOfficerId,newOfficer.displayName AS newOfficerName,h.assignmentMethod,h.assignedBy,actor.displayName AS assignedByName,
     h.assignedAt,h.reassignmentReason,h.algorithmVersion,h.workloadSnapshotJson
     FROM dbo.disclosure_assignment_history h
     LEFT JOIN dbo.users previous ON previous.id=h.previousOfficerId
-    JOIN dbo.users current ON current.id=h.newOfficerId
+    JOIN dbo.users newOfficer ON newOfficer.id=h.newOfficerId
     LEFT JOIN dbo.users actor ON actor.id=h.assignedBy
     WHERE h.disclosureId=@id ORDER BY h.assignedAt DESC,h.id DESC`, (request) => request.input("id", pool_1.sql.Int, id));
-    res.json({ history: result.recordset });
+    const managerHistory = await (0, query_1.query)(`SELECT a.id,a.action,a.createdAt AS occurredAt,
+    a.userId AS actorId,actor.displayName AS actorName,
+    target.managerId,manager.displayName AS managerName
+    FROM dbo.audit_events a
+    LEFT JOIN dbo.users actor ON actor.id=a.userId
+    CROSS APPLY (SELECT CASE WHEN a.action='disclosure.assignment.accept' THEN a.userId
+      ELSE TRY_CONVERT(INT,JSON_VALUE(CASE WHEN ISJSON(a.detailsJson)=1 THEN a.detailsJson ELSE '{}' END,'$.managerId'))
+      END AS managerId) target
+    LEFT JOIN dbo.users manager ON manager.id=target.managerId
+    WHERE a.resourceType='disclosure' AND a.resourceId=@id
+      AND a.action IN ('disclosure.assignment.update','disclosure.assignment.accept')
+    ORDER BY a.createdAt DESC,a.id DESC`, (request) => request.input("id", pool_1.sql.Int, id));
+    res.json({ history: result.recordset, managerHistory: managerHistory.recordset });
 }));
 router.put("/:id", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
@@ -124,6 +136,7 @@ router.post("/:id/accept", (0, middleware_1.requireRoles)("MANAGER_IP"), (0, asy
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const tx = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
     await tx.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    let officerAssignment;
     try {
         const result = await new pool_1.sql.Request(tx).input("id", pool_1.sql.Int, id).input("user", pool_1.sql.Int, req.user.id).query(`
       SELECT d.createdBy,u.displayName,u.email,u.phone FROM dbo.disclosure_assignments a WITH (UPDLOCK,HOLDLOCK)
@@ -136,7 +149,6 @@ router.post("/:id/accept", (0, middleware_1.requireRoles)("MANAGER_IP"), (0, asy
             throw new errors_1.HttpError(409, "This disclosure is not awaiting your acceptance", "workflow_conflict");
         await new pool_1.sql.Request(tx).input("id", pool_1.sql.Int, id).query("UPDATE dbo.disclosure_assignments SET acceptedAt=SYSUTCDATETIME() WHERE disclosureId=@id");
         await (0, assignment_1.assignmentNotification)(tx, [result.recordset[0].createdBy], "Disclosure assignment accepted", `An IP manager accepted disclosure ${id}.\nManager: ${result.recordset[0].displayName}\nEmail: ${result.recordset[0].email}\nPhone: ${result.recordset[0].phone?.trim() || "Not available"}`, id);
-        let officerAssignment;
         if (config_1.config.AUTO_DISCLOSURE_ASSIGNMENT_ENABLED) {
             officerAssignment = await (0, assignment_1.assignDisclosureOfficer)(tx, id, req.user.id, null, null);
             if (officerAssignment.changed) {

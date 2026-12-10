@@ -80,10 +80,18 @@ function startEmailWorker() {
         }
         catch (error) {
             const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code.slice(0, 100) : "delivery_error";
-            console.error("Email notification delivery failed", { outboxId: job.id, attempt: job.attempts, code });
+            const command = error && typeof error === "object" && "command" in error
+                && ["API", "MAIL FROM", "RCPT TO", "DATA"].includes(error.command) ? error.command : undefined;
+            const responseCode = error && typeof error === "object" && "responseCode" in error
+                && Number.isInteger(error.responseCode) && error.responseCode >= 400 && error.responseCode <= 599
+                ? error.responseCode : undefined;
+            const enhancedStatus = error && typeof error === "object" && "response" in error && typeof error.response === "string"
+                ? error.response.match(/(?:^|[\s-])([245]\.\d{1,3}\.\d{1,3})(?:\s|$)/)?.[1] : undefined;
+            const diagnostic = [code, command, responseCode, enhancedStatus].filter((value) => value !== undefined).join(" ");
+            console.error("Email notification delivery failed", { outboxId: job.id, attempt: job.attempts, code, command, responseCode, enhancedStatus });
             await (0, query_1.query)(`UPDATE dbo.notification_email_outbox SET status=CASE WHEN attempts>=10 THEN 'FAILED' ELSE 'PENDING' END,
         nextAttemptAt=DATEADD(minute,CASE WHEN attempts>=5 THEN 60 ELSE 5*POWER(2,attempts-1) END,SYSUTCDATETIME()),leaseUntil=NULL,leaseToken=NULL,lastError=@error
-        WHERE id=@id AND leaseToken=@lease`, (request) => request.input("id", pool_1.sql.Int, job.id).input("lease", pool_1.sql.UniqueIdentifier, lease).input("error", pool_1.sql.NVarChar(500), code));
+        WHERE id=@id AND leaseToken=@lease`, (request) => request.input("id", pool_1.sql.Int, job.id).input("lease", pool_1.sql.UniqueIdentifier, lease).input("error", pool_1.sql.NVarChar(500), diagnostic));
         }
     }
     function schedule() {

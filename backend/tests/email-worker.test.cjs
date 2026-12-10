@@ -64,10 +64,16 @@ for (const shouldFail of [false, true]) {
     const finished = new Promise((resolve) => { resolveFinished = resolve; });
     const sender = { sendMail: async (message) => {
       calls.push({ message });
-      if (shouldFail) throw Object.assign(new Error("relay rejected"), { code: "EENVELOPE" });
+      if (shouldFail) throw Object.assign(new Error("relay rejected"), {
+        code: "EENVELOPE", command: "RCPT TO", responseCode: 550,
+        response: "550 5.7.1 Relay denied for private@example.test"
+      });
     }, close() {} };
-    const mockQuery = async (statement) => {
-      calls.push({ statement });
+    const mockQuery = async (statement, bind) => {
+      const inputs = {};
+      const request = { input: (name, _type, value) => { inputs[name] = value; return request; } };
+      if (bind) bind(request);
+      calls.push({ statement, inputs });
       if (statement.includes("OUTPUT inserted.id")) return { recordset: [{ id: 8, email: "person@example.test", attempts: 1, title: "Assessment submitted", resourceType: "assessment", resourceId: 7 }] };
       resolveFinished();
       return { recordset: [] };
@@ -80,7 +86,7 @@ for (const shouldFail of [false, true]) {
     const workerPath = require.resolve("../src/email/worker.js");
     delete require.cache[workerPath];
     const previousError = console.error;
-    console.error = () => {};
+    console.error = (...args) => { calls.push({ log: args }); };
     let stop;
     try {
       stop = require(workerPath).startEmailWorker();
@@ -96,6 +102,14 @@ for (const shouldFail of [false, true]) {
       assert.match(calls.find((item) => item.message).message.text, /https:\/\/portal\.example\.test\/assessments\/7/);
       const update = calls.find((item) => item.statement && item.statement.includes("WHERE id=@id AND leaseToken=@lease"));
       assert.match(update.statement, shouldFail ? /FAILED/ : /status='SENT'/);
+      if (shouldFail) {
+        assert.equal(update.inputs.error, "EENVELOPE RCPT TO 550 5.7.1");
+        const log = calls.find((item) => item.log).log;
+        assert.equal(log[1].command, "RCPT TO");
+        assert.equal(log[1].responseCode, 550);
+        assert.equal(log[1].enhancedStatus, "5.7.1");
+        assert.doesNotMatch(JSON.stringify(log), /private@example\.test/);
+      }
     } finally {
       console.error = previousError;
       if (stop) await stop();
