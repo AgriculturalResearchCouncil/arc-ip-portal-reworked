@@ -220,19 +220,35 @@ router.post("/:id/roles", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.async
 router.delete("/:id/roles/:role", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const role = (0, validation_1.parseBody)(roleSchema, req.params.role);
-    const currentRoles = await userRoles(id);
-    if (!currentRoles.length)
-        throw new errors_1.HttpError(404, "User or role assignment not found", "not_found");
-    if (currentRoles.length === 1)
-        throw new errors_1.HttpError(409, "A user must retain at least one role", "workflow_conflict");
-    if (role === "ADMIN") {
-        const admins = await (0, query_1.query)("SELECT COUNT(*) AS count FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId JOIN dbo.users u ON u.id=ur.userId WHERE r.name='ADMIN' AND u.isActive=1");
-        if (admins.recordset[0].count <= 1)
-            throw new errors_1.HttpError(409, "At least one active administrator must remain", "workflow_conflict");
+    const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+        const target = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .query("SELECT id,isActive FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
+        const current = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .query("SELECT r.name FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@id");
+        const currentRoles = current.recordset.map((row) => row.name);
+        if (!target.recordset[0] || !currentRoles.length)
+            throw new errors_1.HttpError(404, "User or role assignment not found", "not_found");
+        if (currentRoles.length === 1)
+            throw new errors_1.HttpError(409, "A user must retain at least one role", "workflow_conflict");
+        if (role === "ADMIN" && target.recordset[0].isActive && currentRoles.includes("ADMIN")) {
+            const admins = await new pool_1.sql.Request(transaction).query(`SELECT COUNT(*) AS count FROM dbo.users u WITH (UPDLOCK,HOLDLOCK)
+      JOIN dbo.UserRoles ur WITH (UPDLOCK,HOLDLOCK) ON ur.userId=u.id
+      JOIN dbo.Roles r ON r.id=ur.roleId WHERE r.name='ADMIN' AND u.isActive=1`);
+            if (admins.recordset[0].count <= 1)
+                throw new errors_1.HttpError(409, "At least one active administrator must remain", "workflow_conflict");
+        }
+        const result = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).input("role", pool_1.sql.NVarChar(30), role)
+            .query("DELETE ur OUTPUT deleted.userId FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@id AND r.name=@role");
+        if (!result.recordset[0])
+            throw new errors_1.HttpError(404, "Role assignment not found", "not_found");
+        await transaction.commit();
     }
-    const result = await (0, query_1.query)("DELETE ur OUTPUT deleted.userId FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@id AND r.name=@role", (request) => request.input("id", pool_1.sql.Int, id).input("role", pool_1.sql.NVarChar(30), role));
-    if (!result.recordset[0])
-        throw new errors_1.HttpError(404, "Role assignment not found", "not_found");
+    catch (error) {
+        await transaction.rollback();
+        throw error;
+    }
     const roles = await userRoles(id);
     await (0, audit_1.auditMutation)(req.user, "user.role.remove", "user", id, { role });
     res.json({ userId: id, roles });
@@ -241,6 +257,8 @@ router.patch("/:id", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandl
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ isActive: zod_1.z.boolean().optional(), roles: rolesSchema.optional() })
         .refine((value) => Object.keys(value).length > 0), req.body);
+    if (id === req.user.id && body.isActive === false)
+        throw new errors_1.HttpError(403, "Administrators cannot deactivate their own account", "self_deactivation_forbidden");
     const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
     await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {

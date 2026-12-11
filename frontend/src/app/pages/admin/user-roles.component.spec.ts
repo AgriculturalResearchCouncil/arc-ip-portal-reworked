@@ -105,14 +105,41 @@ describe('user role administration', () => {
 
   it('reports the last-active-administrator conflict when deactivation is rejected', () => {
     const { component, users, patch } = setup();
-    component.select(users[0]);
+    users[1].roles = ['USER', 'ADMIN'];
+    component.select(users[1]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     patch.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
 
     component.toggleAccountStatus();
 
     expect(component.accountError).toContain('one active administrator');
+    expect(users[1].isActive).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('prevents an administrator from deactivating their own account', () => {
+    const { component, users, patch } = setup();
+    component.select(users[0]);
+
+    expect(component.selfDeactivationBlocked).toBe(true);
+    component.toggleAccountStatus();
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(component.accountError).toContain('cannot deactivate their own account');
     expect(users[0].isActive).toBe(true);
+  });
+
+  it('shows the specific self-deactivation error returned by the API', () => {
+    const { component, users, patch } = setup();
+    component.select(users[1]);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    patch.mockReturnValue(throwError(() => new HttpErrorResponse({
+      status: 403, error: { error: { code: 'self_deactivation_forbidden' } }
+    })));
+
+    component.toggleAccountStatus();
+
+    expect(component.accountError).toContain('cannot deactivate their own account');
     vi.restoreAllMocks();
   });
 });

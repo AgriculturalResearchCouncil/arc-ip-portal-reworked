@@ -104,7 +104,8 @@ interface OfficerSettings {
               </ion-button>
               <ion-text color="danger" *ngIf="accountError"><p role="alert">{{ accountError }}</p></ion-text>
               <p *ngIf="accountSuccess" role="status">{{ accountSuccess }}</p>
-              <ion-button fill="outline" (click)="toggleAccountStatus()" [disabled]="saving || settingsSaving || accountSaving">
+              <p *ngIf="selfDeactivationBlocked">Administrators cannot deactivate their own account.</p>
+              <ion-button fill="outline" (click)="toggleAccountStatus()" [disabled]="saving || settingsSaving || accountSaving || selfDeactivationBlocked">
                 {{ accountSaving ? 'Updating...' : user.isActive ? 'Deactivate account' : 'Reactivate account' }}
               </ion-button>
             </section>
@@ -248,6 +249,10 @@ export class UserRolesComponent implements OnInit {
     return roles.map((role) => this.roleOptions.find((option) => option.value === role)?.label ?? role).join(', ') || 'No roles';
   }
 
+  get selfDeactivationBlocked(): boolean {
+    return !!this.selected && this.selected.isActive && this.selected.id === this.auth.user?.id;
+  }
+
   save(): void {
     if (!this.selected || !this.selectedRoles.length || !this.changed || this.saving || this.settingsSaving || this.accountSaving) return;
     const user = this.selected;
@@ -288,6 +293,10 @@ export class UserRolesComponent implements OnInit {
   toggleAccountStatus(): void {
     const user = this.selected;
     if (!user || this.accountSaving || this.saving || this.settingsSaving) return;
+    if (this.selfDeactivationBlocked) {
+      this.accountError = 'Administrators cannot deactivate their own account.';
+      return;
+    }
     this.accountSaving = true;
     this.accountError = '';
     this.accountSuccess = '';
@@ -302,6 +311,8 @@ export class UserRolesComponent implements OnInit {
         console.error('Could not update user account status', error);
         this.accountError = error instanceof HttpErrorResponse && error.status === 409
           ? 'At least one active administrator must remain.'
+          : error instanceof HttpErrorResponse && error.status === 403 && error.error?.error?.code === 'self_deactivation_forbidden'
+            ? 'Administrators cannot deactivate their own account.'
           : error instanceof HttpErrorResponse && error.status === 403
             ? 'Administrator access is required to update account status.'
             : 'Could not update account status. Please retry.';
