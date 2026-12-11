@@ -18,17 +18,18 @@ function setup() {
   ];
   const get = vi.fn().mockReturnValue(of(users));
   const put = vi.fn();
+  const patch = vi.fn();
   const auth = { user: { id: 1 }, updateSessionRoles: vi.fn() };
   const router = { navigate: vi.fn() };
   const injector = Injector.create({ providers: [
-    { provide: ApiService, useValue: { get, put } },
+    { provide: ApiService, useValue: { get, put, patch } },
     { provide: AuthService, useValue: auth },
     { provide: Router, useValue: router },
     { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn() } }
   ] });
   const component = runInInjectionContext(injector, () => new UserRolesComponent());
   component.ngOnInit();
-  return { component, users, get, put, auth, router };
+  return { component, users, get, put, patch, auth, router };
 }
 
 describe('user role administration', () => {
@@ -82,6 +83,36 @@ describe('user role administration', () => {
     get.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
     component.loadUsers();
     expect(component.listError).toContain('Administrator access');
+    vi.restoreAllMocks();
+  });
+
+  it('deactivates and reactivates the selected account', () => {
+    const { component, users, patch } = setup();
+    component.select(users[1]);
+    patch.mockReturnValueOnce(of({ user: { ...users[1], isActive: false } }))
+      .mockReturnValueOnce(of({ user: { ...users[1], isActive: true } }));
+
+    component.toggleAccountStatus();
+    expect(patch).toHaveBeenLastCalledWith('/users/2', { isActive: false });
+    expect(users[1].isActive).toBe(false);
+    expect(component.accountSuccess).toBe('Account deactivated.');
+
+    component.toggleAccountStatus();
+    expect(patch).toHaveBeenLastCalledWith('/users/2', { isActive: true });
+    expect(users[1].isActive).toBe(true);
+    expect(component.accountSuccess).toBe('Account reactivated.');
+  });
+
+  it('reports the last-active-administrator conflict when deactivation is rejected', () => {
+    const { component, users, patch } = setup();
+    component.select(users[0]);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    patch.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+
+    component.toggleAccountStatus();
+
+    expect(component.accountError).toContain('one active administrator');
+    expect(users[0].isActive).toBe(true);
     vi.restoreAllMocks();
   });
 });

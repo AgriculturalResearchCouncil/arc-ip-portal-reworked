@@ -67,19 +67,19 @@ interface OfficerSettings {
         <ion-card>
           <ion-card-header>
             <ion-card-title>User roles</ion-card-title>
-            <ion-card-subtitle>Only administrators can change roles. Changes are audited.</ion-card-subtitle>
+            <ion-card-subtitle>Only administrators can change roles and account status. Changes are audited.</ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
             <div class="toolbar">
               <ion-input label="Find a user" labelPlacement="stacked" placeholder="Name or email"
-                [(ngModel)]="search" (keyup.enter)="loadUsers()" [disabled]="loading || saving || settingsSaving"></ion-input>
-              <ion-button fill="outline" (click)="loadUsers()" [disabled]="loading || saving || settingsSaving">Search</ion-button>
+                [(ngModel)]="search" (keyup.enter)="loadUsers()" [disabled]="loading || saving || settingsSaving || accountSaving"></ion-input>
+              <ion-button fill="outline" (click)="loadUsers()" [disabled]="loading || saving || settingsSaving || accountSaving">Search</ion-button>
             </div>
             <p *ngIf="loading" role="status">Loading users...</p>
             <ion-text color="danger" *ngIf="listError"><p role="alert">{{ listError }}</p></ion-text>
             <p *ngIf="!loading && !listError && !users.length">No users found.</p>
             <ion-list *ngIf="!loading && users.length">
-              <ion-item *ngFor="let user of users" button detail="false" (click)="select(user)" [disabled]="saving || settingsSaving"
+              <ion-item *ngFor="let user of users" button detail="false" (click)="select(user)" [disabled]="saving || settingsSaving || accountSaving"
                 [class.selected]="selected?.id === user.id">
                 <ion-label>
                   <h2>{{ user.displayName }}</h2>
@@ -99,8 +99,13 @@ interface OfficerSettings {
               <p *ngIf="!selectedRoles.length" class="validation">Select at least one role before saving.</p>
               <ion-text color="danger" *ngIf="saveError"><p role="alert">{{ saveError }}</p></ion-text>
               <p *ngIf="success" role="status">{{ success }}</p>
-              <ion-button (click)="save()" [disabled]="saving || settingsSaving || !selectedRoles.length || !changed">
+              <ion-button (click)="save()" [disabled]="saving || settingsSaving || accountSaving || !selectedRoles.length || !changed">
                 {{ saving ? 'Saving...' : 'Save roles' }}
+              </ion-button>
+              <ion-text color="danger" *ngIf="accountError"><p role="alert">{{ accountError }}</p></ion-text>
+              <p *ngIf="accountSuccess" role="status">{{ accountSuccess }}</p>
+              <ion-button fill="outline" (click)="toggleAccountStatus()" [disabled]="saving || settingsSaving || accountSaving">
+                {{ accountSaving ? 'Updating...' : user.isActive ? 'Deactivate account' : 'Reactivate account' }}
               </ion-button>
             </section>
             <section class="role-editor" *ngIf="selected && selectedRoles.includes('IP_OFFICER')">
@@ -108,16 +113,16 @@ interface OfficerSettings {
               <p *ngIf="settingsLoading" role="status">Loading assignment settings...</p>
               <ng-container *ngIf="officerSettings as settings">
                 <ion-item>
-                  <ion-checkbox slot="start" [(ngModel)]="settings.isAvailable" [disabled]="settingsSaving"></ion-checkbox>
+                  <ion-checkbox slot="start" [(ngModel)]="settings.isAvailable" [disabled]="settingsSaving || accountSaving"></ion-checkbox>
                   <ion-label><h3>Available for automatic assignment</h3></ion-label>
                 </ion-item>
                 <ion-input label="Relative capacity" labelPlacement="stacked" type="number" min="0.001" step="0.1"
-                  [(ngModel)]="settings.capacity" [disabled]="settingsSaving"></ion-input>
+                  [(ngModel)]="settings.capacity" [disabled]="settingsSaving || accountSaving"></ion-input>
                 <ion-input label="Maximum active workload (optional)" labelPlacement="stacked" type="number" min="0.001" step="0.1"
-                  [(ngModel)]="settings.maxActiveWorkload" [disabled]="settingsSaving"></ion-input>
+                  [(ngModel)]="settings.maxActiveWorkload" [disabled]="settingsSaving || accountSaving"></ion-input>
                 <ion-text color="danger" *ngIf="settingsError"><p role="alert">{{ settingsError }}</p></ion-text>
                 <ion-button fill="outline" (click)="saveOfficerSettings()"
-                  [disabled]="settingsSaving || settingsLoading || !settingsChanged || !validSettings">
+                  [disabled]="settingsSaving || accountSaving || settingsLoading || !settingsChanged || !validSettings">
                   {{ settingsSaving ? 'Saving...' : 'Save assignment settings' }}
                 </ion-button>
               </ng-container>
@@ -159,8 +164,11 @@ export class UserRolesComponent implements OnInit {
   search = '';
   loading = false;
   saving = false;
+  accountSaving = false;
   listError = '';
   saveError = '';
+  accountError = '';
+  accountSuccess = '';
   success = '';
   officerSettings: OfficerSettings | null = null;
   private officerSettingsBaseline: OfficerSettings | null = null;
@@ -171,7 +179,7 @@ export class UserRolesComponent implements OnInit {
   ngOnInit(): void { this.loadUsers(); }
 
   loadUsers(): void {
-    if (this.loading || this.saving || this.settingsSaving) return;
+    if (this.loading || this.saving || this.settingsSaving || this.accountSaving) return;
     this.loading = true;
     this.listError = '';
     this.api.get<AdminUser[]>('/users', { search: this.search.trim() }).subscribe({
@@ -194,10 +202,12 @@ export class UserRolesComponent implements OnInit {
   }
 
   select(user: AdminUser): void {
-    if (this.saving || this.settingsSaving) return;
+    if (this.saving || this.settingsSaving || this.accountSaving) return;
     this.selected = user;
     this.selectedRoles = [...user.roles];
     this.saveError = '';
+    this.accountError = '';
+    this.accountSuccess = '';
     this.success = '';
     this.officerSettings = null;
     this.officerSettingsBaseline = null;
@@ -239,7 +249,7 @@ export class UserRolesComponent implements OnInit {
   }
 
   save(): void {
-    if (!this.selected || !this.selectedRoles.length || !this.changed || this.saving || this.settingsSaving) return;
+    if (!this.selected || !this.selectedRoles.length || !this.changed || this.saving || this.settingsSaving || this.accountSaving) return;
     const user = this.selected;
     const roles = [...this.selectedRoles];
     this.saving = true;
@@ -275,6 +285,32 @@ export class UserRolesComponent implements OnInit {
     });
   }
 
+  toggleAccountStatus(): void {
+    const user = this.selected;
+    if (!user || this.accountSaving || this.saving || this.settingsSaving) return;
+    this.accountSaving = true;
+    this.accountError = '';
+    this.accountSuccess = '';
+    this.api.patch<{ user: AdminUser }>(`/users/${user.id}`, { isActive: !user.isActive }).subscribe({
+      next: (result) => {
+        user.isActive = result.user.isActive;
+        this.accountSaving = false;
+        this.accountSuccess = user.isActive ? 'Account reactivated.' : 'Account deactivated.';
+        this.changeDetector.markForCheck();
+      },
+      error: (error: unknown) => {
+        console.error('Could not update user account status', error);
+        this.accountError = error instanceof HttpErrorResponse && error.status === 409
+          ? 'At least one active administrator must remain.'
+          : error instanceof HttpErrorResponse && error.status === 403
+            ? 'Administrator access is required to update account status.'
+            : 'Could not update account status. Please retry.';
+        this.accountSaving = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
   private loadOfficerSettings(userId: number): void {
     this.settingsLoading = true;
     this.settingsError = '';
@@ -299,7 +335,7 @@ export class UserRolesComponent implements OnInit {
   saveOfficerSettings(): void {
     const user = this.selected;
     const settings = this.officerSettings;
-    if (!user || !settings || !this.validSettings || !this.settingsChanged || this.settingsSaving || this.saving) return;
+    if (!user || !settings || !this.validSettings || !this.settingsChanged || this.settingsSaving || this.saving || this.accountSaving) return;
     this.settingsSaving = true;
     this.settingsError = '';
     this.api.put<{ settings: OfficerSettings }>(`/users/${user.id}/ip-officer-settings`, {

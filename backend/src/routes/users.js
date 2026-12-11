@@ -241,30 +241,39 @@ router.patch("/:id", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandl
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const body = (0, validation_1.parseBody)(zod_1.z.object({ isActive: zod_1.z.boolean().optional(), roles: rolesSchema.optional() })
         .refine((value) => Object.keys(value).length > 0), req.body);
-    if (body.roles) {
-        const currentRoles = await userRoles(id);
-        if (currentRoles.includes("ADMIN") && !body.roles.includes("ADMIN")) {
-            const admins = await (0, query_1.query)("SELECT COUNT(*) AS count FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId JOIN dbo.users u ON u.id=ur.userId WHERE r.name='ADMIN' AND u.isActive=1");
+    const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
+    await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
+    try {
+        const target = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .query(`SELECT u.id,u.isActive,CAST(CASE WHEN EXISTS(
+      SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+      WHERE ur.userId=u.id AND r.name='ADMIN'
+    ) THEN 1 ELSE 0 END AS bit) AS isAdmin
+    FROM dbo.users u WITH (UPDLOCK,HOLDLOCK) WHERE u.id=@id`);
+        if (!target.recordset[0])
+            throw new errors_1.HttpError(404, "User not found", "not_found");
+        const removesActiveAdmin = target.recordset[0].isActive && target.recordset[0].isAdmin
+            && (body.isActive === false || (body.roles && !body.roles.includes("ADMIN")));
+        if (removesActiveAdmin) {
+            const admins = await new pool_1.sql.Request(transaction).query(`SELECT COUNT(*) AS count FROM dbo.users u WITH (UPDLOCK,HOLDLOCK)
+      JOIN dbo.UserRoles ur WITH (UPDLOCK,HOLDLOCK) ON ur.userId=u.id
+      JOIN dbo.Roles r ON r.id=ur.roleId WHERE r.name='ADMIN' AND u.isActive=1`);
             if (admins.recordset[0].count <= 1)
                 throw new errors_1.HttpError(409, "At least one active administrator must remain", "workflow_conflict");
         }
-    }
-    const result = await (0, query_1.query)("UPDATE dbo.users SET isActive=COALESCE(@isActive,isActive),updatedAt=SYSUTCDATETIME() OUTPUT inserted.id WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id).input("isActive", pool_1.sql.Bit, body.isActive ?? null));
-    if (!result.recordset[0])
-        throw new errors_1.HttpError(404, "User not found", "not_found");
-    if (body.roles) {
-        const roleTransaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
-        await roleTransaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
-        try {
-            await new pool_1.sql.Request(roleTransaction).input("id", pool_1.sql.Int, id).query("DELETE dbo.UserRoles WHERE userId=@id");
+        await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .input("isActive", pool_1.sql.Bit, body.isActive ?? null)
+            .query("UPDATE dbo.users SET isActive=COALESCE(@isActive,isActive),updatedAt=SYSUTCDATETIME() WHERE id=@id");
+        if (body.roles) {
+            await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query("DELETE dbo.UserRoles WHERE userId=@id");
             for (const role of body.roles)
-                await assignRole(roleTransaction, id, role, req.user.id);
-            await roleTransaction.commit();
+                await assignRole(transaction, id, role, req.user.id);
         }
-        catch (error) {
-            await roleTransaction.rollback();
-            throw error;
-        }
+        await transaction.commit();
+    }
+    catch (error) {
+        await transaction.rollback();
+        throw error;
     }
     await (0, audit_1.auditMutation)(req.user, "user.admin.update", "user", id, { ...body, fieldsSubmitted: Object.keys(body) });
     const updated = await (0, query_1.query)(`SELECT ${userProjection} ${userJoins} WHERE u.id=@id`, (request) => request.input("id", pool_1.sql.Int, id));

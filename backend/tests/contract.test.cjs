@@ -70,7 +70,7 @@ test("routes include the workflow operations rather than the earlier simplified 
     "src/routes/assessments.js": [/router\.put\("\/:id\/comments\/:window"/, /router\.post\("\/:id\/comments"/, /router\.post\("\/:id\/senior-signoff"/],
     "src/routes/pbr.js": [/assessmentRouter\.put\("\/:id\/pbr"/, /assessmentRouter\.post\("\/:id\/pbr\/strategy"/, /router\.put\("\/strategy\/:strategyId\/countries"/, /router\.get\("\/strategy\/:strategyId\/countries"/, /router\.post\("\/strategy\/:strategyId\/close"/, /router\.post\("\/applications\/:id\/submit-form"/],
     "src/routes/patents.js": [/assessmentRouter\.put\("\/:id\/patent"/, /assessmentRouter\.post\("\/:id\/patent\/strategy"/, /router\.post\("\/strategy\/:strategyId\/cases"/, /router\.post\("\/cases\/:id\/attorney"/, /router\.post\("\/cases\/:id\/review"/, /router\.post\("\/cases\/:id\/office-actions"/, /router\.post\("\/cases\/:id\/grant"/, /router\.post\("\/cases\/:id\/renewals"/, /router\.get\("\/renewals"/, /router\.post\("\/renewals\/:id\/instruct-attorney"/, /router\.post\("\/renewals\/:id\/mark-paid"/],
-    "src/routes/users.js": [/router\.patch\("\/:id"/, /router\.post\("\/external-attorney"/, /router\.get\("\/external-attorney"/],
+    "src/routes/users.js": [/router\.patch\("\/:id"/, /router\.post\("\/external-attorney"/, /router\.get\("\/external-attorney"/, /At least one active administrator must remain/, /ISOLATION_LEVEL\.SERIALIZABLE/],
     "src/routes/documents.js": [/router\.post\("\/"/, /router\.get\("\/:id"/, /router\.get\("\/:id\/download"/, /router\.get\("\/:id\/view"/],
     "src/routes/notifications.js": [/router\.patch\("\/:id\/read"/, /req\.query\.unread/]
   };
