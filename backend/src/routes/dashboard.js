@@ -5,6 +5,47 @@ const asyncHandler_1 = require("../asyncHandler");
 const query_1 = require("../db/query");
 const pool_1 = require("../db/pool");
 const router = (0, express_1.Router)();
+const fullDashboardRoles = ["IP_OFFICER", "MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
+const involvedDisclosuresCte = `WITH involved_disclosures AS (
+  SELECT d.id,d.status FROM dbo.disclosures d
+  WHERE d.createdBy=@userId OR d.seniorResearchManagerId=@userId
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_inventors i WHERE i.disclosureId=d.id AND i.userId=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_assignments da
+      WHERE da.disclosureId=d.id AND (da.managerId=@userId OR da.assignedBy=@userId))
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_officer_assignments oa
+      WHERE oa.disclosureId=d.id AND (oa.officerId=@userId OR oa.assignedBy=@userId))
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_assignment_history ah
+      WHERE ah.disclosureId=d.id AND (ah.previousOfficerId=@userId OR ah.newOfficerId=@userId OR ah.assignedBy=@userId))
+    OR EXISTS(SELECT 1 FROM dbo.assessments a
+      WHERE a.disclosureId=d.id AND (a.assessorId=@userId OR a.seniorSignedBy=@userId))
+    OR EXISTS(SELECT 1 FROM dbo.assessment_comments ac
+      JOIN dbo.assessments a ON a.id=ac.assessmentId
+      WHERE a.disclosureId=d.id AND ac.commentedBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_section_reviews sr
+      JOIN dbo.assessments a ON a.id=sr.assessmentId
+      WHERE a.disclosureId=d.id AND sr.reviewedBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_section_review_events sre
+      JOIN dbo.disclosure_section_reviews sr ON sr.id=sre.reviewId
+      JOIN dbo.assessments a ON a.id=sr.assessmentId
+      WHERE a.disclosureId=d.id AND sre.actorId=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.disclosure_screenings ds
+      WHERE ds.disclosureId=d.id AND ds.screenedBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.pbrs p WHERE p.disclosureId=d.id AND p.createdBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.pbr_assessments pa
+      JOIN dbo.pbrs p ON p.id=pa.pbrId
+      WHERE p.disclosureId=d.id AND pa.assessorId=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.pbr_applications pba
+      JOIN dbo.pbrs p ON p.id=pba.pbrId
+      WHERE p.disclosureId=d.id AND pba.submittedBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.patent_cases pc
+      WHERE pc.disclosureId=d.id AND (pc.createdBy=@userId OR pc.attorneyUserId=@userId OR pc.reviewedBy=@userId))
+    OR EXISTS(SELECT 1 FROM dbo.patent_strategies ps
+      JOIN dbo.assessments a ON a.id=ps.assessmentId
+      WHERE a.disclosureId=d.id AND ps.createdBy=@userId)
+    OR EXISTS(SELECT 1 FROM dbo.patent_assessment_recommendations par
+      JOIN dbo.assessments a ON a.id=par.assessmentId
+      WHERE a.disclosureId=d.id AND par.createdBy=@userId)
+)`;
 /**
  * GET /dashboard
  *
@@ -15,15 +56,22 @@ const router = (0, express_1.Router)();
  *   - per-user counters retained for backwards compatibility:
  *       disclosures (own), assessments (own), unreadNotifications
  *
+ * IP office roles receive global metrics and legacy assets. Other users receive
+ * metrics for disclosures linked to them through authorship or workflow activity.
+ *
  * Portfolio breakdown merges native assets (dbo.asset_register) with
  * migrated/legacy assets (dbo.legacy_ip_assets) so historical and new data
  * appear together. category is normalised to upper-case so both tables line up.
  */
 router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const userId = req.user.id;
+    const isFullDashboard = req.user.roles.some((role) => fullDashboardRoles.includes(role));
 
-    // --- Global stats ------------------------------------------------------
-    const statsResult = await (0, query_1.query)(`
+    let statsResult;
+    let breakdownResult;
+    if (isFullDashboard) {
+        // --- Global stats --------------------------------------------------
+        statsResult = await (0, query_1.query)(`
       SELECT
         (SELECT COUNT(*) FROM dbo.asset_register) AS totalIpAssets,
         (SELECT COUNT(*) FROM dbo.asset_register WHERE status = 'ACTIVE') AS activeIpAssets,
@@ -50,13 +98,10 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         -- is stable.
         0 AS commercialisations
     `);
-    const stats = statsResult.recordset[0];
 
-    // --- Portfolio breakdown ----------------------------------------------
-    // Merge native and legacy assets, normalise category and status, then
-    // aggregate. `activeCount` is 0 when no asset in a category is active, and
-    // the frontend only renders the "Active: N" pill when activeCount > 0.
-    const breakdownResult = await (0, query_1.query)(`
+        // --- Portfolio breakdown ------------------------------------------
+        // Merge native and legacy assets so the office dashboard includes all records.
+        breakdownResult = await (0, query_1.query)(`
       WITH unified_assets AS (
         SELECT UPPER(ar.assetType) AS category,
                CASE WHEN ar.status = 'ACTIVE' THEN 1 ELSE 0 END AS isActive
@@ -74,6 +119,36 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
       GROUP BY category
       ORDER BY count DESC, category
     `);
+    }
+    else {
+        statsResult = await (0, query_1.query)(`${involvedDisclosuresCte}
+      , involved_assets AS (
+        SELECT ar.assetType,ar.status FROM dbo.asset_register ar
+        JOIN involved_disclosures d ON d.id=ar.disclosureId
+      )
+      SELECT
+        (SELECT COUNT(*) FROM involved_assets) AS totalIpAssets,
+        (SELECT COUNT(*) FROM involved_assets WHERE status='ACTIVE') AS activeIpAssets,
+        (SELECT COUNT(*) FROM involved_assets WHERE assetType='LICENCE' AND status='ACTIVE') AS activeLicences,
+        (SELECT COUNT(*) FROM dbo.patent_grants pg
+          JOIN dbo.patent_cases pc ON pc.id=pg.patentCaseId
+          JOIN involved_disclosures d ON d.id=pc.disclosureId) AS grantedPatents,
+        (SELECT COUNT(*) FROM involved_disclosures WHERE status IN ('DRAFT','SUBMITTED')) AS pendingDisclosures,
+        (SELECT COUNT(*) FROM involved_disclosures) AS totalDisclosures,
+        0 AS activeResearchers,
+        0 AS commercialisations`,
+        (request) => request.input("userId", pool_1.sql.Int, userId));
+
+        breakdownResult = await (0, query_1.query)(`${involvedDisclosuresCte}
+      SELECT UPPER(ar.assetType) AS category,COUNT(*) AS count,
+        SUM(CASE WHEN ar.status='ACTIVE' THEN 1 ELSE 0 END) AS activeCount
+      FROM dbo.asset_register ar
+      JOIN involved_disclosures d ON d.id=ar.disclosureId
+      GROUP BY UPPER(ar.assetType)
+      ORDER BY count DESC,category`,
+        (request) => request.input("userId", pool_1.sql.Int, userId));
+    }
+    const stats = statsResult.recordset[0];
 
     // --- Per-user counters (kept for existing callers) --------------------
     const disclosures = await (0, query_1.query)(
@@ -87,6 +162,7 @@ router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         (request) => request.input("userId", pool_1.sql.Int, userId));
 
     res.json({
+        dashboardScope: isFullDashboard ? "full" : "personal",
         // New dashboard payload
         totalIpAssets: stats.totalIpAssets,
         activeIpAssets: stats.activeIpAssets,

@@ -4,6 +4,12 @@
 node_modules/
 .angular/
 dist/
+!/frontend/dist/
+/frontend/dist/*
+!/frontend/dist/arc-lnr/
+/frontend/dist/arc-lnr/*
+!/frontend/dist/arc-lnr/browser/
+!/frontend/dist/arc-lnr/3rdpartylicenses.txt
 coverage/
 *.log
 backend/storage/

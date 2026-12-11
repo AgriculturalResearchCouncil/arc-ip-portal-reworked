@@ -118,14 +118,17 @@ The first response must contain `"status":"ok"`. The authentication health endpo
 
 After confirming the API is online, run `pm2 save`.
 
-## 5. Build the frontend
+## 5. Get the frontend build
 
-Open a second CMD window:
+The production frontend build is committed to the repository. Pull the latest
+changes on the server; a server-side Node.js frontend build is not required.
+When changing frontend code, run `npm run build` locally and commit the updated
+`frontend\dist\arc-lnr\browser\` and `frontend\dist\arc-lnr\3rdpartylicenses.txt`
+along with the source changes.
 
 ```cmd
-cd /d C:\Users\GeoServ\Documents\GitHub\arc-ip-portal-reworked\frontend
-npm ci
-npm run build
+cd /d C:\Users\GeoServ\Documents\GitHub\arc-ip-portal-reworked
+git pull
 ```
 
 The production build is created at:
@@ -241,10 +244,10 @@ Frontend:
 
 ```cmd
 cd /d C:\Users\GeoServ\Documents\GitHub\arc-ip-portal-reworked\frontend
-npm ci
-npm run build
 xcopy /E /I /Y dist\arc-lnr\browser\* C:\inetpub\wwwroot\arc-ip-portal\
 ```
+
+The `git pull` in the backend update step also updates the frontend build.
 
 Restart IIS if `web.config` or IIS application settings changed:
 

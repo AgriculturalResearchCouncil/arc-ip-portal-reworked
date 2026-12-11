@@ -4,7 +4,7 @@
 
 - [ ] Update `frontend/src/environments/environment.prod.ts` (verify backendBaseUrl: '/api')
 - [ ] Run `npm run build` in frontend folder
-- [ ] Commit and push to GitHub
+- [ ] Commit and push the source and updated `frontend/dist/arc-lnr/` build to GitHub
 
 ## ✅ Backend Setup (Windows Server)
 
@@ -38,10 +38,9 @@ pm2 startup
 # 1. Create IIS folder
 New-Item -Path "C:\inetpub\wwwroot\arcipportalfrontend_reworked" -ItemType Directory -Force
 
-# 2. Copy production build from local machine
-# From local: npm run build
-# Copy: frontend/dist/arc-lnr/browser/* → 
-#       \\ARCGeoServer01\c$\inetpub\wwwroot\arcipportalfrontend_reworked\
+# 2. Copy the committed production build from the server's repository
+Copy-Item -Path "C:\Users\GeoServ\Documents\GitHub\arc-ip-portal-reworked\frontend\dist\arc-lnr\browser\*" `
+  -Destination "C:\inetpub\wwwroot\arcipportalfrontend_reworked" -Recurse -Force
 
 # 3. Verify web.config exists (should be included in build)
 # File: C:\inetpub\wwwroot\arcipportalfrontend_reworked\web.config
@@ -106,10 +105,11 @@ iisreset /restart
 ## 🚀 Update Workflow
 
 **Update Frontend**
-```bash
-# Local: npm run build
-# Copy frontend/dist/arc-lnr/browser/* to server
-# Server: iisreset /restart
+```powershell
+# After pulling the updated repository on the server:
+Copy-Item -Path "C:\Users\GeoServ\Documents\GitHub\arc-ip-portal-reworked\frontend\dist\arc-lnr\browser\*" `
+  -Destination "C:\inetpub\wwwroot\arcipportalfrontend_reworked" -Recurse -Force
+# Restart IIS if configuration changed.
 ```
 
 **Update Backend**

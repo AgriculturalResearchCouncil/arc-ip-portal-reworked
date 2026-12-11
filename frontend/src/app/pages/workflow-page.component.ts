@@ -49,6 +49,7 @@ interface PortfolioStat {
 }
 
 interface DashboardMetrics {
+  dashboardScope?: 'full' | 'personal';
   totalIpAssets: number;
   activeIpAssets: number;
   activeLicences: number;
@@ -197,7 +198,9 @@ interface PortalDocument {
         <div class="page-card-heading" [class.resource-heading]="isDocuments">
           <span class="resource-eyebrow" *ngIf="isDocuments">Resources</span>
           <ion-card-title>{{ dashboard ? 'Dashboard' : pageTitle }}</ion-card-title>
-          <ion-card-subtitle *ngIf="dashboard">Overview of Intellectual Property</ion-card-subtitle>
+          <ion-card-subtitle *ngIf="dashboard">
+            {{ dashboardMetrics?.dashboardScope === 'personal' ? 'Overview of linked records you are involved in' : 'Overview of Intellectual Property' }}
+          </ion-card-subtitle>
           <ion-card-subtitle *ngIf="!dashboard && assetSubtitle as subtitle">[{{ subtitle }}]</ion-card-subtitle>
           <ion-card-subtitle *ngIf="!dashboard && isDocuments">Supporting documents for your IP records</ion-card-subtitle>
         </div>
@@ -279,11 +282,11 @@ interface PortalDocument {
                   <span class="stat-label">Pending Disclosures</span>
                   <span class="stat-value">{{ dashboardMetrics.pendingDisclosures }}</span>
                 </div>
-                <div class="stat-card small">
+                <div class="stat-card small" *ngIf="dashboardMetrics.dashboardScope !== 'personal'">
                   <span class="stat-label">Active Researchers</span>
                   <span class="stat-value">{{ dashboardMetrics.activeResearchers }}</span>
                 </div>
-                <div class="stat-card small">
+                <div class="stat-card small" *ngIf="dashboardMetrics.dashboardScope !== 'personal'">
                   <span class="stat-label">Commercialisations</span>
                   <span class="stat-value">{{ dashboardMetrics.commercialisations }}</span>
                 </div>
@@ -1437,6 +1440,7 @@ export class WorkflowPageComponent {
           : calculatedTotal;
 
         this.dashboardMetrics = {
+          dashboardScope: payload.dashboardScope ?? 'full',
           totalIpAssets: totalIpAssets,
           activeIpAssets: payload.activeIpAssets ?? 0,
           activeLicences: payload.activeLicences ?? 0,

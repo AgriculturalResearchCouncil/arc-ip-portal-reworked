@@ -15,9 +15,11 @@ and communicates with it only over HTTP.
 
 Authentication is proxied through the backend. The browser never connects
 directly to ARC Centralized Authentication and keeps its bearer token in
-`sessionStorage`. For IIS deployment, build with `npm run build` (the default
-production configuration uses the same-origin `/api` URL), serve the generated
-SPA files from IIS, and configure IIS URL Rewrite with ARR to proxy `/api` to
+`sessionStorage`. For IIS deployment, rebuild with `npm run build` and commit
+the updated `dist/arc-lnr/browser/` files and `dist/arc-lnr/3rdpartylicenses.txt`
+alongside frontend source changes. The server can then pull the repository and
+copy the browser directory to IIS without building there. The default production
+configuration uses the same-origin `/api` URL. Configure IIS URL Rewrite with ARR to proxy `/api` to
 the backend listening on `http://localhost:3011`. Run the backend separately
 as a Node.js process or Windows service; IIS reverse-proxies requests to it.
 The development environment's `localhost:3011` URL is for local `ionic serve`
