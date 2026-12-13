@@ -10,7 +10,6 @@ import { UserRolesComponent } from './pages/admin/user-roles.component';
 import { AuditLogComponent } from './pages/audit/audit-log.component';
 import { LegacyAssetsComponent } from './pages/legacy-assets.component';
 import { roleGuard } from './core/auth/role.guard';
-import { readFileSync } from 'node:fs';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { MenuController } from '@ionic/angular';
@@ -37,9 +36,30 @@ describe('application layout routes', () => {
     expect(routes.find((route) => route.path === 'session-expired')?.component).toBe(SessionExpiredComponent);
   });
 
-  it('uses exact matching for the dashboard while retaining nested section highlighting', () => {
-    const shellSource = readFileSync(new URL('./app-shell.component.ts', import.meta.url), 'utf8');
-    expect(shellSource).toContain("[routerLinkActiveOptions]=\"{ exact: item.path === '/' }\"");
+  it('selects only the nested sidebar destination while retaining section highlighting on record pages', () => {
+    const router = { url: '/disclosures/new' };
+    const injector = Injector.create({ providers: [
+      { provide: AuthService, useValue: { user: { roles: ['MANAGER_IP'] } } },
+      { provide: Router, useValue: router },
+      { provide: MenuController, useValue: {} }
+    ] });
+    const component = runInInjectionContext(injector, () => new AppShellComponent());
+
+    for (const [parentPath, nestedPath] of [
+      ['/disclosures', '/disclosures/new'],
+      ['/assessments', '/assessments/new'],
+      ['/patents', '/patents/renewals']
+    ]) {
+      router.url = nestedPath;
+      expect(component.routerLinkActiveOptions(component.menuItems.find((item) => item.path === parentPath)!))
+        .toEqual({ exact: true });
+      expect(component.routerLinkActiveOptions(component.menuItems.find((item) => item.path === nestedPath)!))
+        .toEqual({ exact: false });
+    }
+
+    router.url = '/disclosures/17';
+    expect(component.routerLinkActiveOptions(component.menuItems.find((item) => item.path === '/disclosures')!))
+      .toEqual({ exact: false });
   });
 
   it('exposes all protection types and lets administrators start assessments', () => {

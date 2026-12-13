@@ -63,7 +63,7 @@ interface MenuItem {
                 <ion-list-header *ngIf="item.group"><ion-label>{{ item.group }}</ion-label></ion-list-header>
                 <ion-item *ngIf="!item.unavailable; else unavailableItem"
                   [routerLink]="item.path" routerLinkActive="active-item"
-                  [routerLinkActiveOptions]="{ exact: item.path === '/' }" lines="none" detail="false">
+                  [routerLinkActiveOptions]="routerLinkActiveOptions(item)" lines="none" detail="false">
                   <ion-icon slot="start" [name]="item.icon"></ion-icon>
                   <ion-label>{{ item.label }}</ion-label>
                 </ion-item>
@@ -203,6 +203,16 @@ export class AppShellComponent {
   get visibleMenu(): MenuItem[] {
     const roles = this.auth.user?.roles ?? [];
     return this.menuItems.filter((item) => !item.roles || item.roles.some((role) => roles.includes(role)));
+  }
+
+  routerLinkActiveOptions(item: MenuItem): { exact: boolean } {
+    const currentPath = this.router.url.split(/[?#]/, 1)[0].replace(/\/+$/, '') || '/';
+    const isNestedMenuDestination = this.menuItems.some((candidate) =>
+      candidate.path !== item.path &&
+      candidate.path === currentPath &&
+      candidate.path.startsWith(`${item.path}/`)
+    );
+    return { exact: item.path === '/' || isNestedMenuDestination };
   }
 
   get userName(): string {
