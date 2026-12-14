@@ -6,16 +6,17 @@ const query_1 = require("../db/query");
 const pool_1 = require("../db/pool");
 const validation_1 = require("../validation");
 const zod_1 = require("zod");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const managerRoles = ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"];
 function isPrivileged(user) {
-    return user.roles.some((role) => managerRoles.includes(role));
+    return (0, recordAccess_1.canReadAllRecords)(user) || user.roles.some((role) => managerRoles.includes(role));
 }
 const searchQuery = zod_1.z.string().trim().min(1).max(100).refine((value) => value.length >= 2 || /^\d$/.test(value), "Enter at least two characters, or a numeric record ID");
 async function findSearchResults(q, limit, user) {
     const canReadAllDisclosures = !user.roles.includes("USER") || user.roles.length > 1;
     const privileged = isPrivileged(user);
-    const canReadAssessments = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER"].includes(role));
+    const canReadAssessments = (0, recordAccess_1.canReadAllRecords)(user);
     const pattern = `%${q.replace(/[\\%_\[]/g, "\\$&")}%`;
     const result = await (0, query_1.query)(`WITH accessible_disclosures AS (
        SELECT d.id,d.createdBy FROM dbo.disclosures d
@@ -197,7 +198,7 @@ router.get("/graph", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const user = req.user;
     const hits = await findSearchResults(q, 101, user);
     const privileged = isPrivileged(user);
-    const canReadAssessments = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER"].includes(role));
+    const canReadAssessments = (0, recordAccess_1.canReadAllRecords)(user);
     const canReadAllDisclosures = !user.roles.includes("USER") || user.roles.length > 1;
     const related = await (0, query_1.query)(`
     WITH hit AS (

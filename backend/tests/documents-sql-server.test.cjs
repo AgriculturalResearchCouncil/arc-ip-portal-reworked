@@ -84,12 +84,17 @@ test("document parents and uploads enforce record access", { skip: !email }, asy
     identity = { id: -1, roles: ["ADMIN"] };
     assert.ok((await (await fetch(base)).json()).some((document) => createdIds.includes(document.id)), "unfiltered admin listing remains unchanged");
     assert.deepEqual(await (await fetch(`${base}?scope=mine`)).json(), [], "privileged access does not bypass the personal filter");
+    identity = { id: -1, roles: ["IP_OFFICER"] };
+    const officerListing = await (await fetch(base)).json();
+    assert.ok(createdIds.every((id) => officerListing.some((document) => document.id === id)), "IP officers can see documents across records");
+    assert.equal((await fetch(`${base}/${createdIds[0]}`)).status, 200, "IP officers can view document details");
+    assert.deepEqual(await (await fetch(`${base}?scope=mine`)).json(), [], "IP officer access does not bypass the personal filter");
     assert.equal((await fetch(`${base}?scope=unknown`)).status, 400);
-    identity = { id: user.id, roles: ["ADMIN"] };
+    identity = { id: -1, roles: ["IP_OFFICER"] };
     const search = await fetch(`${base.replace("/documents", "/search")}?q=${encodeURIComponent("description test unique marker")}`);
     assert.equal(search.status, 200);
     const results = (await search.json()).results;
-    assert.ok(createdIds.slice(0, 2).every((id) => results.some((result) => result.kind === "document" && result.id === id)));
+    assert.ok(createdIds.slice(0, 2).every((id) => results.some((result) => result.kind === "document" && result.id === id)), "IP officers can find documents across records");
   } finally {
     for (const createdId of createdIds) {
       await pool.request().input("id", sql.Int, createdId)

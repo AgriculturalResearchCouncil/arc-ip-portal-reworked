@@ -12,10 +12,12 @@ const errors_1 = require("../errors");
 const stateMachine_1 = require("../workflow/stateMachine");
 const validation_1 = require("../validation");
 const notifications_1 = require("../notifications");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const assessmentRouter = (0, express_1.Router)();
 exports.pbrAssessmentRouter = assessmentRouter;
 const editRoles = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
+const recordReaders = [...recordAccess_1.recordReaderRoles, "PATENT_ATTORNEY"];
 const requireSuitablePbrAssessment = async (pbrId) => {
     const approval = await (0, query_1.query)(`SELECT a.id FROM dbo.pbrs p
       JOIN dbo.assessments a ON a.id=p.assessmentId
@@ -27,7 +29,7 @@ const requireSuitablePbrAssessment = async (pbrId) => {
         throw new errors_1.HttpError(409, "PBR Phase 2 actions require a suitable senior-manager sign-off", "workflow_conflict");
 };
 router.get("/applications", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const isManager = req.user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
+    const isManager = (0, recordAccess_1.canReadAllRecords)(req.user) || req.user.roles.includes("PATENT_ATTORNEY");
     const result = await (0, query_1.query)(`SELECT a.*,p.disclosureId,d.title AS disclosureTitle FROM dbo.pbr_applications a
      JOIN dbo.pbrs p ON p.id=a.pbrId JOIN dbo.disclosures d ON d.id=p.disclosureId
      WHERE @isManager=1 OR d.createdBy=@userId ORDER BY a.createdAt DESC`, (request) => request.input("isManager", pool_1.sql.Bit, isManager).input("userId", pool_1.sql.Int, req.user.id));
@@ -35,7 +37,7 @@ router.get("/applications", (0, asyncHandler_1.asyncHandler)(async (req, res) =>
 }));
 router.get("/applications/:id", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
-    const isManager = req.user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
+    const isManager = (0, recordAccess_1.canReadAllRecords)(req.user) || req.user.roles.includes("PATENT_ATTORNEY");
     const result = await (0, query_1.query)(`SELECT a.id,a.pbrId,a.jurisdictionId,a.applicationNumber,a.filedAt,a.status,a.submittedAt,a.createdAt,
        p.disclosureId,d.title AS disclosureTitle,j.name AS jurisdictionName
      FROM dbo.pbr_applications a JOIN dbo.pbrs p ON p.id=a.pbrId
@@ -45,14 +47,14 @@ router.get("/applications/:id", (0, asyncHandler_1.asyncHandler)(async (req, res
         throw new errors_1.HttpError(404, "PBR application not found", "not_found");
     res.json({ application: result.recordset[0] });
 }));
-router.get("/applications/:id/submit-form", (0, middleware_1.requireRoles)("USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/applications/:id/submit-form", (0, middleware_1.requireRoles)("USER", ...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT a.*,d.createdBy AS disclosureOwner FROM dbo.pbr_applications a
      JOIN dbo.pbrs p ON p.id=a.pbrId JOIN dbo.disclosures d ON d.id=p.disclosureId WHERE a.id=@id`, (request) => request.input("id", pool_1.sql.Int, id));
     const application = result.recordset[0];
     if (!application)
         throw new errors_1.HttpError(404, "PBR application not found", "not_found");
-    if (!req.user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role))
+    if (!(0, recordAccess_1.canReadAllRecords)(req.user) && !req.user.roles.includes("PATENT_ATTORNEY")
         && application.disclosureOwner !== req.user.id) {
         throw new errors_1.HttpError(403, "You do not have access to this PBR application", "forbidden");
     }
@@ -73,7 +75,7 @@ router.post("/applications/:id/submit-form", (0, middleware_1.requireRoles)("USE
     await (0, audit_1.auditMutation)(req.user, "pbr.application.submit", "pbr_application", id);
     res.json({ application: result.recordset[0] });
 }));
-assessmentRouter.get("/:id/pbr", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+assessmentRouter.get("/:id/pbr", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT varietyOverview,innovationNovelty,commercialPotential,strategicAlignment,ownershipConfirmation,
        collaboratorRights,fundingAgreements,conclusion,isClarity,isUniformity,isStability,isNovelty
@@ -82,7 +84,7 @@ assessmentRouter.get("/:id/pbr", (0, middleware_1.requireRoles)("MANAGER_IP", "S
         throw new errors_1.HttpError(404, "PBR assessment not found", "not_found");
     res.json({ assessment: result.recordset[0] });
 }));
-assessmentRouter.get("/:id/pbr/strategy", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+assessmentRouter.get("/:id/pbr/strategy", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT s.* FROM dbo.pbr_strategies s JOIN dbo.pbrs p ON p.id=s.pbrId WHERE p.assessmentId=@id ORDER BY s.id`, (request) => request.input("id", pool_1.sql.Int, assessmentId));
     res.json(result.recordset);
@@ -188,7 +190,7 @@ assessmentRouter.post("/:id/pbr/strategy", (0, middleware_1.requireRoles)(...edi
     await (0, audit_1.auditMutation)(req.user, "pbr.strategy.create", "pbr_strategy", strategy.id, { pbrId: pbr.recordset[0].id });
     res.status(201).json({ strategy });
 }));
-router.get("/strategy/:strategyId/countries", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/strategy/:strategyId/countries", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const result = await (0, query_1.query)(`SELECT c.id,c.code,c.name FROM dbo.pbr_strategies s
      JOIN dbo.pbr_country_selections selection ON selection.pbrId=s.pbrId
@@ -229,7 +231,7 @@ router.put("/strategy/:strategyId/countries", (0, middleware_1.requireRoles)(...
     await (0, audit_1.auditMutation)(req.user, "pbr.countries.update", "pbr", strategy.recordset[0].pbrId, { countryIds });
     res.json({ countryIds });
 }));
-router.get("/strategy/:strategyId/close", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/strategy/:strategyId/close", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const result = await (0, query_1.query)(`SELECT p.*,a.id AS applicationId,a.status AS applicationStatus FROM dbo.pbr_strategies s
      JOIN dbo.pbrs p ON p.id=s.pbrId LEFT JOIN dbo.pbr_applications a ON a.pbrId=p.id WHERE s.id=@id`, (request) => request.input("id", pool_1.sql.Int, strategyId));
@@ -284,7 +286,7 @@ router.post("/strategy/:strategyId/close", (0, middleware_1.requireRoles)("MANAG
     await (0, notifications_1.notifyRoles)(["SENIOR_MANAGER"], "PBR report closed", `PBR strategy ${strategyId} has been closed.`, "pbr", pbrId);
     res.json({ pbr: closedPbr, application: app });
 }));
-router.get("/", (0, middleware_1.requireRoles)(...editRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+router.get("/", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
     const result = await (0, query_1.query)("SELECT p.*,d.title AS disclosureTitle FROM dbo.pbrs p JOIN dbo.disclosures d ON d.id=p.disclosureId ORDER BY p.createdAt DESC");
     res.json({ pbrs: result.recordset });
 }));

@@ -13,22 +13,24 @@ const validation_1 = require("../validation");
 const upload_1 = require("../middleware/upload");
 const storage_1 = require("../documents/storage");
 const notifications_1 = require("../notifications");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const assessmentRouter = (0, express_1.Router)();
 exports.patentAssessmentRouter = assessmentRouter;
 const attorneys = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
 const caseReaders = ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
+const recordReaders = [...recordAccess_1.recordReaderRoles, "PATENT_ATTORNEY"];
 const assessmentManagers = ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
 const phases = ["PROVISIONAL", "PCT", "NATIONAL"];
 const statuses = ["DRAFT", "FILED", "OFFICE_ACTION", "GRANTED", "CLOSED"];
-assessmentRouter.get("/:id/patent", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+assessmentRouter.get("/:id/patent", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_assessments WHERE assessmentId=@id", (request) => request.input("id", pool_1.sql.Int, assessmentId));
     if (!result.recordset[0])
         throw new errors_1.HttpError(404, "Patent assessment not found", "not_found");
     res.json({ assessment: result.recordset[0] });
 }));
-assessmentRouter.get("/:id/patent/strategy", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+assessmentRouter.get("/:id/patent/strategy", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT id,assessmentId,strategyJson,createdAt
       FROM dbo.patent_strategies WHERE assessmentId=@id ORDER BY id`,
@@ -140,15 +142,15 @@ assessmentRouter.get("/:id/patent/search-report", (0, asyncHandler_1.asyncHandle
        AND (@canManage=1 OR d.createdBy=@userId OR EXISTS(SELECT 1 FROM dbo.disclosure_inventors i
          WHERE i.disclosureId=d.id AND i.userId=@userId))`, (request) => request.input("id", pool_1.sql.Int, assessmentId)
         .input("userId", pool_1.sql.Int, req.user.id)
-        .input("canManage", pool_1.sql.Bit, req.user.roles.some((role) => caseReaders.includes(role))));
-    const canManage = req.user.roles.some((role) => caseReaders.includes(role));
+        .input("canManage", pool_1.sql.Bit, req.user.roles.some((role) => recordReaders.includes(role))));
+    const canManage = req.user.roles.some((role) => recordReaders.includes(role));
     if (!result.recordset[0])
         throw new errors_1.HttpError(404, "Search report not found", "not_found");
     if (!canManage && !result.recordset[0].showToDiscloser)
         throw new errors_1.HttpError(403, "The search report is not available to the discloser", "forbidden");
     res.json({ searchReport: result.recordset[0] });
 }));
-assessmentRouter.get("/:id/patent/recommendations", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+assessmentRouter.get("/:id/patent/recommendations", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const assessmentId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT recommendation.id,recommendation.assessmentId,recommendation.recommendation,
        recommendation.comments,recommendation.informationRequired,recommendation.lawFirmName,
@@ -378,11 +380,11 @@ router.post("/strategy/:strategyId/cases", (0, middleware_1.requireRoles)(...att
     await (0, notifications_1.notifyPatentCase)(patentCase.id, "Patent case created", `A provisional patent case was created from strategy ${strategyId}.`);
     res.status(201).json({ patentCase });
 }));
-router.get("/cases", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+router.get("/cases", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_cases ORDER BY parentCaseId,id");
     res.json(result.recordset);
 }));
-router.get("/strategy/:strategyId/cases", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/strategy/:strategyId/cases", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const strategyId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.strategyId);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_cases WHERE strategyId=@id ORDER BY id", (request) => request.input("id", pool_1.sql.Int, strategyId));
     res.json(result.recordset);
@@ -439,14 +441,14 @@ router.post("/cases/:id/documents", (0, middleware_1.requireRoles)(...attorneys)
     await (0, notifications_1.notifyPatentCase)(id, "Patent case document added", `A document was added to patent case ${id}.`, "document", document.id);
     res.status(201).json({ document });
 }));
-router.get("/renewals", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+router.get("/renewals", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
     const result = await (0, query_1.query)(`SELECT r.*,c.title AS caseTitle,c.applicationNumber,g.grantNumber,g.grantedAt,d.title AS disclosureTitle
      FROM dbo.patent_renewals r JOIN dbo.patent_cases c ON c.id=r.patentCaseId
      JOIN dbo.patent_grants g ON g.patentCaseId=c.id JOIN dbo.disclosures d ON d.id=c.disclosureId
      ORDER BY r.renewalYear,c.id`);
     res.json(result.recordset);
 }));
-router.get("/renewals/:id", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/renewals/:id", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT r.*,c.title AS caseTitle,c.applicationNumber,g.grantNumber,g.grantedAt,d.title AS disclosureTitle
      FROM dbo.patent_renewals r JOIN dbo.patent_cases c ON c.id=r.patentCaseId
@@ -456,7 +458,7 @@ router.get("/renewals/:id", (0, middleware_1.requireRoles)(...caseReaders), (0, 
         throw new errors_1.HttpError(404, "Renewal not found", "not_found");
     res.json({ renewal: result.recordset[0] });
 }));
-router.get("/renewals/:id/instruct-attorney", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/renewals/:id/instruct-attorney", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_renewals WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
@@ -473,7 +475,7 @@ router.post("/renewals/:id/instruct-attorney", (0, middleware_1.requireRoles)("M
     await (0, notifications_1.notifyPatentCase)(result.recordset[0].patentCaseId, "Patent renewal instructed", `Renewal ${id} was instructed to the patent attorney.`, "patent_renewal", id);
     res.json({ renewal: result.recordset[0] });
 }));
-router.get("/renewals/:id/mark-paid", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/renewals/:id/mark-paid", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_renewals WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
@@ -490,7 +492,7 @@ router.post("/renewals/:id/mark-paid", (0, middleware_1.requireRoles)("MANAGER_I
     await (0, notifications_1.notifyPatentCase)(result.recordset[0].patentCaseId, "Patent renewal marked paid", `Renewal ${id} was marked paid.`, "patent_renewal", id);
     res.json({ renewal: result.recordset[0] });
 }));
-router.get("/cases/:id", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_cases WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
@@ -499,12 +501,12 @@ router.get("/cases/:id", (0, middleware_1.requireRoles)(...caseReaders), (0, asy
     const officeActions = await (0, query_1.query)("SELECT * FROM dbo.patent_office_actions WHERE patentCaseId=@id ORDER BY dueDate", (request) => request.input("id", pool_1.sql.Int, id));
     res.json({ patentCase: result.recordset[0], children: children.recordset, officeActions: officeActions.recordset });
 }));
-router.get("/cases/:id/children", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/children", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_cases WHERE parentCaseId=@id ORDER BY id", (request) => request.input("id", pool_1.sql.Int, id));
     res.json(result.recordset);
 }));
-router.get("/cases/:id/attorney", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/attorney", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT u.id,u.email,u.displayName,COALESCE(roleSet.roles,'') AS roleNames
      FROM dbo.patent_cases c LEFT JOIN dbo.users u ON u.id=c.attorneyUserId
@@ -520,19 +522,19 @@ router.get("/cases/:id/attorney", (0, middleware_1.requireRoles)(...caseReaders)
     } : null;
     res.json({ attorney });
 }));
-router.get("/cases/:id/review", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/review", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT id,reviewDecision,reviewComments,reviewedBy,reviewedAt FROM dbo.patent_cases WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
         throw new errors_1.HttpError(404, "Patent case not found", "not_found");
     res.json({ review: result.recordset[0] });
 }));
-router.get("/cases/:id/documents", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/documents", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT id,patentCaseId,uploadedBy,fileName,description,mimeType,fileSize,createdAt FROM dbo.documents WHERE patentCaseId=@id ORDER BY createdAt DESC", (request) => request.input("id", pool_1.sql.Int, id));
     res.json(result.recordset);
 }));
-router.get("/cases/:id/office-actions", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/office-actions", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_office_actions WHERE patentCaseId=@id ORDER BY dueDate", (request) => request.input("id", pool_1.sql.Int, id));
     res.json(result.recordset);
@@ -706,7 +708,7 @@ router.post("/cases/:id/office-actions/:actionId/respond", (0, middleware_1.requ
     await (0, notifications_1.notifyPatentCase)(id, "Patent office action answered", `Office action ${actionId} for case ${id} was answered.`);
     res.json({ responded: true });
 }));
-router.get("/cases/:id/office-actions/:actionId/respond", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/office-actions/:actionId/respond", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const actionId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.actionId);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_office_actions WHERE id=@actionId AND patentCaseId=@id", (request) => request.input("id", pool_1.sql.Int, id).input("actionId", pool_1.sql.Int, actionId));
@@ -728,7 +730,7 @@ router.post("/cases/:id/office-actions/:actionId/close", (0, middleware_1.requir
     await (0, notifications_1.notifyPatentCase)(id, "Patent office action closed", `Office action ${actionId} for case ${id} was closed.`);
     res.json({ closed: true });
 }));
-router.get("/cases/:id/office-actions/:actionId/close", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/office-actions/:actionId/close", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const actionId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.actionId);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_office_actions WHERE id=@actionId AND patentCaseId=@id", (request) => request.input("id", pool_1.sql.Int, id).input("actionId", pool_1.sql.Int, actionId));
@@ -736,7 +738,7 @@ router.get("/cases/:id/office-actions/:actionId/close", (0, middleware_1.require
         throw new errors_1.HttpError(404, "Office action not found", "not_found");
     res.json({ officeAction: result.recordset[0] });
 }));
-router.get("/cases/:id/grant", (0, middleware_1.requireRoles)(...caseReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/cases/:id/grant", (0, middleware_1.requireRoles)(...recordReaders), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.patent_grants WHERE patentCaseId=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
@@ -939,7 +941,7 @@ router.patch("/cases/:id/specification-versions/:versionId",
  * Added because the WorkflowPageComponent needs the list to render the version table.
  */
 router.get("/cases/:id/specification-versions",
-  (0, middleware_1.requireRoles)(...caseReaders),
+  (0, middleware_1.requireRoles)(...recordReaders),
   (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(

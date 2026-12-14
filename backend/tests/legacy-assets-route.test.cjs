@@ -48,7 +48,7 @@ test("legacy assets restrict access and validate pagination, search and detail r
       assert.equal((await get(`/${id}`, role)).status, 403);
     }
     assert.equal(calls.length, 0);
-    for (const role of ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"]) {
+    for (const role of ["IP_OFFICER", "MANAGER_IP", "SENIOR_MANAGER", "ADMIN", "SUPER_ADMIN"]) {
       const response = await get("/?page=2&pageSize=1&search=%25_%5B%5C", role);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("cache-control"), "no-store");

@@ -224,7 +224,7 @@ Verify in the browser:
 - The Angular page loads.
 - `/api/auth/health` does not return IIS `404`.
 - Login succeeds through the local ARC Auth service.
-- The IP Asset Register is visible only to IP managers, senior managers and administrators.
+- The IP Asset Register is visible only to IP managers, IP officers, senior managers, administrators and super administrators.
 
 ## 10. Update a running deployment
 

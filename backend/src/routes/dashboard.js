@@ -5,7 +5,7 @@ const asyncHandler_1 = require("../asyncHandler");
 const query_1 = require("../db/query");
 const pool_1 = require("../db/pool");
 const router = (0, express_1.Router)();
-const fullDashboardRoles = ["IP_OFFICER", "MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
+const fullDashboardRoles = ["IP_OFFICER", "MANAGER_IP", "SENIOR_MANAGER", "ADMIN", "SUPER_ADMIN"];
 const involvedDisclosuresCte = `WITH involved_disclosures AS (
   SELECT d.id,d.status FROM dbo.disclosures d
   WHERE d.createdBy=@userId OR d.seniorResearchManagerId=@userId

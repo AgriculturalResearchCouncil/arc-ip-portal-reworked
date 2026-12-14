@@ -30,6 +30,10 @@ interface MenuItem {
   unavailable?: boolean;
 }
 
+const managerRoles: AppRole[] = ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'];
+const recordReaderRoles: AppRole[] = ['IP_OFFICER', ...managerRoles, 'SUPER_ADMIN'];
+const patentReaderRoles: AppRole[] = [...recordReaderRoles, 'PATENT_ATTORNEY'];
+
 @Component({
   selector: 'app-shell',
   standalone: true,
@@ -179,12 +183,12 @@ export class AppShellComponent {
     { path: '/disclosures', label: 'IP Disclosures', icon: 'document-text-outline', group: 'Disclosure Management' },
     { path: '/disclosures/new', label: 'Create Disclosure', icon: 'create-outline' },
     { path: '/assignments', label: 'Disclosure Assignments', icon: 'person-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    { path: '/assessments', label: 'View Assessments', icon: 'shield-checkmark-outline', group: 'Assessment Management', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/assessments', label: 'View Assessments', icon: 'shield-checkmark-outline', group: 'Assessment Management', roles: recordReaderRoles },
     { path: '/assessments/new', label: 'Create Assessment', icon: 'create-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
-    { path: '/patents', label: 'Patent Cases', icon: 'ribbon-outline', group: 'Patent Management', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
-    { path: '/patents/renewals', label: 'Patent Renewals', icon: 'time-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'PATENT_ATTORNEY', 'ADMIN'] },
+    { path: '/patents', label: 'Patent Cases', icon: 'ribbon-outline', group: 'Patent Management', roles: patentReaderRoles },
+    { path: '/patents/renewals', label: 'Patent Renewals', icon: 'time-outline', roles: patentReaderRoles },
     { path: '/documents', label: 'Documents', icon: 'documents-outline', group: 'Resources' },
-    { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'] },
+    { path: '/asset-register', label: 'IP Asset Register', icon: 'folder-open-outline', roles: recordReaderRoles },
     { path: '/notifications', label: 'Notifications', icon: 'notifications-outline', group: 'System' },
     { path: '/audit', label: 'Audit Log', icon: 'person-circle-outline', roles: ['SENIOR_MANAGER', 'ADMIN'] },
     { path: '/admin/users', label: 'Administration', icon: 'settings-outline', roles: ['ADMIN'] }

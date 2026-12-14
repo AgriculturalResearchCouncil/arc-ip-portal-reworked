@@ -137,8 +137,8 @@ describe('application layout routes', () => {
     const route = shell?.children?.find((item) => item.path === 'asset-register');
     expect(route?.component).toBe(LegacyAssetsComponent);
     expect(route?.canActivate).toContain(roleGuard);
-    expect(route?.data?.['roles']).toEqual(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN']);
-    for (const role of ['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN', 'USER', 'PATENT_ATTORNEY']) {
+    expect(route?.data?.['roles']).toEqual(['IP_OFFICER', 'MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN', 'SUPER_ADMIN']);
+    for (const role of ['MANAGER_IP', 'IP_OFFICER', 'SENIOR_MANAGER', 'ADMIN', 'SUPER_ADMIN', 'USER', 'PATENT_ATTORNEY']) {
       const injector = Injector.create({ providers: [
         { provide: AuthService, useValue: { user: { roles: [role] } } },
         { provide: Router, useValue: {} },
@@ -146,7 +146,17 @@ describe('application layout routes', () => {
       ] });
       const component = runInInjectionContext(injector, () => new AppShellComponent());
       expect(!!component.visibleMenu.find((item) => item.path === '/asset-register'))
-        .toBe(['MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN'].includes(role));
+        .toBe(['IP_OFFICER', 'MANAGER_IP', 'SENIOR_MANAGER', 'ADMIN', 'SUPER_ADMIN'].includes(role));
     }
+  });
+
+  it('grants record-reader roles read pages without granting assessment creation', () => {
+    for (const path of ['disclosures', 'assessments', 'patents', 'patents/renewals', 'pbr']) {
+      const route = shell?.children?.find((item) => item.path === path);
+      expect(route?.data?.['roles']).toContain('IP_OFFICER');
+      expect(route?.data?.['roles']).toContain('SUPER_ADMIN');
+    }
+    expect(shell?.children?.find((item) => item.path === 'assessments/new')?.data?.['roles'])
+      .not.toContain('IP_OFFICER');
   });
 });

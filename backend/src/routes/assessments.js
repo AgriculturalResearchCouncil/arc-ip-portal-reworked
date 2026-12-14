@@ -11,8 +11,10 @@ const errors_1 = require("../errors");
 const validation_1 = require("../validation");
 const notifications_1 = require("../notifications");
 const createAssessment_1 = require("../workflow/createAssessment");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const managerRoles = ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"];
+const assessmentReaderRoles = [...recordAccess_1.recordReaderRoles];
 const commentWindows = {
     assessment: ["ASSESSMENT_SUMMARY", "PROTECTION_MECHANISM"],
     pbr: ["PBR_PRIOR_VARIETY", "PBR_OVERVIEW", "PBR_INNOVATION", "PBR_COMMERCIAL", "PBR_ALIGNMENT", "PBR_OWNERSHIP", "PBR_COLLABORATORS", "PBR_AGREEMENTS"],
@@ -111,7 +113,7 @@ async function submitAssessment(id, userId, action) {
         throw error;
     }
 }
-router.get("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+router.get("/", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
     const assessments = await (0, query_1.query)(`SELECT a.*,assessor.displayName AS assessorName,
     discloser.displayName AS discloserName,d.title AS disclosureTitle,
     requestedMechanism.name AS requestedProtectionMechanismName,
@@ -125,7 +127,7 @@ router.get("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandle
     ORDER BY a.createdAt DESC`);
     res.json(assessments.recordset);
 }));
-router.get("/eligible-disclosures", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
+router.get("/eligible-disclosures", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (_req, res) => {
     const disclosures = await (0, query_1.query)(`SELECT d.id,d.title,d.status,d.requestedProtectionMechanismId,
     discloser.displayName AS discloserName,requestedMechanism.name AS requestedProtectionMechanismName,
     screening.selectedProtectionMechanismId AS screeningProtectionMechanismId,
@@ -142,7 +144,7 @@ router.get("/eligible-disclosures", (0, middleware_1.requireRoles)(...managerRol
     ORDER BY d.submittedAt DESC,d.id DESC`);
     res.json(disclosures.recordset);
 }));
-router.get("/:id", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT a.*,d.title AS disclosureTitle,
     mechanism.code AS mechanismCode,mechanism.name AS mechanismName
@@ -169,7 +171,7 @@ router.post("/", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandl
         ...(assessments.length === 1 ? { assessment: assessments[0] } : {})
     });
 }));
-router.get("/:id/comments", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/comments", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const windowKey = typeof req.query.windowKey === "string" ? req.query.windowKey.slice(0, 80) : null;
     const result = await (0, query_1.query)(`SELECT c.id,c.assessmentId,c.windowKey,c.comment,u.displayName AS commentedBy,c.createdAt
@@ -177,7 +179,7 @@ router.get("/:id/comments", (0, middleware_1.requireRoles)(...managerRoles), (0,
      WHERE c.assessmentId=@id AND (@windowKey IS NULL OR c.windowKey=@windowKey) ORDER BY c.createdAt`, (request) => request.input("id", pool_1.sql.Int, id).input("windowKey", pool_1.sql.NVarChar(80), windowKey));
     res.json(result.recordset);
 }));
-router.get("/:id/decisions", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/decisions", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const assessment = await (0, query_1.query)("SELECT id FROM dbo.assessments WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!assessment.recordset[0])
@@ -226,7 +228,7 @@ router.post("/:id/submit", (0, middleware_1.requireRoles)(...managerRoles), (0, 
     await (0, notifications_1.notifyRoles)(["SENIOR_MANAGER"], "Assessment submitted", `Assessment ${id} is ready for senior-manager sign-off.`, "assessment", id);
     res.json({ assessment });
 }));
-router.get("/:id/submit", (0, middleware_1.requireRoles)(...managerRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/submit", (0, middleware_1.requireRoles)(...assessmentReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT * FROM dbo.assessments WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])

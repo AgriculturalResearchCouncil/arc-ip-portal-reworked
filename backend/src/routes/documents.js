@@ -11,6 +11,7 @@ const errors_1 = require("../errors");
 const storage_1 = require("../documents/storage");
 const upload_1 = require("../middleware/upload");
 const validation_1 = require("../validation");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const uploaderRoles = ["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"];
 const documentOwnRecordPredicate = `EXISTS(
@@ -37,7 +38,7 @@ const documentAccessPredicate = `(d.uploadedBy=@userId OR @privileged=1 OR ((${d
   AND NOT EXISTS(SELECT 1 FROM dbo.patent_assessments restrictedReport
     WHERE restrictedReport.searchReportDocumentId=d.id AND restrictedReport.searchReportVisibleToDiscloser=0)))`;
 function bindDocumentAccess(request, user) {
-    const privileged = user.roles.some((role) => ["ADMIN", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY"].includes(role));
+    const privileged = (0, recordAccess_1.canReadAllRecords)(user) || user.roles.includes("PATENT_ATTORNEY");
     return request.input("userId", pool_1.sql.Int, user.id).input("privileged", pool_1.sql.Bit, privileged);
 }
 async function availableParents(user, parent) {

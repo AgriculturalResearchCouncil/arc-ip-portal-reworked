@@ -8,12 +8,13 @@ const query_1 = require("../db/query");
 const pool_1 = require("../db/pool");
 const errors_1 = require("../errors");
 const validation_1 = require("../validation");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
 });
-router.use((0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"));
+router.use((0, middleware_1.requireRoles)(...recordAccess_1.recordReaderRoles));
 router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const { page, pageSize, search, source, recordType, status } = (0, validation_1.parseBody)(zod_1.z.object({
         page: zod_1.z.coerce.number().int().min(1).max(21474836).default(1),

@@ -16,6 +16,7 @@ const types_1 = require("../types");
 const assignment_1 = require("../workflow/assignment");
 const arcAuthClient_1 = require("../auth/arcAuthClient");
 const createAssessment_1 = require("../workflow/createAssessment");
+const recordAccess_1 = require("../recordAccess");
 const router = (0, express_1.Router)();
 const contributionSchema = zod_1.z.number().min(0).max(100)
     .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Use at most two decimal places");
@@ -64,7 +65,7 @@ const technicalDetailsSchema = zod_1.z.object({
     relevantAgreements: zod_1.z.string().max(6000).optional()
 });
 router.get("/", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
-    const canReadAll = req.user.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"].includes(role));
+    const canReadAll = (0, recordAccess_1.canReadAllRecords)(req.user) || (0, types_1.hasRole)(req.user, "PATENT_ATTORNEY");
     const result = await (0, query_1.query)(`SELECT d.*,u.displayName AS createdByName,pm.name AS requestedProtectionMechanismName,pm.code AS requestedProtectionMechanismCode
      FROM dbo.disclosures d JOIN dbo.users u ON u.id=d.createdBy
      LEFT JOIN dbo.ProtectionMechanisms pm ON pm.id=d.requestedProtectionMechanismId
@@ -135,7 +136,7 @@ router.get("/:id", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         if (!inventor.recordset[0])
             throw new errors_1.HttpError(403, "You do not have access to this disclosure", "forbidden");
     }
-    const canReadAll = req.user.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"].includes(role));
+    const canReadAll = (0, recordAccess_1.canReadAllRecords)(req.user) || (0, types_1.hasRole)(req.user, "PATENT_ATTORNEY");
     if (!canReadAll) {
         const access = await (0, query_1.query)(`SELECT 1 WHERE EXISTS(
       SELECT 1 FROM dbo.disclosures WHERE id=@id AND createdBy=@userId
@@ -158,7 +159,7 @@ router.get("/:id", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
 router.get("/:id/inventors/:inventorId/signature", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const inventorId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.inventorId);
-    const privileged = req.user.roles.some((role) => ["MANAGER_IP", "SENIOR_MANAGER", "ADMIN"].includes(role));
+    const privileged = (0, recordAccess_1.canReadAllRecords)(req.user);
     const result = await (0, query_1.query)(`SELECT i.signatureData,i.signatureContentType,i.signedAt,
        CASE WHEN @privileged=1 OR d.createdBy=@userId OR EXISTS(
          SELECT 1 FROM dbo.disclosure_inventors member WHERE member.disclosureId=d.id AND member.userId=@userId
@@ -190,7 +191,7 @@ router.get("/:id/inventors/:inventorId/signature", (0, asyncHandler_1.asyncHandl
         data: signature.signatureData.toString("base64")
     });
 }));
-router.get("/:id/screening", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/screening", (0, middleware_1.requireRoles)(...recordAccess_1.recordReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT d.id AS disclosureId,d.title,d.status,
        d.requestedProtectionMechanismId,requested.name AS requestedProtectionMechanismName,
@@ -285,7 +286,7 @@ router.put("/:id/screening", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIO
      WHERE d.id=@id`, (request) => request.input("id", pool_1.sql.Int, disclosureId));
     res.json({ screening: result.recordset[0] });
 }));
-router.get("/:id/assessments", (0, middleware_1.requireRoles)("MANAGER_IP", "SENIOR_MANAGER", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/assessments", (0, middleware_1.requireRoles)(...recordAccess_1.recordReaderRoles), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const disclosureId = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)(`SELECT assessment.*,mechanism.name AS mechanismName
     FROM dbo.assessments assessment
@@ -581,7 +582,7 @@ router.post("/:id/submit", (0, middleware_1.requireRoles)("USER", "MANAGER_IP", 
     await (0, audit_1.auditMutation)(req.user, "disclosure.submit", "disclosure", id);
     res.json({ disclosure });
 }));
-router.get("/:id/submit", (0, middleware_1.requireRoles)("USER", "MANAGER_IP", "PATENT_ATTORNEY", "ADMIN"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
+router.get("/:id/submit", (0, middleware_1.requireRoles)("USER", ...recordAccess_1.recordReaderRoles, "PATENT_ATTORNEY"), (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const result = await (0, query_1.query)("SELECT id,status,createdBy FROM dbo.disclosures WHERE id=@id", (request) => request.input("id", pool_1.sql.Int, id));
     if (!result.recordset[0])
