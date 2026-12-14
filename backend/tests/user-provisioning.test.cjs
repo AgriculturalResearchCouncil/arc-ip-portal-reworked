@@ -8,7 +8,7 @@ function installMock(modulePath, exports) {
   return () => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; };
 }
 
-for (const scenario of ["conflict", "email-collision", "update"]) {
+for (const scenario of ["conflict", "email-collision", "update", "super-admin"]) {
   test(`provisioning handles ${scenario} without transferring an account`, async () => {
     const identity = {
       subject: "subject-1", email: "new@arc.agric.za", name: "New Name",
@@ -36,7 +36,8 @@ for (const scenario of ["conflict", "email-collision", "update"]) {
           return { recordset: [{ ...old, email: identity.email, displayName: identity.name }] };
         }
         if (statement.includes("COUNT(DISTINCT")) return { recordset: [{ count: 1 }] };
-        if (statement.includes("SELECT r.name")) return { recordset: [{ name: "USER" }] };
+        if (statement.includes("SELECT r.name")) return { recordset: scenario === "super-admin"
+          ? [{ name: "ADMIN" }, { name: "SUPER_ADMIN" }] : [{ name: "USER" }] };
         return { recordset: [] };
       }
     }
@@ -52,12 +53,13 @@ for (const scenario of ["conflict", "email-collision", "update"]) {
     delete require.cache[path];
     try {
       const { provisionIdentity } = require(path);
-      if (scenario === "update") {
+      if (scenario === "update" || scenario === "super-admin") {
         const user = await provisionIdentity(identity);
         assert.equal(user.email, identity.email);
         assert.equal(user.name, identity.name);
         assert.ok(events.includes("commit"));
         assert.ok(events.some((event) => event.includes("UPDATE dbo.disclosure_inventors SET userId=@userId WHERE userId IS NULL AND arcUsername=@subject")));
+        if (scenario === "super-admin") assert.deepEqual(user.roles, ["ADMIN", "SUPER_ADMIN"]);
       } else {
         await assert.rejects(provisionIdentity(identity), { code: "identity_conflict" });
         assert.ok(events.includes("rollback"));

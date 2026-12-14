@@ -11,8 +11,10 @@ const validation_1 = require("../validation");
 const pool_1 = require("../db/pool");
 const arcAuthClient_1 = require("../auth/arcAuthClient");
 const router = (0, express_1.Router)();
-const roleSchema = zod_1.z.enum(["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]);
-const rolesSchema = zod_1.z.array(roleSchema).min(1).max(6).refine((roles) => new Set(roles).size === roles.length, "Roles must be unique");
+const roleSchema = zod_1.z.enum(["USER", "MANAGER_IP", "IP_OFFICER", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN", "SUPER_ADMIN"]);
+const rolesSchema = zod_1.z.array(roleSchema).min(1).max(7)
+    .refine((roles) => new Set(roles).size === roles.length, "Roles must be unique")
+    .refine((roles) => !roles.includes("SUPER_ADMIN") || roles.includes("ADMIN"), "Super administrators must also have the administrator role");
 const userProjection = `u.id,u.email,u.displayName,u.isActive,u.createdAt,u.updatedAt,u.firstName,u.lastName,u.department,u.title,
   COALESCE(roleSet.roles,'') AS roleNames`;
 const userJoins = `FROM dbo.users u OUTER APPLY (
@@ -34,6 +36,19 @@ async function assignRole(transaction, userId, role, assignedBy) {
 async function userRoles(userId) {
     const result = await (0, query_1.query)("SELECT r.name FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@userId ORDER BY r.name", (request) => request.input("userId", pool_1.sql.Int, userId));
     return result.recordset.map((row) => row.name);
+}
+function requireSuperAdminForChange(actor, wasSuperAdmin, willBeSuperAdmin) {
+    if (wasSuperAdmin !== willBeSuperAdmin && !actor.roles.includes("SUPER_ADMIN"))
+        throw new errors_1.HttpError(403, "Only super administrators can change the super administrator role", "super_admin_required");
+}
+async function ensureActiveSuperAdminRemains(transaction, removingActiveSuperAdmin) {
+    if (!removingActiveSuperAdmin)
+        return;
+    const active = await new pool_1.sql.Request(transaction).query(`SELECT COUNT(*) AS count FROM dbo.users u WITH (UPDLOCK,HOLDLOCK)
+      JOIN dbo.UserRoles ur WITH (UPDLOCK,HOLDLOCK) ON ur.userId=u.id
+      JOIN dbo.Roles r ON r.id=ur.roleId WHERE r.name='SUPER_ADMIN' AND u.isActive=1`);
+    if (active.recordset[0].count <= 1)
+        throw new errors_1.HttpError(409, "At least one active super administrator must remain", "last_super_admin");
 }
 router.get("/me", (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     res.json({
@@ -68,6 +83,11 @@ const createUser = (defaultRole) => (0, asyncHandler_1.asyncHandler)(async (req,
         roles: rolesSchema.optional()
     }), req.body);
     const assignedRoles = body.roles ?? [body.role ?? defaultRole];
+    if (assignedRoles.includes("SUPER_ADMIN")) {
+        requireSuperAdminForChange(req.user, false, true);
+        if (!assignedRoles.includes("ADMIN"))
+            assignedRoles.push("ADMIN");
+    }
     if (defaultRole === "PATENT_ATTORNEY" && !assignedRoles.includes("PATENT_ATTORNEY"))
         assignedRoles.push("PATENT_ATTORNEY");
     const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
@@ -170,9 +190,14 @@ router.put("/:id/roles", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncH
     await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
         const target = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
-            .query("SELECT id FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
+            .query("SELECT id,isActive FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE id=@id");
         if (!target.recordset[0])
             throw new errors_1.HttpError(404, "User not found", "not_found");
+        const currentRoles = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id)
+            .query("SELECT r.name FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId WHERE ur.userId=@id");
+        const wasSuperAdmin = currentRoles.recordset.some((row) => row.name === "SUPER_ADMIN");
+        requireSuperAdminForChange(req.user, wasSuperAdmin, roles.includes("SUPER_ADMIN"));
+        await ensureActiveSuperAdminRemains(transaction, target.recordset[0].isActive && wasSuperAdmin && !roles.includes("SUPER_ADMIN"));
         const adminRole = await new pool_1.sql.Request(transaction).query("SELECT id FROM dbo.Roles WHERE name='ADMIN'");
         const hasAdminRole = roles.includes("ADMIN");
         if (!hasAdminRole && adminRole.recordset[0]) {
@@ -200,12 +225,16 @@ router.put("/:id/roles", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncH
 router.post("/:id/roles", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const { role } = (0, validation_1.parseBody)(zod_1.z.object({ role: roleSchema }), req.body);
+    if (role === "SUPER_ADMIN")
+        requireSuperAdminForChange(req.user, false, true);
     const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
     await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
         const user = await new pool_1.sql.Request(transaction).input("id", pool_1.sql.Int, id).query("SELECT id FROM dbo.users WHERE id=@id");
         if (!user.recordset[0])
             throw new errors_1.HttpError(404, "User not found", "not_found");
+        if (role === "SUPER_ADMIN")
+            await assignRole(transaction, id, "ADMIN", req.user.id);
         await assignRole(transaction, id, role, req.user.id);
         await transaction.commit();
     }
@@ -214,12 +243,14 @@ router.post("/:id/roles", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.async
         throw error;
     }
     const roles = await userRoles(id);
-    await (0, audit_1.auditMutation)(req.user, "user.role.assign", "user", id, { role });
+    await (0, audit_1.auditMutation)(req.user, "user.role.assign", "user", id, { role, roles });
     res.status(201).json({ userId: id, roles });
 }));
 router.delete("/:id/roles/:role", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const id = (0, validation_1.parseBody)(validation_1.idSchema, req.params.id);
     const role = (0, validation_1.parseBody)(roleSchema, req.params.role);
+    if (role === "SUPER_ADMIN")
+        requireSuperAdminForChange(req.user, true, false);
     const transaction = new pool_1.sql.Transaction(await (0, pool_1.getPool)());
     await transaction.begin(pool_1.sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
@@ -230,6 +261,9 @@ router.delete("/:id/roles/:role", optionalAdmin_1.requireAdmin, (0, asyncHandler
         const currentRoles = current.recordset.map((row) => row.name);
         if (!target.recordset[0] || !currentRoles.length)
             throw new errors_1.HttpError(404, "User or role assignment not found", "not_found");
+        if (role === "ADMIN" && currentRoles.includes("SUPER_ADMIN"))
+            throw new errors_1.HttpError(409, "Super administrators must also have the administrator role", "workflow_conflict");
+        await ensureActiveSuperAdminRemains(transaction, role === "SUPER_ADMIN" && target.recordset[0].isActive && currentRoles.includes("SUPER_ADMIN"));
         if (currentRoles.length === 1)
             throw new errors_1.HttpError(409, "A user must retain at least one role", "workflow_conflict");
         if (role === "ADMIN" && target.recordset[0].isActive && currentRoles.includes("ADMIN")) {
@@ -266,10 +300,19 @@ router.patch("/:id", optionalAdmin_1.requireAdmin, (0, asyncHandler_1.asyncHandl
             .query(`SELECT u.id,u.isActive,CAST(CASE WHEN EXISTS(
       SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
       WHERE ur.userId=u.id AND r.name='ADMIN'
-    ) THEN 1 ELSE 0 END AS bit) AS isAdmin
+    ) THEN 1 ELSE 0 END AS bit) AS isAdmin,CAST(CASE WHEN EXISTS(
+      SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles r ON r.id=ur.roleId
+      WHERE ur.userId=u.id AND r.name='SUPER_ADMIN'
+    ) THEN 1 ELSE 0 END AS bit) AS isSuperAdmin
     FROM dbo.users u WITH (UPDLOCK,HOLDLOCK) WHERE u.id=@id`);
         if (!target.recordset[0])
             throw new errors_1.HttpError(404, "User not found", "not_found");
+        if (body.roles)
+            requireSuperAdminForChange(req.user, !!target.recordset[0].isSuperAdmin, body.roles.includes("SUPER_ADMIN"));
+        if (body.isActive === false && target.recordset[0].isSuperAdmin && !req.user.roles.includes("SUPER_ADMIN"))
+            throw new errors_1.HttpError(403, "Only super administrators can deactivate a super administrator", "super_admin_required");
+        await ensureActiveSuperAdminRemains(transaction, target.recordset[0].isActive && target.recordset[0].isSuperAdmin
+            && (body.isActive === false || (body.roles && !body.roles.includes("SUPER_ADMIN"))));
         const removesActiveAdmin = target.recordset[0].isActive && target.recordset[0].isAdmin
             && (body.isActive === false || (body.roles && !body.roles.includes("ADMIN")));
         if (removesActiveAdmin) {

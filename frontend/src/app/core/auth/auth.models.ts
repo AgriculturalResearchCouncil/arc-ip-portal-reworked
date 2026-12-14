@@ -4,7 +4,8 @@ export type AppRole =
   | 'IP_OFFICER'
   | 'SENIOR_MANAGER'
   | 'PATENT_ATTORNEY'
-  | 'ADMIN';
+  | 'ADMIN'
+  | 'SUPER_ADMIN';
 
 export interface AuthUser {
   id: number;

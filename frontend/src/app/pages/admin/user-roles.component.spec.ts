@@ -129,6 +129,30 @@ describe('user role administration', () => {
     expect(users[0].isActive).toBe(true);
   });
 
+  it('restricts super administrator changes and deactivation to super administrators', () => {
+    const { component, users, patch } = setup();
+    users[1].roles = ['USER', 'ADMIN', 'SUPER_ADMIN'];
+    component.select(users[1]);
+    expect(component.roleChangeBlocked('SUPER_ADMIN')).toBe(true);
+    expect(component.roleChangeBlocked('ADMIN')).toBe(true);
+    component.setRole('SUPER_ADMIN', false);
+    component.toggleAccountStatus();
+    expect(component.selectedRoles).toContain('SUPER_ADMIN');
+    expect(patch).not.toHaveBeenCalled();
+    expect(component.accountError).toContain('Only super administrators');
+  });
+
+  it('adds administrator access when a super administrator assigns the role', () => {
+    const { component, users, auth } = setup();
+    Object.assign(auth.user, { roles: ['ADMIN', 'SUPER_ADMIN'] });
+    component.select(users[1]);
+    component.setRole('SUPER_ADMIN', true);
+    expect(component.selectedRoles).toEqual(['USER', 'SUPER_ADMIN', 'ADMIN']);
+    expect(component.roleChangeBlocked('ADMIN')).toBe(true);
+    component.setRole('SUPER_ADMIN', false);
+    expect(component.roleChangeBlocked('ADMIN')).toBe(false);
+  });
+
   it('shows the specific self-deactivation error returned by the API', () => {
     const { component, users, patch } = setup();
     component.select(users[1]);

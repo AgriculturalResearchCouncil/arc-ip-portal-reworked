@@ -92,7 +92,7 @@ interface OfficerSettings {
               <h2>Edit roles for {{ user.displayName }}</h2>
               <p>{{ user.email }}. Select at least one role.</p>
               <ion-item *ngFor="let option of roleOptions">
-                <ion-checkbox slot="start" [checked]="hasRole(option.value)" [disabled]="saving || settingsSaving"
+                <ion-checkbox slot="start" [checked]="hasRole(option.value)" [disabled]="saving || settingsSaving || roleChangeBlocked(option.value)"
                   (ionChange)="setRole(option.value, $event.detail.checked)" [attr.aria-label]="option.label"></ion-checkbox>
                 <ion-label><h3>{{ option.label }}</h3><p>{{ option.description }}</p></ion-label>
               </ion-item>
@@ -105,7 +105,8 @@ interface OfficerSettings {
               <ion-text color="danger" *ngIf="accountError"><p role="alert">{{ accountError }}</p></ion-text>
               <p *ngIf="accountSuccess" role="status">{{ accountSuccess }}</p>
               <p *ngIf="selfDeactivationBlocked">Administrators cannot deactivate their own account.</p>
-              <ion-button fill="outline" (click)="toggleAccountStatus()" [disabled]="saving || settingsSaving || accountSaving || selfDeactivationBlocked">
+              <p *ngIf="superAdminDeactivationBlocked">Only super administrators can deactivate a super administrator.</p>
+              <ion-button fill="outline" (click)="toggleAccountStatus()" [disabled]="saving || settingsSaving || accountSaving || selfDeactivationBlocked || superAdminDeactivationBlocked">
                 {{ accountSaving ? 'Updating...' : user.isActive ? 'Deactivate account' : 'Reactivate account' }}
               </ion-button>
             </section>
@@ -157,7 +158,8 @@ export class UserRolesComponent implements OnInit {
     { value: 'IP_OFFICER', label: 'IP officer', description: 'Review disclosures assigned automatically or by an IP manager.' },
     { value: 'SENIOR_MANAGER', label: 'Senior manager', description: 'Review and sign off assessments.' },
     { value: 'PATENT_ATTORNEY', label: 'Patent attorney', description: 'Access permitted patent case workflows.' },
-    { value: 'ADMIN', label: 'Administrator', description: 'Administer users, roles and portal configuration.' }
+    { value: 'ADMIN', label: 'Administrator', description: 'Administer users, roles and portal configuration.' },
+    { value: 'SUPER_ADMIN', label: 'Super administrator', description: 'Administrator access and control over super administrator assignments.' }
   ];
   users: AdminUser[] = [];
   selected: AdminUser | null = null;
@@ -232,10 +234,17 @@ export class UserRolesComponent implements OnInit {
 
   hasRole(role: AppRole): boolean { return this.selectedRoles.includes(role); }
 
+  roleChangeBlocked(role: AppRole): boolean {
+    return (role === 'SUPER_ADMIN' && !this.auth.user?.roles?.includes('SUPER_ADMIN'))
+      || (role === 'ADMIN' && this.selectedRoles.includes('SUPER_ADMIN'));
+  }
+
   setRole(role: AppRole, checked: boolean): void {
+    if (this.roleChangeBlocked(role)) return;
     this.selectedRoles = checked
       ? [...new Set([...this.selectedRoles, role])]
       : this.selectedRoles.filter((value) => value !== role);
+    if (checked && role === 'SUPER_ADMIN' && !this.selectedRoles.includes('ADMIN')) this.selectedRoles.push('ADMIN');
     this.saveError = '';
     this.success = '';
   }
@@ -251,6 +260,11 @@ export class UserRolesComponent implements OnInit {
 
   get selfDeactivationBlocked(): boolean {
     return !!this.selected && this.selected.isActive && this.selected.id === this.auth.user?.id;
+  }
+
+  get superAdminDeactivationBlocked(): boolean {
+    return !!this.selected?.isActive && this.selected.roles.includes('SUPER_ADMIN')
+      && !this.auth.user?.roles?.includes('SUPER_ADMIN');
   }
 
   save(): void {
@@ -279,7 +293,9 @@ export class UserRolesComponent implements OnInit {
       },
       error: (error: unknown) => {
         console.error('Could not save user roles', error);
-        this.saveError = error instanceof HttpErrorResponse && error.status === 409
+        this.saveError = error instanceof HttpErrorResponse && error.status === 409 && error.error?.error?.code === 'last_super_admin'
+          ? 'At least one active super administrator must remain.'
+          : error instanceof HttpErrorResponse && error.status === 409
           ? 'At least one active administrator must remain.'
           : error instanceof HttpErrorResponse && error.status === 403
             ? 'Administrator access is required to change roles.'
@@ -297,6 +313,10 @@ export class UserRolesComponent implements OnInit {
       this.accountError = 'Administrators cannot deactivate their own account.';
       return;
     }
+    if (this.superAdminDeactivationBlocked) {
+      this.accountError = 'Only super administrators can deactivate a super administrator.';
+      return;
+    }
     this.accountSaving = true;
     this.accountError = '';
     this.accountSuccess = '';
@@ -309,10 +329,14 @@ export class UserRolesComponent implements OnInit {
       },
       error: (error: unknown) => {
         console.error('Could not update user account status', error);
-        this.accountError = error instanceof HttpErrorResponse && error.status === 409
+        this.accountError = error instanceof HttpErrorResponse && error.status === 409 && error.error?.error?.code === 'last_super_admin'
+          ? 'At least one active super administrator must remain.'
+          : error instanceof HttpErrorResponse && error.status === 409
           ? 'At least one active administrator must remain.'
           : error instanceof HttpErrorResponse && error.status === 403 && error.error?.error?.code === 'self_deactivation_forbidden'
             ? 'Administrators cannot deactivate their own account.'
+          : error instanceof HttpErrorResponse && error.status === 403 && error.error?.error?.code === 'super_admin_required'
+            ? 'Only super administrators can deactivate a super administrator.'
           : error instanceof HttpErrorResponse && error.status === 403
             ? 'Administrator access is required to update account status.'
             : 'Could not update account status. Please retry.';

@@ -4,7 +4,7 @@ exports.provisionIdentity = provisionIdentity;
 const errors_1 = require("../errors");
 const pool_1 = require("../db/pool");
 const config_1 = require("../config");
-const allowedRoles = new Set(["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN"]);
+const allowedRoles = new Set(["USER", "MANAGER_IP", "SENIOR_MANAGER", "PATENT_ATTORNEY", "ADMIN", "SUPER_ADMIN"]);
 async function assignRole(transaction, userId, role, assignedBy) {
     const result = await new pool_1.sql.Request(transaction).input("role", pool_1.sql.NVarChar(30), role)
         .query("SELECT id FROM dbo.Roles WITH (UPDLOCK,HOLDLOCK) WHERE name=@role");

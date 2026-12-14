@@ -1,5 +1,5 @@
 MERGE dbo.Roles AS target
-USING (VALUES ('USER'),('MANAGER_IP'),('SENIOR_MANAGER'),('PATENT_ATTORNEY'),('ADMIN')) AS source(name)
+USING (VALUES ('USER'),('MANAGER_IP'),('SENIOR_MANAGER'),('PATENT_ATTORNEY'),('ADMIN'),('SUPER_ADMIN')) AS source(name)
 ON target.name=source.name
 WHEN NOT MATCHED THEN INSERT(name) VALUES(source.name);
 GO

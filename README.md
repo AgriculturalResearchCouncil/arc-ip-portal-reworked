@@ -55,6 +55,7 @@ The application authenticates users through ARC Centralized Authentication. Appl
 - `SENIOR_MANAGER`
 - `PATENT_ATTORNEY`
 - `ADMIN`
+- `SUPER_ADMIN`
 
 ## Solution Summary
 
